@@ -4,9 +4,9 @@ Many clients put every tool's schema into the model's context. A profile chooses
 
 | Profile | Advertised groups | Tools | Serialized `tools/list` |
 |---|---|---:|---:|
-| `compact` | `core` | 15 | 5.8 KB |
-| `standard` | `core`, `scene`, `modeling`, `materials`, `lighting`, `rendering`, `knowledge` | 70 | 57.2 KB |
-| `full` (default) | all | 79 | 65.2 KB |
+| `compact` | `core` | 15 | 5.9 KB |
+| `standard` | `core`, `scene`, `modeling`, `materials`, `lighting`, `rendering`, `knowledge` | 70 | 57.4 KB |
+| `full` (default) | all | 79 | 65.4 KB |
 
 Sizes are the bytes of the JSON `tools/list` result. A client may reformat schemas, and token counts depend on its tokenizer, so treat bytes as a way to compare profiles, not as a promise about a particular context window. A smaller list does not by itself make a model more capable; see the [benchmarks](benchmarks.md) before choosing. `standard` and `full` are now large (about 9,500 and 10,700 tokens for one measured model); for a smaller working set, start from `compact` and enable the groups you need. Reproduce them with `python scripts/context_benchmark.py sizes`.
 
@@ -69,8 +69,8 @@ A full-feature client needs no options. A compact client that mostly models and 
 
 When some allowed group is not advertised, the server adds four discovery tools.
 
-1. `blender_capability_search` lists groups, or ranks action IDs for words such as `bevel edges`. Matching is local keyword scoring, so try plainer words when nothing matches.
-2. `blender_capability_describe` returns up to three actions with parameters, prerequisites and permissions. Add `detail="schema"` for JSON schemas.
+1. `blender_capability_search` lists groups, or ranks action IDs for words such as `bevel edges`. Matching is local keyword scoring, so try plainer words when nothing matches. Tasks that only a [recipe](recipes.md) covers, such as `curved horn`, lead to `blender_recipe_search`.
+2. `blender_capability_describe` returns up to three actions with parameters, prerequisites and permissions. Add `detail="example"` for sample arguments, or `detail="schema"` for JSON schemas with the sample. Every sample runs against a real Blender in the integration suite. Replace its object and material names and its `/path/to/` file paths with your own.
 3. `blender_capability_invoke` runs an action with an `arguments` object. It uses the same validation and handler as a direct call and returns the same payload.
 4. `blender_capability_reset` forgets what the session described, for one group or all.
 

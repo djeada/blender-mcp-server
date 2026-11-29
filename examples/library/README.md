@@ -4,8 +4,9 @@ Pre-built Blender Python scripts for common tasks. Call them via
 `blender_python_exec` with `script_path` pointing to the script and
 structured `args`.
 
-Eight of these scripts are also in the packaged [recipe catalog](../../docs/recipes.md), which runs them by ID with
-validated arguments and works from an installed wheel.
+Eight of these scripts and the nine [mesh modeling scripts](../../docs/mesh-recipes.md) are in the packaged
+[recipe catalog](../../docs/recipes.md), which runs them by ID with validated arguments and works from an installed
+wheel.
 
 ## Scripts
 
@@ -25,6 +26,15 @@ validated arguments and works from an installed wheel.
 | `collections.py` | Create collections and move objects into them |
 | `apply_transforms.py` | Apply location/rotation/scale transforms to objects |
 | `save_blend.py` | Save the current .blend file to a specified path |
+| `indexed_mesh.py` | Create a mesh from vertices and faces after checking its topology |
+| `extrude_profile.py` | Extrude an outline, with taper and an inset or recessed top |
+| `sweep_profile.py` | Sweep a section along a curve for horns, tusks, limbs and pipes |
+| `loft_loops.py` | Resample, align and bridge 3D loops |
+| `deform_region.py` | Deform a region with falloff and optional symmetry |
+| `symmetrize_mesh.py` | Mirror one side of a mesh over the other |
+| `bevel_edges.py` | Bevel sharp edges as a modifier or in the mesh |
+| `boolean_mesh.py` | Cut, join or intersect two meshes with checks |
+| `voxel_remesh.py` | Voxel remesh a closed mesh within a face budget |
 
 ## Usage
 

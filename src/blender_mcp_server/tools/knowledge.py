@@ -14,9 +14,11 @@ from blender_mcp_server.tools.recipes import search_recipes
 Style = Literal["lowpoly", "stylized", "realistic"]
 Target = Literal["render", "game"]
 Domain = Literal["modeling", "surfacing", "lighting"]
+Engine = Literal["unity", "unreal", "godot"]
 MAX_GUIDE_RESULTS = 10
 MAX_MATCHED_SECTIONS = 3
 MAX_RELATED_RECIPES = 3
+DELIVERY_GUIDE = "game-optimization"
 
 
 def _guide(guide_id: str) -> knowledge.Guide:
@@ -85,7 +87,8 @@ def search_guides(query: str, domain: str | None = None) -> list[str]:
     description=(
         "Find modeling, surfacing and rigging guides. With no arguments, returns the index by domain. With task words "
         "such as 'orc', 'sword blade' or 'house walls', returns guide IDs, summaries, matching section IDs and related "
-        "recipe IDs. Filter by domain, workflow stage, style or target."
+        "recipe IDs. Filter by domain, workflow stage, style, target or game engine; 'engine' hides other engines' "
+        "guides and lists its own first."
     ),
 )
 async def guide_search(
@@ -94,6 +97,7 @@ async def guide_search(
     stage: str | None = None,
     style: Style | None = None,
     target: Target | None = None,
+    engine: Engine | None = None,
     limit: Annotated[int, Field(ge=1, le=MAX_GUIDE_RESULTS)] = 5,
     offset: Annotated[int, Field(ge=0)] = 0,
 ) -> dict[str, Any]:
@@ -101,14 +105,26 @@ async def guide_search(
     if domain is not None and domain not in known:
         raise protocol.InvalidArgumentsError(f"Unknown domain. Choose from: {', '.join(known)}")
     staged = _staged_guides(stage, style, target)
-    if query is None and domain is None and staged is None:
+    unfiltered = query is None and domain is None and staged is None
+    if unfiltered and engine is None:
         return _index()
     candidates = (
         search_guides(query, domain)
         if query is not None
         else [guide.id for guide in knowledge.guides().values() if domain in (None, guide.domain)]
     )
+    if engine is not None and staged is not None and DELIVERY_GUIDE in staged:
+        # No stage links the engine guides; they are delivery advice wherever that applies.
+        staged |= {guide.id for guide in knowledge.guides().values() if engine in guide.engines}
     matches = [guide_id for guide_id in candidates if staged is None or guide_id in staged]
+    if engine is not None:
+        # Alone, the filter means "what is specific to this engine"; otherwise neutral guides still apply.
+        matches = [
+            guide_id
+            for guide_id in matches
+            if engine in _guide(guide_id).engines or (not unfiltered and not _guide(guide_id).engines)
+        ]
+        matches.sort(key=lambda guide_id: engine not in _guide(guide_id).engines)
     page = matches[offset : offset + limit]
     cards = []
     for guide_id in page:

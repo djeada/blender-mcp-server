@@ -829,6 +829,1672 @@
       ],
       "version": 1,
       "blender_min": "3.6"
+    },
+    {
+      "id": "indexed-mesh",
+      "file": "indexed_mesh.py",
+      "category": "modeling",
+      "title": "Mesh from vertices and faces",
+      "description": "Create a custom mesh from explicit vertices and faces, rejecting bad indices, flat faces, non-manifold edges and mixed winding.",
+      "tags": [
+        "custom",
+        "vertices",
+        "faces",
+        "indexed",
+        "polygon",
+        "topology",
+        "lowpoly"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name",
+            "default": "IndexedMesh"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Object position",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "vertices": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "minItems": 3,
+            "maxItems": 20000,
+            "description": "Object-space positions, Z up"
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 64
+            },
+            "minItems": 1,
+            "maxItems": 20000,
+            "description": "Vertex indices per face, counter-clockwise seen from outside"
+          },
+          "smooth": {
+            "type": "boolean",
+            "description": "Smooth shading",
+            "default": false
+          },
+          "recalculate_normals": {
+            "type": "boolean",
+            "description": "Fix winding instead of rejecting it",
+            "default": false
+          }
+        },
+        "required": [
+          "vertices",
+          "faces"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "dimensions",
+          "boundary_edges",
+          "closed",
+          "outward"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "dimensions": {
+            "type": "array"
+          },
+          "boundary_edges": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "outward": {}
+        }
+      },
+      "side_effects": [
+        "Adds one object and mesh"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Shard",
+          "vertices": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              1
+            ]
+          ],
+          "faces": [
+            [
+              0,
+              2,
+              1
+            ],
+            [
+              0,
+              1,
+              3
+            ],
+            [
+              1,
+              2,
+              3
+            ],
+            [
+              0,
+              3,
+              2
+            ]
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "extrude-profile",
+      "file": "extrude_profile.py",
+      "category": "modeling",
+      "title": "Extrude and inset an outline",
+      "description": "Extrude a 2D outline into a solid with optional taper, side segments, flat rim and recessed or raised face for hard-surface parts.",
+      "tags": [
+        "extrude",
+        "profile",
+        "outline",
+        "inset",
+        "pocket",
+        "panel",
+        "plate",
+        "hard-surface",
+        "blade"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name",
+            "default": "Extrusion"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Object position",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "profile": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3,
+            "maxItems": 256,
+            "description": "Corners of a simple outline in XY"
+          },
+          "depth": {
+            "type": "number",
+            "description": "Height along +Z",
+            "exclusiveMinimum": 0,
+            "default": 1.0
+          },
+          "taper": {
+            "type": "number",
+            "description": "Top outline scale about its centroid",
+            "minimum": 0.001,
+            "maximum": 1000,
+            "default": 1.0
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Side subdivisions",
+            "default": 1
+          },
+          "cap_bottom": {
+            "type": "boolean",
+            "description": "Close the bottom",
+            "default": true
+          },
+          "cap_top": {
+            "type": "boolean",
+            "description": "Close the top",
+            "default": true
+          },
+          "inset": {
+            "type": "number",
+            "description": "Rim width on the top cap",
+            "minimum": 0,
+            "default": 0.0
+          },
+          "inset_depth": {
+            "type": "number",
+            "description": "Z offset of the face inside the rim; negative cuts a pocket",
+            "default": 0.0
+          },
+          "smooth": {
+            "type": "boolean",
+            "description": "Smooth shading",
+            "default": false
+          }
+        },
+        "required": [
+          "profile"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "dimensions",
+          "boundary_edges",
+          "closed"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "dimensions": {
+            "type": "array"
+          },
+          "boundary_edges": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds one object and mesh"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Plate",
+          "profile": [
+            [
+              -1,
+              -0.6
+            ],
+            [
+              1,
+              -0.6
+            ],
+            [
+              1,
+              0.3
+            ],
+            [
+              0.7,
+              0.6
+            ],
+            [
+              -0.7,
+              0.6
+            ],
+            [
+              -1,
+              0.3
+            ]
+          ],
+          "depth": 0.35,
+          "inset": 0.15,
+          "inset_depth": -0.12
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sweep-profile",
+      "file": "sweep_profile.py",
+      "category": "modeling",
+      "title": "Sweep a section along a curve",
+      "description": "Sweep a circle or outline along a smooth or straight path with taper, twist and pointed tips: horns, tusks, tails, limbs and pipes.",
+      "tags": [
+        "sweep",
+        "curve",
+        "path",
+        "horn",
+        "tusk",
+        "tail",
+        "claw",
+        "tentacle",
+        "pipe",
+        "tube",
+        "cable",
+        "taper",
+        "limb"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name",
+            "default": "Sweep"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Object position",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "Control points in object space"
+          },
+          "interpolation": {
+            "type": "string",
+            "enum": [
+              "catmull_rom",
+              "linear"
+            ],
+            "default": "catmull_rom",
+            "description": "Smooth curve or straight segments"
+          },
+          "samples_per_segment": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 64,
+            "description": "Rings per path segment",
+            "default": 8
+          },
+          "radii": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Section scales spread along the length; 0 at an end makes a tip",
+            "default": [
+              0.1
+            ]
+          },
+          "sides": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 128,
+            "description": "Corners of the circular section",
+            "default": 16
+          },
+          "profile": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "minItems": 3,
+            "maxItems": 128,
+            "description": "Custom section outline instead of a circle"
+          },
+          "twist": {
+            "type": "number",
+            "description": "Degrees over the whole length",
+            "minimum": -36000,
+            "maximum": 36000,
+            "default": 0.0
+          },
+          "up": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Direction the section's +Y faces at the start"
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "Join the ends",
+            "default": false
+          },
+          "cap_start": {
+            "type": "boolean",
+            "description": "Close the first end",
+            "default": true
+          },
+          "cap_end": {
+            "type": "boolean",
+            "description": "Close the last end",
+            "default": true
+          },
+          "smooth": {
+            "type": "boolean",
+            "description": "Smooth side shading",
+            "default": true
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "dimensions",
+          "boundary_edges",
+          "closed",
+          "rings",
+          "sides",
+          "length",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "dimensions": {
+            "type": "array"
+          },
+          "boundary_edges": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "rings": {
+            "type": "integer"
+          },
+          "sides": {
+            "type": "integer"
+          },
+          "length": {
+            "type": "number"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds one object and mesh"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Horn",
+          "path": [
+            [
+              0,
+              0,
+              0
+            ],
+            [
+              0.35,
+              0,
+              0.45
+            ],
+            [
+              0.45,
+              0,
+              1.0
+            ],
+            [
+              0.25,
+              0,
+              1.45
+            ]
+          ],
+          "radii": [
+            0.22,
+            0.17,
+            0.09,
+            0
+          ],
+          "sides": 20
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "loft-loops",
+      "file": "loft_loops.py",
+      "category": "modeling",
+      "title": "Loft and bridge loops",
+      "description": "Resample, align and bridge a series of 3D loops with quads into tapered limbs, torsos, vessels or sheets.",
+      "tags": [
+        "loft",
+        "bridge",
+        "loop",
+        "resample",
+        "limb",
+        "arm",
+        "leg",
+        "torso",
+        "taper",
+        "bottle",
+        "transition"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name",
+            "default": "Loft"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Object position",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "loops": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "minItems": 2,
+              "maxItems": 512
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "Loops in bridging order"
+          },
+          "closed": {
+            "type": "boolean",
+            "description": "Loops are rings, not open curves",
+            "default": true
+          },
+          "resample": {
+            "type": "boolean",
+            "description": "Space points evenly on every loop",
+            "default": true
+          },
+          "points": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 128,
+            "description": "Points per loop after resampling"
+          },
+          "align": {
+            "type": "boolean",
+            "description": "Match each loop's start and direction to the previous one",
+            "default": true
+          },
+          "cap_start": {
+            "type": "boolean",
+            "description": "Close the first loop; closed loops default to true"
+          },
+          "cap_end": {
+            "type": "boolean",
+            "description": "Close the last loop; closed loops default to true"
+          },
+          "smooth": {
+            "type": "boolean",
+            "description": "Smooth side shading",
+            "default": true
+          }
+        },
+        "required": [
+          "loops"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "dimensions",
+          "boundary_edges",
+          "closed",
+          "points",
+          "loops",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "dimensions": {
+            "type": "array"
+          },
+          "boundary_edges": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "points": {
+            "type": "integer"
+          },
+          "loops": {
+            "type": "integer"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds one object and mesh"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Forearm",
+          "loops": [
+            [
+              [
+                0.2,
+                0.0,
+                0
+              ],
+              [
+                0.1732,
+                0.09,
+                0
+              ],
+              [
+                0.1,
+                0.1559,
+                0
+              ],
+              [
+                0.0,
+                0.18,
+                0
+              ],
+              [
+                -0.1,
+                0.1559,
+                0
+              ],
+              [
+                -0.1732,
+                0.09,
+                0
+              ],
+              [
+                -0.2,
+                0.0,
+                0
+              ],
+              [
+                -0.1732,
+                -0.09,
+                0
+              ],
+              [
+                -0.1,
+                -0.1559,
+                0
+              ],
+              [
+                -0.0,
+                -0.18,
+                0
+              ],
+              [
+                0.1,
+                -0.1559,
+                0
+              ],
+              [
+                0.1732,
+                -0.09,
+                0
+              ]
+            ],
+            [
+              [
+                0.26,
+                0.0,
+                0.45
+              ],
+              [
+                0.2252,
+                0.11,
+                0.45
+              ],
+              [
+                0.13,
+                0.1905,
+                0.45
+              ],
+              [
+                0.0,
+                0.22,
+                0.45
+              ],
+              [
+                -0.13,
+                0.1905,
+                0.45
+              ],
+              [
+                -0.2252,
+                0.11,
+                0.45
+              ],
+              [
+                -0.26,
+                0.0,
+                0.45
+              ],
+              [
+                -0.2252,
+                -0.11,
+                0.45
+              ],
+              [
+                -0.13,
+                -0.1905,
+                0.45
+              ],
+              [
+                -0.0,
+                -0.22,
+                0.45
+              ],
+              [
+                0.13,
+                -0.1905,
+                0.45
+              ],
+              [
+                0.2252,
+                -0.11,
+                0.45
+              ]
+            ],
+            [
+              [
+                0.15,
+                0.0,
+                1.0
+              ],
+              [
+                0.1299,
+                0.065,
+                1.0
+              ],
+              [
+                0.075,
+                0.1126,
+                1.0
+              ],
+              [
+                0.0,
+                0.13,
+                1.0
+              ],
+              [
+                -0.075,
+                0.1126,
+                1.0
+              ],
+              [
+                -0.1299,
+                0.065,
+                1.0
+              ],
+              [
+                -0.15,
+                0.0,
+                1.0
+              ],
+              [
+                -0.1299,
+                -0.065,
+                1.0
+              ],
+              [
+                -0.075,
+                -0.1126,
+                1.0
+              ],
+              [
+                -0.0,
+                -0.13,
+                1.0
+              ],
+              [
+                0.075,
+                -0.1126,
+                1.0
+              ],
+              [
+                0.1299,
+                -0.065,
+                1.0
+              ]
+            ],
+            [
+              [
+                0.11,
+                0.0,
+                1.35
+              ],
+              [
+                0.0953,
+                0.04,
+                1.35
+              ],
+              [
+                0.055,
+                0.0693,
+                1.35
+              ],
+              [
+                0.0,
+                0.08,
+                1.35
+              ],
+              [
+                -0.055,
+                0.0693,
+                1.35
+              ],
+              [
+                -0.0953,
+                0.04,
+                1.35
+              ],
+              [
+                -0.11,
+                0.0,
+                1.35
+              ],
+              [
+                -0.0953,
+                -0.04,
+                1.35
+              ],
+              [
+                -0.055,
+                -0.0693,
+                1.35
+              ],
+              [
+                -0.0,
+                -0.08,
+                1.35
+              ],
+              [
+                0.055,
+                -0.0693,
+                1.35
+              ],
+              [
+                0.0953,
+                -0.04,
+                1.35
+              ]
+            ]
+          ],
+          "points": 16
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "deform-region",
+      "file": "deform_region.py",
+      "category": "modeling",
+      "title": "Deform a region with falloff",
+      "description": "Move, scale or inflate vertices near a point with soft falloff and optional symmetry, as a shape key or applied, keeping topology and UVs.",
+      "tags": [
+        "deform",
+        "region",
+        "falloff",
+        "proportional",
+        "soft",
+        "grab",
+        "inflate",
+        "bulge",
+        "symmetry",
+        "shape-key",
+        "sculpt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Region middle in object space"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Reach of the brush",
+            "exclusiveMinimum": 0
+          },
+          "falloff": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "linear",
+              "sharp",
+              "constant"
+            ],
+            "default": "smooth",
+            "description": "Weight curve"
+          },
+          "translate": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Offset at full weight"
+          },
+          "scale": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            ],
+            "description": "Factor or factors about the center"
+          },
+          "inflate": {
+            "type": "number",
+            "description": "Distance along normals; negative shrinks"
+          },
+          "vertex_group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Vertex group that also weights the effect"
+          },
+          "symmetry": {
+            "type": "string",
+            "enum": [
+              "none",
+              "x",
+              "y",
+              "z"
+            ],
+            "default": "none",
+            "description": "Mirror the brush across this object plane"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shape_key",
+              "apply"
+            ],
+            "default": "shape_key",
+            "description": "Add a shape key or move the vertices"
+          },
+          "key_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Name of the new shape key",
+            "default": "Deform"
+          }
+        },
+        "required": [
+          "object",
+          "center",
+          "radius"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "affected",
+          "max_displacement",
+          "vertices",
+          "shape_key"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "affected": {
+            "type": "integer"
+          },
+          "max_displacement": {
+            "type": "number"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "shape_key": {}
+        }
+      },
+      "side_effects": [
+        "Adds a shape key, or moves vertices in apply mode"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Mesh data used by one object only",
+        "At least one of translate, scale or inflate"
+      ],
+      "examples": [
+        {
+          "object": "Horn",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "radius": 0.5,
+          "inflate": 0.04
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "symmetrize-mesh",
+      "file": "symmetrize_mesh.py",
+      "category": "modeling",
+      "title": "Symmetrize a mesh",
+      "description": "Overwrite one side of a mesh with a mirrored copy of the other and weld the seam.",
+      "tags": [
+        "symmetry",
+        "symmetrize",
+        "mirror",
+        "weld",
+        "half"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "axis": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ],
+            "default": "x",
+            "description": "Axis the mirror plane is perpendicular to"
+          },
+          "keep": {
+            "type": "string",
+            "enum": [
+              "positive",
+              "negative"
+            ],
+            "default": "positive",
+            "description": "Side that is kept and copied"
+          },
+          "merge_distance": {
+            "type": "number",
+            "description": "Weld distance to the plane",
+            "minimum": 0,
+            "default": 0.0001
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "vertices_before",
+          "faces_before",
+          "boundary_edges",
+          "closed",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "vertices_before": {
+            "type": "integer"
+          },
+          "faces_before": {
+            "type": "integer"
+          },
+          "boundary_edges": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Rewrites the mesh"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Mesh data used by one object only",
+        "No shape keys"
+      ],
+      "examples": [
+        {
+          "object": "Forearm",
+          "axis": "x",
+          "keep": "positive"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "bevel-edges",
+      "file": "bevel_edges.py",
+      "category": "modeling",
+      "title": "Bevel sharp edges",
+      "description": "Round or chamfer edges sharper than an angle, as a removable modifier or applied to the mesh.",
+      "tags": [
+        "bevel",
+        "chamfer",
+        "round",
+        "edge",
+        "hard-surface",
+        "highlight"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "width": {
+            "type": "number",
+            "description": "Bevel offset",
+            "exclusiveMinimum": 0
+          },
+          "segments": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 16,
+            "description": "Rounding steps",
+            "default": 2
+          },
+          "angle": {
+            "type": "number",
+            "description": "Minimum edge sharpness in degrees",
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 180,
+            "default": 30.0
+          },
+          "profile": {
+            "type": "number",
+            "description": "0.5 is round",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.5
+          },
+          "clamp_overlap": {
+            "type": "boolean",
+            "description": "Stop bevels crossing",
+            "default": true
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "modifier",
+              "apply"
+            ],
+            "default": "modifier",
+            "description": "Removable modifier or edit the mesh"
+          }
+        },
+        "required": [
+          "object",
+          "width"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "modifier",
+          "edges",
+          "vertices",
+          "faces",
+          "shortest_edge",
+          "closed",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "modifier": {},
+          "edges": {
+            "type": "integer"
+          },
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "shortest_edge": {
+            "type": "number"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a Bevel modifier, or rewrites the mesh in apply mode"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Plate",
+          "width": 0.03,
+          "segments": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "boolean-mesh",
+      "file": "boolean_mesh.py",
+      "category": "modeling",
+      "title": "Boolean cut, union or intersect",
+      "description": "Cut, join or intersect two meshes with closed-surface checks, as a live modifier or applied to the target.",
+      "tags": [
+        "boolean",
+        "cut",
+        "hole",
+        "union",
+        "difference",
+        "intersect",
+        "subtract",
+        "combine",
+        "hard-surface"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh that receives the operation"
+          },
+          "cutter": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh used as the tool"
+          },
+          "operation": {
+            "type": "string",
+            "enum": [
+              "difference",
+              "union",
+              "intersect"
+            ],
+            "default": "difference",
+            "description": "Boolean operation"
+          },
+          "solver": {
+            "type": "string",
+            "enum": [
+              "exact",
+              "fast"
+            ],
+            "default": "exact",
+            "description": "Robust or quick"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "modifier",
+              "apply"
+            ],
+            "default": "modifier",
+            "description": "Live modifier or edit the target"
+          },
+          "require_closed": {
+            "type": "boolean",
+            "description": "Require closed inputs and result",
+            "default": true
+          },
+          "hide_cutter": {
+            "type": "boolean",
+            "description": "Hide the cutter in viewport and render",
+            "default": true
+          }
+        },
+        "required": [
+          "target",
+          "cutter"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "modifier",
+          "vertices",
+          "faces",
+          "closed",
+          "volume_before",
+          "volume_after",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "modifier": {},
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "volume_before": {
+            "type": "number"
+          },
+          "volume_after": {
+            "type": "number"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a Boolean modifier, or rewrites the target in apply mode",
+        "Hides the cutter unless hide_cutter is false"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Both meshes are in the view layer and overlap as intended"
+      ],
+      "examples": [
+        {
+          "target": "Plate",
+          "cutter": "Drill"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "voxel-remesh",
+      "file": "voxel_remesh.py",
+      "category": "modeling",
+      "title": "Voxel remesh with a budget",
+      "description": "Merge and rebuild a closed mesh as even voxel quads within a face budget; not animation-friendly retopology.",
+      "tags": [
+        "remesh",
+        "voxel",
+        "merge",
+        "fuse",
+        "uniform",
+        "quads",
+        "organic",
+        "blockout"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "voxel_size": {
+            "type": "number",
+            "description": "Voxel edge length in object space",
+            "exclusiveMinimum": 0
+          },
+          "adaptivity": {
+            "type": "number",
+            "description": "Fewer faces in flat areas",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.0
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "modifier",
+              "apply"
+            ],
+            "default": "modifier",
+            "description": "Removable modifier or edit the mesh"
+          },
+          "max_faces": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 500000,
+            "description": "Largest estimated face count allowed",
+            "default": 100000
+          }
+        },
+        "required": [
+          "object",
+          "voxel_size"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "modifier",
+          "vertices",
+          "faces",
+          "closed",
+          "estimated_faces",
+          "lost",
+          "warnings"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "modifier": {},
+          "vertices": {
+            "type": "integer"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "estimated_faces": {
+            "type": "integer"
+          },
+          "lost": {
+            "type": "array"
+          },
+          "warnings": {
+            "type": "array"
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a Remesh modifier, or rewrites the mesh in apply mode"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "The mesh is closed"
+      ],
+      "examples": [
+        {
+          "object": "Forearm",
+          "voxel_size": 0.04
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
     }
   ]
 }

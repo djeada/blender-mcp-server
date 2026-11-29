@@ -8,7 +8,8 @@ from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field, ValidationError
 
 from blender_mcp_server.app import get_connection, mcp
-from blender_mcp_server.capabilities import GROUPS, KEYWORDS, TOOL_GROUPS
+from blender_mcp_server.capabilities import GROUPS, KEYWORDS, TOOL_GROUPS, action_examples
+from blender_mcp_server.recipes import catalog
 from blender_mcp_server.search import rank
 from blender_mcp_server.shared import protocol
 from blender_mcp_server.wire import strip_titles
@@ -20,9 +21,17 @@ MAX_DESCRIBED = 3
 _discovered: "weakref.WeakKeyDictionary[Any, set[str]]" = weakref.WeakKeyDictionary()
 
 
+def _recipe_tags() -> str:
+    return " ".join(sorted({tag for recipe in catalog().values() for tag in recipe.tags}))
+
+
 def _documents(actions) -> dict:
+    # Tasks such as 'curved horn' are solved by a recipe, so recipe search answers to the catalog's tags.
+    # The low weight keeps typed actions ahead whenever one matches by name or keyword.
+    extra = {"blender_recipe_search": [(2, _recipe_tags())]}
     return {
         action: [
+            *extra.get(action, []),
             (5, action.removeprefix("blender_").replace("_", " ")),
             (5, KEYWORDS.get(action, "")),
             (2, mcp._tool_manager.get_tool(action).description),  # type: ignore[union-attr]
@@ -155,13 +164,14 @@ def _permissions(ctx: Context, action: str, group: str) -> dict[str, Any]:
     name="blender_capability_describe",
     description=(
         "Get what you need to run up to 3 actions: description, parameters, prerequisites and permissions. "
-        "detail='schema' returns full JSON schemas. Describing an action makes it invocable in this session."
+        "detail='example' adds sample arguments; 'schema' returns them with full JSON schemas. Describing an "
+        "action makes it invocable in this session."
     ),
 )
 async def capability_describe(
     ctx: Context,
     actions: Annotated[list[str], Field(min_length=1, max_length=MAX_DESCRIBED)],
-    detail: Literal["summary", "schema"] = "summary",
+    detail: Literal["summary", "example", "schema"] = "summary",
 ) -> dict[str, Any]:
     found = [(action, *_tool(action)) for action in actions]  # all must be valid before any is recorded
     described = []
@@ -177,6 +187,8 @@ async def capability_describe(
             entry["input_schema"] = strip_titles(tool.parameters)
         else:
             entry["parameters"] = _parameters(tool.parameters)
+        if detail != "summary":
+            entry["example"] = action_examples()[action]
         described.append(entry)
     _discovered.setdefault(ctx.session, set()).update(actions)
     return {"actions": described}

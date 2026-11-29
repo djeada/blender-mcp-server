@@ -149,7 +149,13 @@ async def recipe_run(
             "earlier steps of the script may have taken effect.",
             command="python.execute",
         )
-    result = {"recipe": found.id, "version": found.version, "result": outcome.get("result")}
+    value = outcome.get("result")
+    # Blender hides exception messages from scripts, so reviewed recipes report rejected input as a result.
+    if isinstance(value, dict) and "recipe_error" in value:
+        raise protocol.InvalidArgumentsError(
+            f"Recipe {found.id} rejected the request and changed nothing: {str(value['recipe_error'])[:500]}"
+        )
+    result = {"recipe": found.id, "version": found.version, "result": value}
     for stream in ("stdout", "stderr"):
         if outcome.get(stream):
             result[stream] = outcome[stream]

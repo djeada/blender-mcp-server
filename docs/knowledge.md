@@ -12,7 +12,7 @@ The server ships short modeling, surfacing, lighting and rigging guides so that 
 
 These tools form the `knowledge` group. `standard` and `full` advertise them. In the `compact` profile, reach them through [discovery](profiles.md#use-actions-that-are-not-advertised).
 
-`blender_guide_search` also accepts a guide `domain` (`foundations`, `modeling`, `art-direction`, `surfacing`, `lighting`, `animation` or `delivery`), a workflow `stage` such as `uvs`, `style` and `target`. The last three keep only guides that matching workflow stages use. Each result lists up to three `matched_sections` that mention your words, and the first page lists up to three `related_recipes` from the [recipe catalog](recipes.md). `blender_recipe_search` can filter by `blender_version`. There are no engine-specific (Unity, Unreal or Godot) guides yet, so there is no engine filter; use `target="game"`.
+`blender_guide_search` also accepts a guide `domain` (`foundations`, `modeling`, `art-direction`, `surfacing`, `lighting`, `animation` or `delivery`), a workflow `stage` such as `uvs`, `style` and `target`. The last three keep only guides that matching workflow stages use. Each result lists up to three `matched_sections` that mention your words, and the first page lists up to three `related_recipes` from the [recipe catalog](recipes.md). `blender_recipe_search` can filter by `blender_version`. `engine` (`unity`, `unreal` or `godot`) hides the other engines' guides and lists that engine's [delivery guide](#engine-guides) first among the matches. Used alone, it returns only that guide.
 
 ### Small and full context
 
@@ -26,6 +26,10 @@ Both use the same content. Only the amount retrieved differs.
 | Move on | `blender_workflow(..., stage=next_stage)` | The same |
 
 Responses longer than the compact budget are paged like [any other response](profiles.md#compact-output).
+
+## Engine guides
+
+`engine-unity`, `engine-unreal` and `engine-godot` cover the file format, axes and units, naming for collision or levels of detail, normal map direction and texture packing. Guides that name no engine apply to all of them. The Python patterns run in Blender in the integration suite, but **the statements about each engine have not been verified inside that engine**. Import one test asset before relying on them.
 
 ## Resources and prompt
 
@@ -60,6 +64,6 @@ Lighting guides give light levels as ratios, stops and irradiance, and compute p
 
 ## Writing guides
 
-Guides live in `src/blender_mcp_server/knowledge/guides/`. Each is Markdown with a JSON header (`version`, `domain`, `title`, `summary`, `tags`, `related`), and `##` headings become section IDs. Increase `version` when the advice changes. Workflows live in `workflows.json`.
+Guides live in `src/blender_mcp_server/knowledge/guides/`. Each is Markdown with a JSON header (`version`, `domain`, `title`, `summary`, `tags`, `related`, and `engines` only for engine-specific advice), and `##` headings become section IDs. Increase `version` when the advice changes. Workflows live in `workflows.json`.
 
 Tests check the headers, sections, links, tool names and sizes. Every `python` block runs through the real bridge in the integration suite, and any mesh it creates must pass `blender_mesh_inspect` without errors or warnings. Examples must work on every [supported Blender version](compatibility.md), so test for attributes where APIs differ.

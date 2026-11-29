@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   or `make_single_user`. Moving or rotating such a light works as before.
 
 ### Added
+- Nine mesh modeling recipes: `indexed-mesh`, `extrude-profile`, `sweep-profile`, `loft-loops`, `deform-region`,
+  `symmetrize-mesh`, `bevel-edges`, `boolean-mesh` and `voxel-remesh`. They check input before changing the scene,
+  report why a request was rejected, have size limits and are documented in `docs/mesh-recipes.md`. Workflow stages
+  name them, and capability search leads to the recipe catalog for tasks such as `curved horn`.
+- `blender_capability_describe` returns sample arguments with `detail="example"` or `"schema"`. Every sample is
+  checked against the add-on validators and run against Blender.
+- Unity, Unreal Engine and Godot delivery guides, and an `engine` filter for `blender_guide_search`.
 - Fourteen texturing and lighting guides with tested examples, and surfacing and lighting workflows.
   `blender_workflow` chooses a `domain` (modeling, surfacing or lighting) from the task, or takes it as an
   argument. The guide index now lists IDs only.
@@ -50,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   material or wireframe mode, framed from evaluated bounds in a temporary scene that leaves the project unchanged.
   Also works headless.
 - Tool profiles (`--profile compact|standard|full`, `--enable-groups`, `--allow-groups`, or the matching
-  environment variables). `compact` advertises 15 tools in 5.8 KB instead of every schema (65.2 KB). The default
+  environment variables). `compact` advertises 15 tools in 5.9 KB instead of every schema (65.4 KB). The default
   stays `full`.
 - Compact output (`--output compact`, on by default in the compact profile) pages listings, keeps log tails and
   turns oversized responses into previews that `blender_output_read` can finish without rerunning anything. Budgets
