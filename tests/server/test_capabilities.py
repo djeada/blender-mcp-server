@@ -4,7 +4,7 @@ import contextlib
 import inspect
 import json
 import re
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
@@ -18,10 +18,14 @@ from blender_mcp_server.capabilities import (
     SUPPORT_TOOLS,
     TOOL_GROUPS,
     Exposure,
+    action_examples,
     parse_exposure,
 )
 from blender_mcp_server.connection import BlenderConnection
+from blender_mcp_server.recipes import catalog, get_recipe
 from blender_mcp_server.server import main  # noqa: F401  (importing registers every tool)
+from blender_mcp_server.shared import policy
+from blender_mcp_server.tools.discovery import capability_describe, capability_search
 
 # The compact startup surface. Its size limits are enforced from tests/context_budgets.json.
 COMPACT_TOOLS = sorted([*GROUPS["core"].tools, *SUPPORT_TOOLS])
@@ -485,3 +489,58 @@ async def test_status_is_summarized_only_in_compact_unless_asked(serve, live_sta
     async with serve("full") as client:
         legacy = await _json(client, "blender_status")
     assert legacy["profile"] == "full" and len(legacy["mcp_tools"]) == len(LEGACY_TOOLS)
+
+
+def _discovery_context():
+    ctx = MagicMock()
+    ctx.request_context.lifespan_context.policy = policy.Policy()
+    return ctx
+
+
+def test_every_action_has_one_example_that_matches_its_schema():
+    examples = action_examples()
+    assert set(examples) == set(TOOL_GROUPS)
+    for action, arguments in examples.items():
+        tool = mcp._tool_manager.get_tool(action)
+        # Extra keys are ignored by the model, so check names explicitly.
+        assert set(arguments) <= set(tool.parameters.get("properties", {})), action
+        assert set(tool.parameters.get("required", [])) <= set(arguments), action
+        tool.fn_metadata.arg_model.model_validate(arguments)
+
+
+def test_examples_for_recipes_pass_the_recipe_schema():
+    examples = action_examples()
+    run = examples["blender_recipe_run"]
+    get_recipe(run["recipe"]).arguments(run["arguments"])
+    assert examples["blender_recipe_get"]["recipe"] in catalog()
+
+
+@pytest.mark.asyncio
+async def test_examples_are_sent_only_when_asked_for():
+    ctx = _discovery_context()
+    for detail, has_example, has_schema in (
+        ("summary", False, False),
+        ("example", True, False),
+        ("schema", True, True),
+    ):
+        entry = (await capability_describe(ctx, ["blender_shader_graph_edit"], detail))["actions"][0]
+        assert ("example" in entry, "input_schema" in entry) == (has_example, has_schema), detail
+        assert ("parameters" in entry) is not has_schema
+    assert entry["example"] == action_examples()["blender_shader_graph_edit"]
+
+
+@pytest.mark.parametrize("query", ["make a curved horn", "tusk", "extrude an outline", "loft a tapered limb"])
+@pytest.mark.asyncio
+async def test_a_task_only_a_recipe_solves_leads_to_the_recipe_catalog(query):
+    found = await capability_search(_discovery_context(), query=query)
+    assert found["actions"][0]["action"] == "blender_recipe_search", found
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [("add area light", "blender_light_create"), ("create material", "blender_material_create")],
+)
+@pytest.mark.asyncio
+async def test_recipe_tags_do_not_outrank_typed_actions(query, expected):
+    found = await capability_search(_discovery_context(), query=query)
+    assert found["actions"][0]["action"] == expected

@@ -13,7 +13,7 @@ from blender_mcp_server.capabilities import GROUPS, TOOL_GROUPS, Exposure
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.recipes import catalog
 from blender_mcp_server.server import main  # noqa: F401  (importing registers every tool)
-from blender_mcp_server.tools.knowledge import search_guides
+from blender_mcp_server.tools.knowledge import guide_search, search_guides
 
 REQUIRED_TOPICS = {
     "box-modeling",
@@ -205,7 +205,7 @@ async def test_resources_and_prompt(serve):
             "blender://guides/{guide_id}/{section}",
         ]
         index = json.loads((await client.read_resource("blender://guides")).contents[0].text)
-        assert index["library_version"] == knowledge.workflows()["version"] == 3
+        assert index["library_version"] == knowledge.workflows()["version"] == 4
         whole = (await client.read_resource("blender://guides/rigging")).contents[0]
         assert whole.mimeType == "text/markdown" and whole.text == knowledge.guides()["rigging"].markdown
         section = (await client.read_resource("blender://guides/rigging/checks")).contents[0]
@@ -260,7 +260,11 @@ async def test_compact_orc_blockout_comes_with_recipe_ids_and_no_other_documents
             {"action": "blender_workflow", "arguments": {"task": "orc blockout", "stage": "blockout"}},
         )
     text = result.content[0].text
-    assert len(text) < 1_000 and json.loads(text)["current"]["recipes"] == ["create-mesh"]
+    assert len(text) < 1_000 and json.loads(text)["current"]["recipes"] == [
+        "create-mesh",
+        "loft-loops",
+        "sweep-profile",
+    ]
     for unrelated in ("anatomy-proportions", "uv-unwrapping", "rigging#", "light", "markdown"):
         assert unrelated not in text
 
@@ -373,3 +377,29 @@ def test_procedural_texturing_guides_state_the_gltf_limit():
 
 def test_knowledge_group_needs_no_bridge_commands():
     assert all(commands == () for commands in GROUPS["knowledge"].tools.values())
+
+
+@pytest.mark.asyncio
+async def test_the_engine_filter_returns_only_that_engines_advice():
+    alone = await guide_search(engine="godot")
+    assert [card["id"] for card in alone["guides"]] == ["engine-godot"]
+    for engine in ("unity", "unreal", "godot"):
+        found = await guide_search(query="export collision normal map", engine=engine, limit=10)
+        ids = [card["id"] for card in found["guides"]]
+        assert ids[0] == f"engine-{engine}", ids
+        assert [guide for guide in ids if guide.startswith("engine-")] == [f"engine-{engine}"]
+        assert any(not knowledge.guides()[guide].engines for guide in ids), "neutral guides still apply"
+
+
+@pytest.mark.asyncio
+async def test_the_engine_filter_combines_with_stage_and_target():
+    delivery = await guide_search(stage="delivery", engine="unreal", limit=10)
+    assert delivery["guides"][0]["id"] == "engine-unreal"
+    assert not {"engine-unity", "engine-godot"} & {card["id"] for card in delivery["guides"]}
+    uvs = await guide_search(stage="uvs", engine="unreal", limit=10)
+    assert "engine-unreal" not in {card["id"] for card in uvs["guides"]}
+
+
+def test_only_engine_guides_declare_engines():
+    declared = {guide.id: guide.engines for guide in knowledge.guides().values() if guide.engines}
+    assert declared == {f"engine-{name}": (name,) for name in ("unity", "unreal", "godot")}

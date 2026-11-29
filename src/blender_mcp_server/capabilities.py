@@ -7,8 +7,11 @@ the shared policy and the Blender add-on authorize every command wherever it com
 from __future__ import annotations
 
 import argparse
+import json
 import os
 from dataclasses import dataclass, field
+from functools import cache
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from blender_mcp_server.shared import protocol
@@ -234,6 +237,16 @@ KEYWORDS: dict[str, str] = {
     "blender_python_exec": "script code bpy custom automation procedural rig bake sculpt uv unwrap",
     "blender_python_exec_async": "script code long running bake simulation physics",
 }
+
+
+@cache
+def action_examples() -> dict[str, dict[str, Any]]:
+    """Sample arguments for each action, kept out of schemas so that only a client that asks receives them."""
+    data: dict[str, dict[str, Any]] = json.loads(
+        Path(__file__).with_name("action_examples.json").read_text(encoding="utf-8")
+    )
+    return data
+
 
 PROFILES: dict[str, frozenset[str]] = {
     "compact": frozenset({"core"}),

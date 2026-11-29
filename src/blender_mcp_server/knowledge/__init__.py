@@ -36,6 +36,7 @@ class Guide:
     related: tuple[str, ...]
     sections: dict[str, Section]
     markdown: str
+    engines: tuple[str, ...] = ()  # empty means the advice does not depend on the engine
 
     def python_blocks(self) -> list[str]:
         return re.findall(r"^```python\n(.*?)^```$", self.markdown, re.DOTALL | re.MULTILINE)
@@ -82,6 +83,7 @@ def parse_guide(guide_id: str, source: str) -> Guide:
         tuple(metadata["related"]),
         sections,
         markdown,
+        tuple(metadata.get("engines", ())),
     )
 
 

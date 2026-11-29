@@ -176,6 +176,42 @@ class TestServerAddonContract:
         for key in params:
             assert key in validated, f"{tool_name} sends '{key}', which the add-on drops"
 
+    @pytest.mark.asyncio
+    async def test_every_action_example_passes_addon_validation(self, runtime):
+        """Discovery hands these out as working arguments, so the add-on must accept what they send."""
+        import inspect
+        from unittest.mock import AsyncMock
+
+        from blender_mcp_server import server
+        from blender_mcp_server.capabilities import TOOL_GROUPS, action_examples
+        from blender_mcp_server.shared import policy
+
+        checked = set()
+        for action, arguments in action_examples().items():
+            tool = server.mcp._tool_manager.get_tool(action)
+            ctx = MagicMock()
+            connection = ctx.request_context.lifespan_context
+            connection.policy = policy.Policy()
+            reply = {"result": {}, "error": None}
+            connection.send_command = AsyncMock(return_value=reply)
+            parameters = inspect.signature(tool.fn).parameters
+            if action == "blender_status" or not any(name == "ctx" for name in parameters):
+                continue
+            await tool.fn(ctx, **tool.fn_metadata.arg_model.model_validate(arguments).model_dump_one_level())
+            if not connection.send_command.await_args:
+                continue
+            call = connection.send_command.await_args
+            command, params = call.args[0], call.args[1] if len(call.args) > 1 else {}
+            validator = runtime.handler.commands[command].validator
+            if validator is not None:
+                validated = validator.model_validate(params).model_dump(exclude_none=True)
+                assert {key for key, value in (params or {}).items() if value is not None} <= set(validated), action
+            checked.add(action)
+        # Only status, offline knowledge and catalog lookups send nothing.
+        offline = {"blender_status", "blender_workflow", "blender_guide_search", "blender_guide_get"}
+        offline |= {"blender_recipe_search", "blender_recipe_get"}
+        assert checked == set(TOOL_GROUPS) - offline
+
     def test_every_bridge_command_is_handled(self, runtime):
         import inspect
         import re

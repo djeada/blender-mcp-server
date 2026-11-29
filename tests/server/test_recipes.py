@@ -214,3 +214,44 @@ async def test_headless_without_inline_code_needs_the_recipe_folder_approved(tmp
     ctx, _ = _context(policy.Policy(transports=("headless",), allow_inline_code=False, script_roots=(str(tmp_path),)))
     with pytest.raises(PermissionError, match="outside approved script roots"):
         await recipe_run(ctx, "create-mesh", transport="headless")
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_request_reports_the_recipes_reason():
+    """Blender hides script exception messages, so recipes return the reason as a result."""
+    reason = "profile crosses or touches itself between edges 0 and 2"
+    ctx, _ = _context(
+        outcome={"result": {"recipe_error": reason + "x" * 900}, "stdout": "", "stderr": "", "error": None}
+    )
+    with pytest.raises(protocol.BridgeError, match="changed nothing: profile crosses") as error:
+        await recipe_run(ctx, "extrude-profile", {"profile": [[0, 0], [1, 1], [1, 0], [0, 1]]})
+    assert error.value.code == "invalid_arguments" and len(str(error.value)) < 700
+
+
+def test_every_modeling_recipe_reports_rejections_and_is_documented():
+    documented = (ROOT / "docs" / "mesh-recipes.md").read_text()
+    modeling = [recipe for recipe in catalog().values() if recipe.category == "modeling"]
+    assert len(modeling) >= 9
+    for recipe in modeling:
+        source = recipe.source()
+        assert '__result__ = {"recipe_error": str(error)}' in source, recipe.id
+        compile(source, recipe.file, "exec")
+        assert f"`{recipe.id}`" in documented, recipe.id
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("curved horn tusk", "sweep-profile"),
+        ("extrude an outline", "extrude-profile"),
+        ("bridge loops into an arm", "loft-loops"),
+        ("cut a hole", "boolean-mesh"),
+        ("bevel chamfer edges", "bevel-edges"),
+        ("proportional falloff deform", "deform-region"),
+        ("voxel remesh", "voxel-remesh"),
+        ("symmetrize", "symmetrize-mesh"),
+        ("custom vertices and faces", "indexed-mesh"),
+    ],
+)
+def test_search_finds_the_mesh_recipes(query, expected):
+    assert search_recipes(query)[0] == expected

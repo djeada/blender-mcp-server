@@ -50,13 +50,22 @@ only-include = [
     "addon",
     # Reviewed recipes listed in src/blender_mcp_server/recipes.json.
     "examples/library/apply_transforms.py",
+    "examples/library/bevel_edges.py",
+    "examples/library/boolean_mesh.py",
     "examples/library/camera.py",
     "examples/library/create_emissive_material.py",
     "examples/library/create_mesh.py",
     "examples/library/create_tree.py",
+    "examples/library/deform_region.py",
     "examples/library/effector.py",
+    "examples/library/extrude_profile.py",
+    "examples/library/indexed_mesh.py",
+    "examples/library/loft_loops.py",
     "examples/library/rigid_body.py",
     "examples/library/scatter_objects.py",
+    "examples/library/sweep_profile.py",
+    "examples/library/symmetrize_mesh.py",
+    "examples/library/voxel_remesh.py",
 ]
 sources = {"src" = "", "addon" = "blender_mcp_server/_addon", "examples/library" = "blender_mcp_server/_recipes"}
 dev-mode-dirs = [".", "src"]
@@ -120,6 +129,7 @@ ignore = [
 "addon/ui.py" = ["N801"]
 "scripts/*.py" = ["E402"]
 "examples/library/*.py" = ["F821"]
+"tests/integration/test_*.py" = ["F811"]  # pytest fixtures shared by importing them
 "examples/demos/*.py" = ["E402", "F821"]
 
 [tool.ruff.lint.isort]

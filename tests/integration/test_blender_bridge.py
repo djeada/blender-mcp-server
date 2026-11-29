@@ -26,6 +26,7 @@ from mcp.client.stdio import stdio_client
 from blender_mcp_server import server
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor
+from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import protocol
 
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
@@ -409,6 +410,14 @@ _RECIPE_RUN_ORDER = (
     ("rigid-body", {"objects": ["RecipeOrb", "Missing"], "mass": 2.0}),
     ("physics-effector", {"objects": ["RecipeGround"]}),
     ("apply-transforms", {"objects": ["RecipeGround"], "location": True}),
+    *((name, get_recipe(name).examples[0]) for name in ("indexed-mesh", "extrude-profile", "sweep-profile")),
+    ("loft-loops", get_recipe("loft-loops").examples[0]),
+    ("deform-region", get_recipe("deform-region").examples[0]),
+    ("symmetrize-mesh", get_recipe("symmetrize-mesh").examples[0]),
+    ("bevel-edges", get_recipe("bevel-edges").examples[0]),
+    ("sweep-profile", {"name": "Drill", "path": [[0, 0, -1], [0, 0, 1]], "radii": [0.2]}),
+    ("boolean-mesh", get_recipe("boolean-mesh").examples[0]),
+    ("voxel-remesh", get_recipe("voxel-remesh").examples[0]),
 )
 
 
