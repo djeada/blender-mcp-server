@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 PROTOCOL_VERSION = 2
-ADDON_VERSION = (0, 2, 0)
+ADDON_VERSION = (0, 3, 0)
 BRIDGE_STATUS = "bridge.status"
 LONG_COMMANDS = frozenset(
     {
