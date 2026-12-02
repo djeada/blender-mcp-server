@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "note": "Every asset is generated on demand by a reviewed recipe in this package, so no binary or third-party file is bundled. Assets carry the package's MIT license.",
+  "assets": [
+    {
+      "id": "humanoid-neutral",
+      "title": "Neutral humanoid body",
+      "type": "character_body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {"preset": "neutral", "name": "Humanoid"},
+      "parameters": ["name", "height", "location", "detail", "pose", "proportions"],
+      "description": "Neutral adult humanoid blockout with head, mitten hands and feet, UVs, landmarks and region groups.",
+      "tags": ["human", "body", "base-mesh", "character", "neutral"]
+    },
+    {
+      "id": "humanoid-stylized",
+      "title": "Stylized humanoid body",
+      "type": "character_body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {"preset": "stylized", "name": "Stylized"},
+      "parameters": ["name", "height", "location", "detail", "pose", "proportions"],
+      "description": "Large-headed, short-legged cartoon proportions on the same topology as the neutral body.",
+      "tags": ["cartoon", "chibi", "body", "character", "stylized"]
+    },
+    {
+      "id": "humanoid-brute",
+      "title": "Brute humanoid body (orc, troll)",
+      "type": "character_body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {"preset": "brute", "name": "Brute"},
+      "parameters": ["name", "height", "location", "detail", "pose", "proportions"],
+      "description": "Broad, heavy humanoid with long arms, big hands and a wide jaw: a start for orcs, trolls and ogres.",
+      "tags": ["orc", "troll", "ogre", "brute", "body", "character"]
+    },
+    {
+      "id": "humanoid-slender",
+      "title": "Slender humanoid body (elf)",
+      "type": "character_body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {"preset": "slender", "name": "Slender"},
+      "parameters": ["name", "height", "location", "detail", "pose", "proportions"],
+      "description": "Long-limbed, narrow humanoid with pointed ears: a start for elves.",
+      "tags": ["elf", "slender", "body", "character"]
+    },
+    {
+      "id": "humanoid-stocky",
+      "title": "Stocky humanoid body (dwarf)",
+      "type": "character_body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {"preset": "stocky", "name": "Stocky", "height": 1.35},
+      "parameters": ["name", "height", "location", "detail", "pose", "proportions"],
+      "description": "Short-legged, broad humanoid with big hands: a start for dwarves.",
+      "tags": ["dwarf", "stocky", "body", "character"]
+    },
+    {
+      "id": "armor-helmet",
+      "title": "Helmet shell",
+      "type": "armor",
+      "recipe": "armor-piece",
+      "arguments": {"piece": "helmet"},
+      "parameters": ["fit_to", "name", "clearance", "thickness", "segments", "attach"],
+      "description": "Closed helmet shell fitted to a humanoid's head landmarks, parented to the head bone when rigged.",
+      "tags": ["helmet", "armor", "modular", "equipment"]
+    },
+    {
+      "id": "armor-pauldrons",
+      "title": "Pair of pauldrons",
+      "type": "armor",
+      "recipe": "armor-piece",
+      "arguments": {"piece": "pauldron", "side": "both"},
+      "parameters": ["fit_to", "name", "clearance", "thickness", "segments", "attach"],
+      "description": "Left and right shoulder plates fitted to a humanoid and parented to the upper arm bones when rigged.",
+      "tags": ["pauldron", "shoulder", "armor", "modular", "equipment"]
+    },
+    {
+      "id": "material-skin",
+      "title": "Skin material",
+      "type": "material",
+      "recipe": "layered-material",
+      "arguments": {"preset": "skin", "name": "Skin"},
+      "parameters": ["name", "style", "mapping", "seed", "base", "assign_to"],
+      "description": "Procedural skin with color variation, blush and creases; bake it for engines.",
+      "tags": ["skin", "flesh", "material", "character"]
+    },
+    {
+      "id": "material-leather",
+      "title": "Worn leather material",
+      "type": "material",
+      "recipe": "layered-material",
+      "arguments": {"preset": "leather", "name": "Leather"},
+      "parameters": ["name", "style", "mapping", "seed", "base", "assign_to"],
+      "description": "Leather with grain, lighter worn edges and grime in cavities; needs mesh-curvature-mask.",
+      "tags": ["leather", "worn", "material", "armor"]
+    },
+    {
+      "id": "material-weathered-metal",
+      "title": "Weathered metal material",
+      "type": "material",
+      "recipe": "layered-material",
+      "arguments": {"preset": "weathered_metal", "name": "WeatheredMetal"},
+      "parameters": ["name", "style", "mapping", "seed", "base", "assign_to"],
+      "description": "Brushed metal with rust patches and dirt in cavities; needs mesh-curvature-mask.",
+      "tags": ["metal", "rust", "iron", "steel", "material", "armor"]
+    }
+  ],
+  "defaults": {
+    "license": "MIT",
+    "source": "Generated procedurally by this package's recipes; no third-party data",
+    "attribution": "blender-mcp-server contributors",
+    "units": "meters",
+    "orientation": "Z up, facing -Y; +X is a figure's left",
+    "profiles": {"character_body": "character", "armor": "pc_prop", "material": null},
+    "budgets": {
+      "character_body": "about 1k (low), 2.5k (medium) or 10k (high) triangles; no textures",
+      "armor": "under 1k triangles per piece; no textures",
+      "material": "procedural; bake to at most 2048 px maps for engines"
+    },
+    "compatible_rigs": {"character_body": ["humanoid-rig"], "armor": ["humanoid-rig"], "material": []}
+  }
+}

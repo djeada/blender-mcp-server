@@ -1,0 +1,49 @@
+{
+  "brief": "rigged-humanoid",
+  "variant": "enhanced",
+  "kind": "asset",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 4,
+  "errors": 0,
+  "context_bytes": 4470,
+  "runtime_seconds": 0.41,
+  "steps": [
+    "recipe:humanoid-base-mesh",
+    "recipe:humanoid-rig",
+    "recipe:rig-inspect",
+    "recipe:layered-material"
+  ],
+  "metrics": {
+    "objects": 1,
+    "triangles": 2588,
+    "closed_fraction": 1.0,
+    "uv_fraction": 1.0,
+    "material_fraction": 1.0,
+    "materials": 1,
+    "rigged": true,
+    "readiness": {
+      "pass": 9,
+      "warn": 1,
+      "fail": 0,
+      "not_checked": 2,
+      "exception": 0
+    }
+  },
+  "score": {
+    "total": 99.0,
+    "parts": {
+      "budget": 1.0,
+      "topology": 1.0,
+      "uv": 1.0,
+      "materials": 1.0,
+      "readiness": 0.95,
+      "rig": 1.0
+    }
+  },
+  "renders": [
+    "renders/rigged-humanoid-enhanced-front.png",
+    "renders/rigged-humanoid-enhanced-three_quarter.png"
+  ]
+}

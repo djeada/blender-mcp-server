@@ -1,0 +1,36 @@
+{
+  "brief": "reflective-product",
+  "variant": "enhanced",
+  "kind": "lighting",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 2,
+  "errors": 0,
+  "context_bytes": 2189,
+  "runtime_seconds": 0.02,
+  "steps": [
+    "blender_world_set",
+    "blender_lighting_rig_apply"
+  ],
+  "metrics": {
+    "display_mean": 0.2365,
+    "stops": 8.61,
+    "clipped": 0.0,
+    "separation": 1.8491,
+    "coverage": 0.1983,
+    "hints": []
+  },
+  "score": {
+    "total": 100.0,
+    "parts": {
+      "exposure": 1.0,
+      "contrast": 1.0,
+      "clipping": 1.0,
+      "separation": 1.0
+    }
+  },
+  "renders": [
+    "renders/reflective-product-enhanced-three_quarter.png"
+  ]
+}

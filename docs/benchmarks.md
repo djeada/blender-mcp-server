@@ -1,4 +1,4 @@
-# Context benchmarks
+# Benchmarks
 
 A smaller tool list saves context. It does not follow that a model does better with it. This page measures both, and `scripts/context_benchmark.py` reproduces them.
 
@@ -67,6 +67,55 @@ While building this benchmark, transcripts led to three changes: the search tool
 - **Your client cannot change tool lists:** nothing to do; discovery uses a fixed list.
 
 No profile guarantees that a particular small model will complete a task.
+
+## Asset and lighting quality
+
+Context size says nothing about what a model builds. `scripts/asset_benchmark.py` measures the result: eleven briefs in [`benchmarks/assets/briefs.json`](../benchmarks/assets/briefs.json) (stylized sword, barrel, humanoid head, low-poly orc, rigged humanoid, medieval house, procedural tree, and four lighting cases), a [result schema](../benchmarks/assets/result.schema.json), and committed results with their renders.
+
+```sh
+python scripts/asset_benchmark.py validate                     # schema and rubric check; CI runs this, no Blender
+python scripts/asset_benchmark.py run --live                   # scripted baseline and enhanced runs
+python scripts/asset_benchmark.py model --live --briefs barrel --model qwen3:4b --allow-python
+```
+
+`run` replays fixed tool sequences. **Baseline** uses only what existed before recipes: primitives, scale, flat materials and one point light. **Enhanced** uses recipes, a lighting rig and checks. `model` gives the brief's prompt to a local model, as in the context benchmark, and measures whatever it built. Lighting briefs start from a fixture scene (a row of material spheres, a metal bottle), since lighting needs a subject.
+
+### Rubric
+
+Scores are computed from measurements only, so the same scene always gets the same score, and `validate` recomputes every committed score.
+
+| Asset part | Weight | Measures |
+|---|---|---|
+| Budget | 20 | Triangles inside the brief's range; below it scores `triangles / minimum`, above it `maximum / triangles`; too few objects scale it down |
+| Topology | 20 | Share of objects that are closed, manifold surfaces |
+| UVs | 15 | Share of objects with a UV map |
+| Materials | 15 | Share of objects with a material, times distinct materials over the brief's minimum |
+| Readiness | 20 | `game-readiness` under the brief's profile: pass 1, warn or declared exception 0.5, fail 0 |
+| Rig | 10 | Bound to an armature; only for briefs that need one |
+
+| Lighting part | Weight | Measures (subject pixels, from `blender_view_capture` statistics) |
+|---|---|---|
+| Exposure | 30 | Display mean inside the brief's range, falling to 0 at 0.25 outside it |
+| Contrast | 25 | Dynamic range in stops inside the range, falling to 0 at 3 stops outside it |
+| Clipping | 25 | Clipped share at most the brief's limit, falling to 0 at 10 points above it |
+| Separation | 20 | Subject and background means differ by more than about 15% |
+
+What the rubric cannot see is judged by a person from the renders, recorded as an optional `review` (silhouette, proportion, surface and lighting, 0–3 each) that CI does not score: whether a sword reads as a sword, whether proportions are appealing, whether materials look like what they claim. A high score means a technically sound asset, not a good-looking one.
+
+### Results
+
+Blender 5.1.1, scripted runs, renders in [`benchmarks/assets/renders`](../benchmarks/assets/renders). Context is the bytes of tool arguments and results, without the tool list.
+
+| Brief | Kind | Baseline | Enhanced | Calls | Context bytes | What changed |
+|---|---|---|---|---|---|---|
+| `barrel` | hard surface | 52.3 | 99.1 | 4 → 12 | 690 → 12,879 | 92-triangle cylinder without UVs becomes a lofted barrel with two hoops, UVs and two layered materials |
+| `rigged-humanoid` | organic | 67.1 | 99.0 | 19 → 4 | 3,587 → 4,470 | Six separate primitives become one closed, rigged, UV-mapped body; readiness fails drop from 12 to 0 |
+| `material-chart` | lighting | 86.7 | 100 | 1 → 1 | 301 → 1,826 | One point light leaves the subject dark (display mean 0.14); a softbox rig lifts it to 0.37 |
+| `reflective-product` | lighting | 69.3 | 100 | 1 → 2 | 301 → 2,189 | Dynamic range on the bottle rises from 1.3 to 8.6 stops |
+
+Two findings from building these runs: a uniform bright world made a mirror-like bottle exactly as bright as its background, which the separation check flagged (a darker world fixed it), and readiness counts a declared exception as half a pass, so an exception is not free.
+
+The other seven briefs have no scripted workflow. They exist for `model` runs, and for comparing models or server versions against the same prompts.
 
 ## Measurement notes
 

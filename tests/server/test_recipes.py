@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 from jsonschema import Draft202012Validator
 
-from blender_mcp_server.recipes import MANIFEST, RECIPE_PATH, catalog, get_recipe
+from blender_mcp_server.recipes import ASSETS, MANIFEST, RECIPE_PATH, catalog, get_recipe
 from blender_mcp_server.shared import policy, protocol
 from blender_mcp_server.tools.recipes import recipe_get, recipe_run, recipe_search, search_recipes
 
@@ -27,7 +27,8 @@ def _context(configured=None, outcome=None):
 
 def test_manifest_is_complete_and_consistent():
     entries = json.loads(MANIFEST.read_text())["recipes"]
-    assert len(entries) == len(catalog()) >= 8
+    assets = json.loads(ASSETS.read_text())["assets"]
+    assert len(entries) + len(assets) == len(catalog()) >= 8
     for recipe in catalog().values():
         assert re.fullmatch(r"[a-z]+(-[a-z]+)*", recipe.id)
         assert recipe.path.is_file() and recipe.path.parent == RECIPE_PATH and recipe.path.name == recipe.file
@@ -255,3 +256,66 @@ def test_every_modeling_recipe_reports_rejections_and_is_documented():
 )
 def test_search_finds_the_mesh_recipes(query, expected):
     assert search_recipes(query)[0] == expected
+
+
+def test_assets_are_recipes_with_fixed_arguments_and_complete_metadata():
+    entries = json.loads(ASSETS.read_text())
+    assets = [recipe for recipe in catalog().values() if recipe.category == "asset"]
+    assert len(assets) == len(entries["assets"]) >= 10
+    for recipe in assets:
+        base = get_recipe(recipe.asset["built_by"])
+        assert recipe.file == base.file and recipe.id.startswith("asset-")
+        for key in ("license", "source", "attribution", "units", "orientation", "budget"):
+            assert recipe.asset[key], (recipe.id, key)
+        assert recipe.asset["readiness_profile"] or recipe.asset["type"] == "material", recipe.id
+        assert set(recipe.input_schema["properties"]) <= set(base.input_schema["properties"])
+        values = recipe.arguments(recipe.examples[0])
+        base.arguments(values)  # what runs is a valid call of the base recipe
+        assert set(recipe.fixed) <= set(values) and not set(recipe.fixed) & set(recipe.input_schema["properties"])
+
+
+@pytest.mark.asyncio
+async def test_an_asset_runs_its_base_recipe_and_its_preset_cannot_be_overridden():
+    ctx, send = _context()
+    result = await recipe_run(ctx, "asset-humanoid-brute", {"name": "Grok"})
+    command, params = send.await_args.args
+    assert command == "python.execute" and params["code"] == get_recipe("humanoid-base-mesh").source()
+    assert params["args"]["preset"] == "brute" and params["args"]["name"] == "Grok"
+    assert result["recipe"] == "asset-humanoid-brute"
+    with pytest.raises(protocol.InvalidArgumentsError):
+        await recipe_run(ctx, "asset-humanoid-brute", {"preset": "neutral"})
+    card = await recipe_get(ctx, "asset-humanoid-brute")
+    assert card["asset"]["license"] and card["asset"]["built_by"] == "humanoid-base-mesh"
+
+
+@pytest.mark.asyncio
+async def test_asset_search_lists_only_assets():
+    found = await recipe_search(category="asset", limit=20)
+    ids = [entry["id"] for entry in found["recipes"]]
+    assert ids and all(recipe_id.startswith("asset-") for recipe_id in ids)
+
+
+@pytest.mark.asyncio
+async def test_background_runs_start_a_job():
+    ctx, send = _context(outcome={"job_id": "job-7", "status": "running"})
+    result = await recipe_run(ctx, "bake-maps", get_recipe("bake-maps").examples[0], background=True)
+    command, params = send.await_args.args
+    assert command == "python.execute_async" and params["code"] == get_recipe("bake-maps").source()
+    assert result == {"recipe": "bake-maps", "version": get_recipe("bake-maps").version, "job_id": "job-7"}
+
+
+def test_the_new_recipe_families_are_documented():
+    pages = {
+        "character-recipes.md": "characters",
+        "texturing-recipes.md": "texturing",
+        "game-readiness.md": "optimization",
+    }
+    for page, category in pages.items():
+        text = (ROOT / "docs" / page).read_text()
+        for recipe in catalog().values():
+            if recipe.category == category:
+                assert f"`{recipe.id}`" in text, (page, recipe.id)
+    assets_page = (ROOT / "docs" / "game-readiness.md").read_text()
+    for recipe in catalog().values():
+        if recipe.category == "asset":
+            assert f"`{recipe.id}`" in assets_page, recipe.id

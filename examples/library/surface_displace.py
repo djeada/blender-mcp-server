@@ -1,0 +1,197 @@
+"""Sculpt-like surface edits through data: masked noise displacement and smoothing, with a budget.
+
+Args:
+    object (str): Mesh object to edit.
+    mask (dict): Where to work; weights multiply the effect. One of:
+        {"type": "all"}; {"type": "vertex_group", "name"}; {"type": "attribute", "name", "channel"
+        r|g|b|a (default r)}; {"type": "sphere", "center" [x, y, z], "radius", "falloff" smooth|linear|
+        sharp|constant}. center and radius are in object space. Default: {"type": "all"}
+    displace (dict): Optional noise along vertex normals: amount (object units, negative carves),
+        size (feature size), detail (1 to 8 octaves), seed, and ridged (true gives sharp creases).
+    smooth (dict): Optional relaxation after displacing: iterations (1 to 50) and factor (0 to 1).
+    mode (str): shape_key adds a shape key; apply moves the vertices. Default: shape_key
+    key_name (str): Default: Surface
+    max_vertices (int): Refuse larger meshes, up to 500000. Default: 200000
+
+Result:
+    name, mode, affected, max_displacement, mean_displacement, shape_key, seconds.
+
+This replaces brush strokes with reproducible data: the same arguments give the same surface.
+Only positions change, so topology, UVs and weights are kept, but detail is limited to the
+existing vertices: subdivide or voxel-remesh first for fine detail, and bake it to a normal map
+for a low-poly game mesh. Smoothing pulls each vertex toward its neighbours' average, so it also
+shrinks thin parts. apply mode is refused with shape keys; shared mesh data is refused.
+Invalid input returns {"recipe_error": reason} and changes nothing.
+"""
+
+import math
+import time
+
+import bpy
+from mathutils import Vector, noise
+
+FALLOFFS = {
+    "smooth": lambda t: 1 - t * t * (3 - 2 * t),
+    "linear": lambda t: 1 - t,
+    "sharp": lambda t: (1 - t) ** 2,
+    "constant": lambda t: 1.0,
+}
+
+
+def number(value, label, low, high):
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or not low <= value <= high
+    ):
+        raise ValueError(f"{label} must be a number from {low} to {high}")
+    return float(value)
+
+
+def weights_for(obj, spec):
+    mesh = obj.data
+    if not isinstance(spec, dict):
+        raise ValueError("mask must be an object with a type")
+    kind = spec.get("type", "all")
+    if kind == "all":
+        return [1.0] * len(mesh.vertices)
+    if kind == "vertex_group":
+        group = obj.vertex_groups.get(spec.get("name") or "")
+        if group is None:
+            raise ValueError(f"'{obj.name}' has no vertex group '{spec.get('name')}'")
+        result = [0.0] * len(mesh.vertices)
+        for vertex in mesh.vertices:
+            for item in vertex.groups:
+                if item.group == group.index:
+                    result[vertex.index] = item.weight
+        return result
+    if kind == "attribute":
+        attribute = mesh.attributes.get(spec.get("name") or "")
+        if attribute is None or attribute.domain != "POINT":
+            raise ValueError(f"'{obj.name}' has no per-vertex attribute '{spec.get('name')}'")
+        channel = spec.get("channel", "r")
+        if channel not in ("r", "g", "b", "a"):
+            raise ValueError("mask.channel must be r, g, b or a")
+        if attribute.data_type in ("FLOAT_COLOR", "BYTE_COLOR"):
+            return [item.color["rgba".index(channel)] for item in attribute.data]
+        if attribute.data_type == "FLOAT":
+            return [item.value for item in attribute.data]
+        raise ValueError("mask attributes must be float or color attributes")
+    if kind == "sphere":
+        center = spec.get("center")
+        if not isinstance(center, list) or len(center) != 3:
+            raise ValueError("mask.center must be three numbers")
+        center = Vector([number(v, "mask.center", -1e6, 1e6) for v in center])
+        radius = number(spec.get("radius", 0), "mask.radius", 1e-6, 1e6)
+        falloff = spec.get("falloff", "smooth")
+        if falloff not in FALLOFFS:
+            raise ValueError(f"mask.falloff must be one of {', '.join(FALLOFFS)}")
+        return [
+            FALLOFFS[falloff](min(1.0, (v.co - center).length / radius)) if (v.co - center).length < radius else 0.0
+            for v in mesh.vertices
+        ]
+    raise ValueError("mask.type must be all, vertex_group, attribute or sphere")
+
+
+def surface_displace(params):
+    started = time.monotonic()
+    obj = bpy.data.objects.get(params["object"])
+    if obj is None or obj.type != "MESH":
+        raise ValueError(f"'{params['object']}' is not a mesh object")
+    if obj.mode != "OBJECT" or obj.data.is_editmode:
+        raise ValueError(f"'{obj.name}' must be in Object Mode")
+    if obj.library or obj.data.library:
+        raise ValueError(f"'{obj.name}' is linked from another file")
+    if obj.data.users - int(obj.data.use_fake_user) > 1:
+        raise ValueError(f"'{obj.name}' shares its mesh data with other objects; make it single-user first")
+    limit = params.get("max_vertices", 200000)
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500000:
+        raise ValueError("max_vertices must be an integer up to 500000")
+    mesh = obj.data
+    if len(mesh.vertices) > limit:
+        raise ValueError(f"The mesh has {len(mesh.vertices)} vertices, more than max_vertices={limit}")
+    mode = params.get("mode", "shape_key")
+    if mode not in ("shape_key", "apply"):
+        raise ValueError("mode must be shape_key or apply")
+    keys = mesh.shape_keys
+    if mode == "apply" and keys:
+        raise ValueError("apply mode cannot change a mesh with shape keys; use shape_key mode")
+    displace, smooth = params.get("displace"), params.get("smooth")
+    if displace is None and smooth is None:
+        raise ValueError("Give displace, smooth or both")
+    weights = weights_for(obj, params.get("mask") or {"type": "all"})
+    if not any(w > 0 for w in weights):
+        raise ValueError("The mask selects no vertex")
+
+    base = keys.reference_key.data if keys else mesh.vertices
+    start = [item.co.copy() for item in base]
+    positions = [p.copy() for p in start]
+    if displace is not None:
+        if not isinstance(displace, dict) or set(displace) - {"amount", "size", "detail", "seed", "ridged"}:
+            raise ValueError("displace takes amount, size, detail, seed and ridged")
+        amount = number(displace.get("amount", 0.01), "displace.amount", -1e3, 1e3)
+        feature = number(displace.get("size", 0.1), "displace.size", 1e-5, 1e5)
+        detail = int(number(displace.get("detail", 3), "displace.detail", 1, 8))
+        seed = displace.get("seed", 0)
+        if isinstance(seed, bool) or not isinstance(seed, int):
+            raise ValueError("displace.seed must be an integer")
+        offset = Vector(((seed * 37.17) % 997, (seed * 61.39) % 991, (seed * 13.73) % 983))
+        ridged = bool(displace.get("ridged", False))
+        for index, vertex in enumerate(mesh.vertices):
+            weight = weights[index]
+            if weight <= 0:
+                continue
+            point = start[index] / feature + offset
+            if ridged:
+                value = 1 - 2 * abs(noise.fractal(point, 0.5, 2.0, detail, noise_basis="PERLIN_ORIGINAL"))
+            else:
+                value = noise.fractal(point, 0.5, 2.0, detail, noise_basis="PERLIN_ORIGINAL")
+            positions[index] = positions[index] + vertex.normal * (amount * value * weight)
+    if smooth is not None:
+        if not isinstance(smooth, dict) or set(smooth) - {"iterations", "factor"}:
+            raise ValueError("smooth takes iterations and factor")
+        iterations = int(number(smooth.get("iterations", 5), "smooth.iterations", 1, 50))
+        factor = number(smooth.get("factor", 0.5), "smooth.factor", 0, 1)
+        neighbours = [[] for _ in mesh.vertices]
+        for edge in mesh.edges:
+            a, b = edge.vertices
+            neighbours[a].append(b)
+            neighbours[b].append(a)
+        for _ in range(iterations):
+            positions = [
+                p + (sum((positions[j] for j in near), Vector()) / len(near) - p) * (factor * weights[i])
+                if near and weights[i] > 0
+                else p
+                for i, (p, near) in enumerate(zip(positions, neighbours, strict=True))
+            ]
+    moves = [(p - s).length for p, s in zip(positions, start, strict=True)]
+    affected = sum(1 for m in moves if m > 1e-9)
+    if not affected:
+        raise ValueError("Nothing moved; raise the amount or check the mask")
+    shape_key = None
+    if mode == "apply":
+        mesh.vertices.foreach_set("co", [c for p in positions for c in p])
+    else:
+        if keys is None:
+            obj.shape_key_add(name="Basis", from_mix=False)
+        key = obj.shape_key_add(name=params.get("key_name") or "Surface", from_mix=False)
+        key.data.foreach_set("co", [c for p in positions for c in p])
+        key.value = 1.0
+        shape_key = key.name
+    mesh.update()
+    return {
+        "name": obj.name,
+        "mode": mode,
+        "affected": affected,
+        "max_displacement": round(max(moves), 6),
+        "mean_displacement": round(sum(moves) / len(moves), 6),
+        "shape_key": shape_key,
+        "seconds": round(time.monotonic() - started, 3),
+    }
+
+
+try:
+    __result__ = surface_displace(globals().get("args", {}))
+except ValueError as error:
+    __result__ = {"recipe_error": str(error)}

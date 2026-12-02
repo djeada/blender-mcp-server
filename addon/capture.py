@@ -27,6 +27,9 @@ MAX_VIEWS = 6
 MAX_MEMBERS = 5_000
 MAX_LISTED_EXCLUSIONS = 20
 MAX_PREVIEW_LIGHTS = 256
+MAX_VARIANTS = 4
+MAX_RENDERS = 8
+VARIANT_KEYS = {"name", "exposure", "light_scale", "world_strength", "override"}
 MARGIN = 1.12
 PERSPECTIVE_LENS = 70.0
 SENSOR_WIDTH = 36.0
@@ -224,6 +227,14 @@ class _Temporary:
 
     def __init__(self):
         self.created: list[tuple[str, object]] = []
+        self.cache: dict[str, object] = {}
+        self.base_exposure = 0.0
+
+    def named(self, key: str, make):
+        """One shared temporary block per key, made on first use."""
+        if key not in self.cache:
+            self.cache[key] = make()
+        return self.cache[key]
 
     def add(self, kind: str, block):
         self.created.append((kind, block))
@@ -238,6 +249,12 @@ class _Temporary:
                 failures.append(f"{kind}: {type(exc).__name__}")
         self.created.clear()
         return failures
+
+
+def _black_world(temp: _Temporary):
+    world = temp.add("worlds", bpy.data.worlds.new("mcp-capture-black"))
+    _set_background(world, (0.0, 0.0, 0.0), 0.0)
+    return world
 
 
 def _material(temp: _Temporary, name: str, color: tuple, *, emission: bool = False):
@@ -333,10 +350,19 @@ def _configure(scene, view_layer, temp: _Temporary, engine: str, mode: str, reso
             view_layer.material_override = _material(temp, "mcp-capture-clay", (0.5, 0.5, 0.5))
 
 
-def _use_project_lighting(temp: _Temporary, scene, source, lighting: str, members: list) -> list[str]:
-    """Light the temporary scene like the project: same world and color management, optionally the same lights."""
-    notes = []
-    if source.world is not None:
+def _use_project_lighting(
+    temp: _Temporary, scene, source, lighting: str, members: list, copies: bool = False
+) -> tuple[list[str], list]:
+    """Light the temporary scene like the project: same world and color management, optionally the same lights.
+
+    With copies, the world and lights are private copies that variants may change; otherwise they are shared
+    and only read. Returns notes and (light copy, original energy) pairs.
+    """
+    notes: list[str] = []
+    copied: list = []
+    if source.world is not None and copies:
+        scene.world = temp.add("worlds", source.world.copy())
+    elif source.world is not None:
         scene.world = source.world  # shared, only read
     else:
         world = temp.add("worlds", bpy.data.worlds.new("mcp-capture-black"))
@@ -349,10 +375,21 @@ def _use_project_lighting(temp: _Temporary, scene, source, lighting: str, member
     if lighting == "scene":
         lamps = [obj for obj in source.objects if obj.type == "LIGHT" and not obj.hide_render and obj not in members]
         for lamp in lamps[:MAX_PREVIEW_LIGHTS]:
-            scene.collection.objects.link(lamp)
+            if copies:
+                data = temp.add("lights", lamp.data.copy())
+                copy = temp.add("objects", lamp.copy())
+                copy.data = data
+                copy.animation_data_clear()
+                copy.constraints.clear()
+                copy.parent = None
+                copy.matrix_world = lamp.matrix_world.copy()
+                scene.collection.objects.link(copy)
+                copied.append((copy, data.energy))
+            else:
+                scene.collection.objects.link(lamp)
         if len(lamps) > MAX_PREVIEW_LIGHTS:
             notes.append(f"Only the first {MAX_PREVIEW_LIGHTS} of {len(lamps)} scene lights are included")
-    return notes
+    return notes, copied
 
 
 def _add_lights(temp: _Temporary, scene) -> list:
@@ -396,10 +433,155 @@ def _validate(params: dict, policy: PathPolicy) -> list[str]:
         raise ValueError(f"'lighting' must be one of: {', '.join(LIGHTING)}")
     if params["lighting"] != "rig" and params["mode"] != "material":
         raise ValueError("Scene and world lighting previews need mode='material'")
+    variants = _variants(params)
+    if (variants or params.get("statistics")) and params["mode"] != "material":
+        raise ValueError("Statistics and variants need mode='material'")
+    renders = len(views) * max(1, len(variants))
+    if renders > MAX_RENDERS:
+        raise ValueError(f"views times variants must be at most {MAX_RENDERS}")
     limits = policy.settings.policy
-    if params["resolution"] ** 2 > limits.max_render_pixels or len(views) > limits.max_render_frames:
+    if params["resolution"] ** 2 > limits.max_render_pixels or renders > limits.max_render_frames:
         raise ValueError("Capture exceeds the configured render limits")
     return views
+
+
+def _variants(params: dict) -> list[dict]:
+    """A/B settings applied to temporary copies only: exposure, light energy, world strength, clay override."""
+    given = params.get("variants") or []
+    if not isinstance(given, list) or len(given) > MAX_VARIANTS:
+        raise ValueError(f"'variants' must list at most {MAX_VARIANTS} settings")
+    parsed, names = [], set()
+    for number, entry in enumerate(given, 1):
+        if not isinstance(entry, dict) or set(entry) - VARIANT_KEYS:
+            raise ValueError(f"Variant {number} takes only: {', '.join(sorted(VARIANT_KEYS))}")
+        name = entry.get("name", chr(64 + number))
+        if not isinstance(name, str) or not 1 <= len(name) <= 32 or name in names:
+            raise ValueError(f"Variant {number} needs a unique name of 1-32 characters")
+        names.add(name)
+        values = {"name": name, "override": entry.get("override", "none")}
+        if values["override"] not in ("none", "clay"):
+            raise ValueError(f"Variant {name}: override must be none or clay")
+        for key, default, low, high in (
+            ("exposure", 0.0, -10, 10),
+            ("light_scale", 1.0, 0, 100),
+            ("world_strength", 1.0, 0, 100),
+        ):
+            value = entry.get(key, default)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+                raise ValueError(f"Variant {name}: {key} must be a number from {low} to {high}")
+            values[key] = float(value)
+        if values["light_scale"] != 1 and params["lighting"] != "scene":
+            raise ValueError("light_scale needs lighting='scene'")
+        if values["world_strength"] != 1 and params["lighting"] == "rig":
+            raise ValueError("world_strength needs lighting='world' or 'scene'")
+        parsed.append(values)
+    return parsed
+
+
+def _safe(name: str) -> str:
+    return "".join(c if c.isalnum() or c in "-_" else "_" for c in name)
+
+
+def _render(scene, filepath: str) -> None:
+    scene.render.filepath = filepath
+    if "CANCELLED" in bpy.ops.render.render(write_still=True, scene=scene.name):
+        raise BridgeError("command_failed", "Blender cancelled the capture render")
+    if not os.path.isfile(filepath):
+        raise BridgeError("command_failed", "Blender did not write the capture image")
+
+
+def _world_strengths(scene) -> list:
+    """Background nodes of the temporary world copy, with their strengths."""
+    world = scene.world
+    if world is None or not world.use_nodes or world.node_tree is None:
+        return []
+    return [
+        (node, node.inputs["Strength"].default_value) for node in world.node_tree.nodes if node.type == "BACKGROUND"
+    ]
+
+
+def _apply_variant(temp: _Temporary, scene, view_layer, variant: dict, light_copies: list, world_nodes: list) -> None:
+    """Set one variant on the temporary scene and the private light and world copies."""
+    scene.view_settings.exposure = temp.base_exposure + variant["exposure"]
+    for light, energy in light_copies:
+        light.data.energy = energy * variant["light_scale"]
+    for node, strength in world_nodes:
+        node.inputs["Strength"].default_value = strength * variant["world_strength"]
+    view_layer.material_override = (
+        temp.named("mcp-capture-clay", lambda: _material(temp, "mcp-capture-clay", (0.5, 0.5, 0.5)))
+        if variant["override"] == "clay"
+        else None
+    )
+
+
+def _pixels(path: str):
+    """Load an image file as a float HxWx3 array, then drop it from the file."""
+    import numpy
+
+    image = bpy.data.images.load(path, check_existing=False)
+    try:
+        width, height = image.size
+        values = numpy.empty(width * height * 4, dtype=numpy.float32)
+        image.pixels.foreach_get(values)
+        return values.reshape(height, width, 4)[..., :3]
+    finally:
+        bpy.data.images.remove(image)
+
+
+def _subject_mask(temp: _Temporary, scene, view_layer, directory: str, view: str):
+    """Render the target as flat white on black to find which pixels show it."""
+    settings = scene.view_settings
+    saved = (scene.world, view_layer.material_override, settings.view_transform, settings.look, settings.exposure)
+    samples = scene.cycles.samples if scene.render.engine == "CYCLES" else None
+    try:
+        scene.world = temp.named("mcp-capture-mask-world", lambda: _black_world(temp))
+        view_layer.material_override = temp.named(
+            "mcp-capture-mask", lambda: _material(temp, "mcp-capture-mask", (1.0, 1.0, 1.0), emission=True)
+        )
+        with contextlib.suppress(TypeError):
+            settings.view_transform = "Standard"
+        settings.look = "None"
+        settings.exposure = 0.0
+        if samples is not None:
+            scene.cycles.samples = 1
+        path = os.path.join(directory, f"mask_{view}.png")
+        _render(scene, path)
+        pixels = _pixels(path)
+    finally:
+        scene.world, view_layer.material_override = saved[0], saved[1]
+        with contextlib.suppress(TypeError):
+            settings.view_transform = saved[2]
+        settings.look, settings.exposure = saved[3], saved[4]
+        if samples is not None:
+            scene.cycles.samples = samples
+    return pixels.max(axis=-1) > 0.5
+
+
+def _statistics(scene, png_path: str, directory: str, label: str, mask) -> dict:
+    """Display statistics from the PNG and scene-linear ones from an EXR of the same render."""
+    from . import image_stats
+
+    settings = scene.render.image_settings
+    exr_path = os.path.join(directory, f"{label}.exr")
+    result = bpy.data.images.get("Render Result")
+    if result is None:
+        raise BridgeError("command_failed", "Blender kept no render result to measure")
+    saved = (settings.file_format, settings.color_depth, settings.color_mode)
+    try:
+        settings.file_format = "OPEN_EXR"
+        settings.color_depth = "32"
+        settings.color_mode = "RGB"
+        result.save_render(exr_path, scene=scene)
+    finally:
+        settings.file_format = saved[0]
+        settings.color_depth, settings.color_mode = saved[1], saved[2]
+    import numpy
+
+    display, linear = _pixels(png_path), _pixels(exr_path)
+    if display.shape != linear.shape or display.shape[:2] != mask.shape:
+        raise BridgeError("command_failed", "Render sizes differ; statistics are unavailable")
+    # Image rows run bottom to top in both, so the mask lines up as rendered.
+    return image_stats.analyze(numpy, display, linear, mask, scene.view_settings.view_transform)
 
 
 def capture(params: dict, *, policy: PathPolicy) -> dict:
@@ -407,14 +589,21 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
 
     views = _validate(params, policy)
     target, members, excluded = _targets(params)
-    saved_paths = {}
+    variants = _variants(params)
+    choices: list[dict | None] = [*variants] or [None]
+    saved_paths: dict[tuple[str, str | None], str] = {}
     if directory := params.get("save_directory"):
         # Fixed file names: nothing from the scene reaches the filesystem path.
         saved_paths = {
-            view: policy.prepare_output_path(os.path.join(directory, f"capture_{view}.png")) for view in views
+            (view, variant["name"] if variant else None): policy.prepare_output_path(
+                os.path.join(directory, f"capture_{view}{'_' + _safe(variant['name']) if variant else ''}.png")
+            )
+            for view in views
+            for variant in choices
         }
     include_images = params["include_images"]
-    renders = include_images or bool(saved_paths)
+    statistics = bool(params.get("statistics"))
+    renders = include_images or bool(saved_paths) or statistics
     resolution, mode, projection = params["resolution"], params["mode"], params["projection"]
     source = bpy.context.scene
     engine = _engine(mode)
@@ -443,15 +632,22 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
                 for member in members:
                     scene.collection.objects.unlink(member)
             _configure(scene, view_layer, temp, engine, mode, resolution, rendering)
+            light_copies: list = []
+            world_nodes: list = []
             if lighting_choice == "rig":
                 lights = _add_lights(temp, scene) if engine != "WORKBENCH" else []
             else:
                 lights = []
-                preview_notes = _use_project_lighting(temp, scene, source, lighting_choice, members)
+                preview_notes, light_copies = _use_project_lighting(
+                    temp, scene, source, lighting_choice, members, copies=bool(variants)
+                )
+                if variants:
+                    world_nodes = _world_strengths(scene)
             camera_data = temp.add("cameras", bpy.data.cameras.new("mcp-capture-camera"))
             camera = temp.add("objects", bpy.data.objects.new("mcp-capture-camera", camera_data))
             scene.collection.objects.link(camera)
             scene.camera = camera
+            temp.base_exposure = scene.view_settings.exposure
 
         directory_path = tempfile.mkdtemp(prefix="blender-mcp-capture-")
         try:
@@ -459,28 +655,37 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
             for view in views:
                 framing = frame_points(points, view, projection)
                 right, up, forward = camera_axes(view)
-                entry = {
+                base_entry = {
                     "view": view,
                     "direction": _rounded(forward),
                     "up": _rounded(up),
                     "camera_location": _rounded(framing["location"]),
                     **{key: round(framing[key], 6) for key in ("ortho_scale", "lens") if key in framing},
                 }
-                if renders:
-                    camera_data.type = "ORTHO" if projection == "orthographic" else "PERSP"
-                    camera_data.sensor_width = SENSOR_WIDTH
-                    for key in ("ortho_scale", "lens", "clip_start", "clip_end"):
-                        if key in framing:
-                            setattr(camera_data, key, framing[key])
-                    camera.matrix_world = _matrix(right, up, tuple(-v for v in forward), framing["location"])
-                    if lights:
-                        _aim_lights(lights, view)
-                    filepath = os.path.join(directory_path, f"{view}.png")
-                    scene.render.filepath = filepath
-                    if "CANCELLED" in bpy.ops.render.render(write_still=True, scene=scene.name):
-                        raise BridgeError("command_failed", "Blender cancelled the capture render")
-                    if not os.path.isfile(filepath):
-                        raise BridgeError("command_failed", "Blender did not write the capture image")
+                if not renders:
+                    results.append(base_entry)
+                    continue
+                camera_data.type = "ORTHO" if projection == "orthographic" else "PERSP"
+                camera_data.sensor_width = SENSOR_WIDTH
+                for key in ("ortho_scale", "lens", "clip_start", "clip_end"):
+                    if key in framing:
+                        setattr(camera_data, key, framing[key])
+                camera.matrix_world = _matrix(right, up, tuple(-v for v in forward), framing["location"])
+                if lights:
+                    _aim_lights(lights, view)
+                mask = _subject_mask(temp, scene, view_layer, directory_path, view) if statistics else None
+                for variant in choices:
+                    entry = dict(base_entry)
+                    label = view
+                    if variant is not None:
+                        entry["variant"] = variant["name"]
+                        entry["settings"] = {k: v for k, v in variant.items() if k != "name"}
+                        label = f"{view}_{_safe(variant['name'])}"
+                        _apply_variant(temp, scene, view_layer, variant, light_copies, world_nodes)
+                    filepath = os.path.join(directory_path, f"{label}.png")
+                    _render(scene, filepath)
+                    if mask is not None:
+                        entry["statistics"] = _statistics(scene, filepath, directory_path, label, mask)
                     size = os.path.getsize(filepath)
                     entry["bytes"] = size
                     if include_images:
@@ -494,10 +699,11 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
                             )
                         with open(filepath, "rb") as handle:
                             entry["png_base64"] = base64.b64encode(handle.read()).decode("ascii")
-                    if view in saved_paths:
-                        shutil.copyfile(filepath, saved_paths[view])
-                        entry["path"] = saved_paths[view]
-                results.append(entry)
+                    saved_key = (view, variant["name"] if variant else None)
+                    if saved_key in saved_paths:
+                        shutil.copyfile(filepath, saved_paths[saved_key])
+                        entry["path"] = saved_paths[saved_key]
+                    results.append(entry)
         finally:
             shutil.rmtree(directory_path, ignore_errors=True)
     finally:

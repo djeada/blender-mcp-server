@@ -47,9 +47,13 @@ Packaged [guides and staged workflows](docs/knowledge.md) help a model choose a 
 
 For shapes that stacked primitives cannot make well, [mesh modeling recipes](docs/mesh-recipes.md) sweep horns and limbs, loft loops, extrude hard-surface parts and run bevels and booleans with input checks.
 
+[Character recipes](docs/character-recipes.md) build an original humanoid base mesh in six presets, edit its proportions, rig and weight it, test it in poses and fit armor to it. [UV, baking and material recipes](docs/texturing-recipes.md) unwrap and inspect UVs, bake normal, AO and color maps, and build layered procedural materials with edge wear, dirt and painted masks. [Game readiness](docs/game-readiness.md) checks assets against mobile, PC and character budgets and makes LODs, and [sculpting through data](docs/sculpting.md) covers displacement, remeshing and template fitting. [Asset benchmarks](docs/benchmarks.md#asset-and-lighting-quality) measure the results.
+
+![Six humanoid presets built by humanoid-base-mesh](docs/images/humanoid-presets.png)
+
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 65.4 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 66.4 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
 
 ## Policy and recovery
 

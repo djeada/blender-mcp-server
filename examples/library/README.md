@@ -4,9 +4,9 @@ Pre-built Blender Python scripts for common tasks. Call them via
 `blender_python_exec` with `script_path` pointing to the script and
 structured `args`.
 
-Eight of these scripts and the nine [mesh modeling scripts](../../docs/mesh-recipes.md) are in the packaged
-[recipe catalog](../../docs/recipes.md), which runs them by ID with validated arguments and works from an installed
-wheel.
+Eight of these scripts, the [mesh modeling scripts](../../docs/mesh-recipes.md) and the character, texturing,
+sculpting and optimization scripts below are in the packaged [recipe catalog](../../docs/recipes.md), which runs them
+by ID with validated arguments and works from an installed wheel.
 
 ## Scripts
 
@@ -35,6 +35,22 @@ wheel.
 | `bevel_edges.py` | Bevel sharp edges as a modifier or in the mesh |
 | `boolean_mesh.py` | Cut, join or intersect two meshes with checks |
 | `voxel_remesh.py` | Voxel remesh a closed mesh within a face budget |
+| `surface_displace.py` | Seeded, masked noise displacement and smoothing |
+| `shrinkwrap_fit.py` | Fit a template mesh onto a dense surface |
+| `humanoid_base.py` | Closed, symmetric humanoid base mesh with landmarks and region groups |
+| `humanoid_proportions.py` | Scale, move or inflate humanoid regions, mirrored |
+| `humanoid_rig.py` | Armature and deterministic weights from humanoid landmarks |
+| `rig_inspect.py` | Check an armature binding and its weights |
+| `rig_pose_test.py` | Measure deformation in test poses |
+| `armor_piece.py` | Helmets, pauldrons, bracers, greaves and belts fitted to a figure |
+| `uv_inspect.py` | UV coverage, overlaps, flips, distortion and texel density |
+| `uv_unwrap.py` | Unwrap and pack UVs, restoring selection and mode |
+| `bake_maps.py` | Bake normal, AO, base color and roughness maps with Cycles |
+| `layered_material.py` | Layered procedural materials with masks and presets |
+| `curvature_mask.py` | Convexity and concavity as a color attribute |
+| `paint_mask.py` | Paint mask strokes into an attribute or a UV image |
+| `generate_lods.py` | Decimated LOD copies with deviation |
+| `game_readiness.py` | Check objects against game asset profiles |
 
 ## Usage
 

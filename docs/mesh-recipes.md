@@ -13,6 +13,10 @@ Reusable algorithms for the shapes that stacked primitives cannot make well. The
 | `bevel-edges` | Bevel edges sharper than an angle | Modifier, or rewrites |
 | `boolean-mesh` | Difference, union or intersect with closed-surface checks | Modifier, or rewrites |
 | `voxel-remesh` | Fuse and rebuild as voxel quads within a face budget | Modifier, or rewrites |
+| `surface-displace` | Seeded noise or ridged displacement and smoothing inside a mask | Shape key, or vertices |
+| `shrinkwrap-fit` | Fit a template onto a dense surface, keeping its loops, UVs and weights | Shape key, or vertices |
+
+The last two are [sculpting through data](sculpting.md), with a capability matrix of what scripted sculpting can and cannot do.
 
 For modifier stacks without these checks, use `blender_object_add_modifier`.
 

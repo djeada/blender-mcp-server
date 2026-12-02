@@ -1,0 +1,56 @@
+{
+  "brief": "barrel",
+  "variant": "enhanced",
+  "kind": "asset",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 12,
+  "errors": 0,
+  "context_bytes": 12879,
+  "runtime_seconds": 1.06,
+  "steps": [
+    "recipe:loft-loops",
+    "recipe:sweep-profile",
+    "recipe:sweep-profile",
+    "recipe:uv-unwrap",
+    "recipe:mesh-curvature-mask",
+    "recipe:uv-unwrap",
+    "recipe:mesh-curvature-mask",
+    "recipe:uv-unwrap",
+    "recipe:mesh-curvature-mask",
+    "recipe:layered-material",
+    "recipe:layered-material",
+    "blender_material_assign"
+  ],
+  "metrics": {
+    "objects": 3,
+    "triangles": 1452,
+    "closed_fraction": 1.0,
+    "uv_fraction": 1.0,
+    "material_fraction": 1.0,
+    "materials": 2,
+    "rigged": false,
+    "readiness": {
+      "pass": 22,
+      "warn": 0,
+      "fail": 0,
+      "not_checked": 6,
+      "exception": 2
+    }
+  },
+  "score": {
+    "total": 99.1,
+    "parts": {
+      "budget": 1.0,
+      "topology": 1.0,
+      "uv": 1.0,
+      "materials": 1.0,
+      "readiness": 0.9583
+    }
+  },
+  "renders": [
+    "renders/barrel-enhanced-front.png",
+    "renders/barrel-enhanced-three_quarter.png"
+  ]
+}

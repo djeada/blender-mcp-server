@@ -26,7 +26,7 @@ from mcp.client.stdio import stdio_client
 from blender_mcp_server import server
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor
-from blender_mcp_server.recipes import get_recipe
+from blender_mcp_server.recipes import catalog, get_recipe
 from blender_mcp_server.shared import protocol
 
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
@@ -418,6 +418,23 @@ _RECIPE_RUN_ORDER = (
     ("sweep-profile", {"name": "Drill", "path": [[0, 0, -1], [0, 0, 1]], "radii": [0.2]}),
     ("boolean-mesh", get_recipe("boolean-mesh").examples[0]),
     ("voxel-remesh", get_recipe("voxel-remesh").examples[0]),
+    # Characters: each step uses the figure the one before made.
+    *((name, get_recipe(name).examples[0]) for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-rig")),
+    *((name, get_recipe(name).examples[0]) for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece")),
+    ("game-readiness", get_recipe("game-readiness").examples[0]),
+    # Texturing, sculpting and optimization on simple fixtures.
+    ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel", "size": 1.0}),
+    ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel_High", "size": 1.04}),
+    ("create-mesh", {"mesh_type": "cube", "name": "Crate"}),
+    ("create-mesh", {"mesh_type": "sphere", "name": "Rock", "location": [4, 0, 0]}),
+    ("create-mesh", {"mesh_type": "sphere", "name": "HeadSculpt", "size": 1.2, "location": [8, 0, 0]}),
+    ("create-mesh", {"mesh_type": "sphere", "name": "HeadLow", "size": 1.0, "location": [8, 0, 0]}),
+    *((name, get_recipe(name).examples[0]) for name in ("uv-unwrap", "uv-inspect", "mesh-curvature-mask")),
+    ("bake-maps", get_recipe("bake-maps").examples[0]),  # the test writes into its own folder
+    *((name, get_recipe(name).examples[0]) for name in ("layered-material", "surface-displace", "shrinkwrap-fit")),
+    ("generate-lods", get_recipe("generate-lods").examples[0]),
+    # Assets build the same way as their recipes.
+    *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )
 
 
@@ -429,12 +446,14 @@ def _check_recipe_result(recipe_id, result):
     validate(result, get_recipe(recipe_id).output_schema)
 
 
-def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call):
+def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call, bridge):
     from blender_mcp_server.recipes import catalog
 
     assert {recipe for recipe, _ in _RECIPE_RUN_ORDER} == set(catalog())
     results = {}
     for recipe, arguments in _RECIPE_RUN_ORDER:
+        if recipe == "bake-maps":
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / "bakes")}
         results[recipe] = call("recipe_run", recipe=recipe, arguments=arguments)  # the fixture unwraps "result"
         _check_recipe_result(recipe, results[recipe])
     assert results["rigid-body"] == {"configured": ["RecipeOrb"], "skipped": ["Missing"], "rb_type": "ACTIVE"}
@@ -2146,3 +2165,179 @@ def test_restricted_headless_export_checks_companion_paths(call, bridge, headles
     companion.unlink()
     result = asyncio.run(executor.execute_command("export.obj", {"filepath": "//export.obj"}, blend_file=str(source)))
     assert Path(result["filepath"]).is_file() and companion.is_file()
+
+
+_GLB_SKIN = """
+import json, struct
+bpy.ops.object.select_all(action='DESELECT')
+for name in args['objects']:
+    bpy.data.objects[name].select_set(True)
+bpy.ops.export_scene.gltf(filepath=args['path'], export_format='GLB', use_selection=True)
+data = open(args['path'], 'rb').read()
+length = struct.unpack('<I', data[12:16])[0]
+document = json.loads(data[20:20 + length])
+attributes = [sorted(p['attributes']) for mesh in document['meshes'] for p in mesh['primitives']]
+__result__ = {'skins': [len(skin['joints']) for skin in document.get('skins', [])], 'attributes': attributes,
+              'nodes': sorted(n['name'] for n in document['nodes'])}
+"""
+
+_FBX_ROUND_TRIP = """
+bpy.ops.object.select_all(action='DESELECT')
+for name in args['objects']:
+    bpy.data.objects[name].select_set(True)
+bpy.ops.export_scene.fbx(filepath=args['path'], use_selection=True, add_leaf_bones=False)
+before = set(bpy.data.objects)
+bpy.ops.import_scene.fbx(filepath=args['path'])
+imported = [o for o in bpy.data.objects if o not in before]
+mesh = next(o for o in imported if o.type == 'MESH')
+armature = next(o for o in imported if o.type == 'ARMATURE')
+report = {'bones': len(armature.data.bones), 'groups': len(mesh.vertex_groups),
+          'bound': any(m.type == 'ARMATURE' and m.object == armature for m in mesh.modifiers)}
+for obj in imported:
+    bpy.data.objects.remove(obj)
+__result__ = report
+"""
+
+
+def test_a_rigged_humanoid_exports_skins_to_gltf_and_fbx(call, bridge):
+    call("recipe_run", recipe="humanoid-base-mesh", arguments={"name": "ExportHero", "detail": "low"})
+    rig = call("recipe_run", recipe="humanoid-rig", arguments={"object": "ExportHero", "name": "ExportHero_Rig"})
+    assert len(rig["bones"]) == 23
+    objects = ["ExportHero", "ExportHero_Rig"]
+    glb = call("python_exec", code=_GLB_SKIN, args={"objects": objects, "path": str(bridge["tmp"] / "hero.glb")})
+    assert glb["error"] is None, glb["stderr"]
+    assert len(glb["result"]["skins"]) == 1 and glb["result"]["skins"][0] >= 23
+    assert all({"JOINTS_0", "WEIGHTS_0"} <= set(names) for names in glb["result"]["attributes"])
+    assert {"upper_arm.L", "shin.R", "head"} <= set(glb["result"]["nodes"])
+    fbx = call("python_exec", code=_FBX_ROUND_TRIP, args={"objects": objects, "path": str(bridge["tmp"] / "hero.fbx")})
+    assert fbx["error"] is None, fbx["stderr"]
+    assert fbx["result"]["bones"] >= 23 and fbx["result"]["groups"] >= 23 and fbx["result"]["bound"]
+
+
+_BAKE_STATE = """
+scene = bpy.context.scene
+obj = bpy.data.objects[args['low']]
+__result__ = {
+    'engine': scene.render.engine, 'samples': scene.cycles.samples, 'margin': scene.render.bake.margin,
+    'selected': sorted(o.name for o in bpy.context.selected_objects),
+    'active': bpy.context.view_layer.objects.active.name if bpy.context.view_layer.objects.active else None,
+    'materials': [m.name if m else None for m in obj.data.materials], 'images': sorted(i.name for i in bpy.data.images),
+    'all_materials': sorted(m.name for m in bpy.data.materials), 'uv_active': obj.data.uv_layers.active.name,
+}
+"""
+
+
+def test_baking_writes_maps_and_restores_every_setting(call, bridge):
+    # The high mesh must lie within reach of rays cast inward from just outside the low one.
+    call(
+        "recipe_run", recipe="create-mesh", arguments={"mesh_type": "sphere", "name": "BakeLow", "location": [0, 9, 0]}
+    )
+    call(
+        "recipe_run",
+        recipe="create-mesh",
+        arguments={"mesh_type": "sphere", "name": "BakeHigh", "size": 1.98, "location": [0, 9, 0]},
+    )
+    call("recipe_run", recipe="uv-unwrap", arguments={"object": "BakeLow"})
+    _python(
+        call,
+        "bpy.context.scene.render.engine = 'BLENDER_WORKBENCH'\nbpy.context.scene.render.bake.margin = 3\n"
+        "bpy.context.view_layer.objects.active = bpy.data.objects['Crate']\n__result__ = True",
+    )
+    before = call("python_exec", code=_BAKE_STATE, args={"low": "BakeLow"})["result"]
+    folder = bridge["tmp"] / "bake-state"
+    result = call(
+        "recipe_run",
+        recipe="bake-maps",
+        arguments={
+            "low": "BakeLow",
+            "high": ["BakeHigh"],
+            "maps": ["normal", "ao"],
+            "output_dir": str(folder),
+            "resolution": 128,
+            "samples": 4,
+        },
+    )
+    after = call("python_exec", code=_BAKE_STATE, args={"low": "BakeLow"})["result"]
+    assert after == before
+    files = {entry["type"]: entry["path"] for entry in result["maps"]}
+    assert set(files) == {"normal", "ao"} and all(Path(path).is_file() for path in files.values())
+    size, mean = _python(
+        call,
+        f"image = bpy.data.images.load({files['normal']!r}, check_existing=False)\n"
+        "image.colorspace_settings.name = 'Non-Color'\n"
+        "pixels = list(image.pixels)\nsize = list(image.size)\nbpy.data.images.remove(image)\n"
+        "__result__ = [size, [sum(pixels[i::4]) / (len(pixels) / 4) for i in range(3)]]",
+    )
+    assert size == [128, 128]
+    # Matching surfaces bake to the flat tangent normal (0.5, 0.5, 1).
+    assert mean == pytest.approx([0.5, 0.5, 1.0], abs=0.05)
+    with pytest.raises(protocol.BridgeError):
+        call("recipe_run", recipe="bake-maps", arguments={"low": "Missing", "output_dir": str(folder)})
+
+
+_SCENE_SNAPSHOT = """
+__result__ = {o.name: [list(o.location), [m.name for m in o.data.materials] if o.type == 'MESH' else None,
+                       o.parent.name if o.parent else None] for o in bpy.data.objects}
+"""
+
+
+def test_assets_add_content_without_changing_the_rest_of_the_scene(call):
+    before = _python(call, _SCENE_SNAPSHOT)
+    call("recipe_run", recipe="asset-humanoid-slender", arguments={"name": "AssetElf", "location": [12, 0, 0]})
+    call("recipe_run", recipe="asset-material-leather", arguments={"name": "AssetLeather"})
+    after = _python(call, _SCENE_SNAPSHOT)
+    assert {name: after[name] for name in before} == before
+    assert set(after) - set(before) == {"AssetElf"}
+    with pytest.raises(protocol.BridgeError, match="invalid|rejected|not allowed|Additional"):
+        call("recipe_run", recipe="asset-humanoid-slender", arguments={"preset": "brute"})
+
+
+_LIGHT_STATE = """
+scene = bpy.context.scene
+background = next(n for n in scene.world.node_tree.nodes if n.type == 'BACKGROUND')
+__result__ = {'energy': {o.name: o.data.energy for o in scene.objects if o.type == 'LIGHT'},
+              'world': background.inputs['Strength'].default_value, 'exposure': scene.view_settings.exposure,
+              'counts': [len(bpy.data.objects), len(bpy.data.lights), len(bpy.data.worlds), len(bpy.data.scenes),
+                         len(bpy.data.materials), len(bpy.data.cameras)]}
+"""
+
+
+def test_capture_statistics_and_variants_leave_the_scene_unchanged(call, bridge):
+    call("light_create", light_type="AREA", name="StatsKey", location=[3, -4, 5], look_at=[0, 0, 0], energy=300)
+    call(
+        "recipe_run",
+        recipe="create-mesh",
+        arguments={"mesh_type": "sphere", "name": "StatsBall", "location": [0, -20, 0]},
+    )
+    before = _python(call, _LIGHT_STATE)
+    variants = [
+        {"name": "dim", "exposure": -2, "light_scale": 0.25},
+        {"name": "bright", "light_scale": 4, "world_strength": 4},
+    ]
+    loop = asyncio.new_event_loop()
+    connection = BlenderConnection(port=bridge["port"])
+    context = MagicMock()
+    context.request_context.lifespan_context = connection
+    try:
+        blocks = loop.run_until_complete(
+            server.view_capture(
+                context,
+                object="StatsBall",
+                views=["front"],
+                mode="material",
+                lighting="scene",
+                resolution=96,
+                include_images=False,
+                statistics=True,
+                variants=variants,
+            )
+        )
+    finally:
+        loop.run_until_complete(connection.disconnect())
+        loop.close()
+    report = json.loads(blocks[0].text)
+    assert [view["variant"] for view in report["views"]] == ["dim", "bright"]
+    dim, bright = (view["statistics"]["subject"]["display_mean"] for view in report["views"])
+    assert dim < bright
+    assert all(0 < view["statistics"]["subject_coverage"] < 1 for view in report["views"])
+    assert _python(call, _LIGHT_STATE) == before

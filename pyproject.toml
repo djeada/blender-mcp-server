@@ -42,6 +42,7 @@ dev = [
     "pytest-cov>=6.0",
     "ruff>=0.11",
     "mypy>=1.15",
+    "numpy>=1.24",  # tests of the add-on's image statistics; Blender bundles its own copy
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -50,21 +51,37 @@ only-include = [
     "addon",
     # Reviewed recipes listed in src/blender_mcp_server/recipes.json.
     "examples/library/apply_transforms.py",
+    "examples/library/armor_piece.py",
+    "examples/library/bake_maps.py",
     "examples/library/bevel_edges.py",
     "examples/library/boolean_mesh.py",
     "examples/library/camera.py",
     "examples/library/create_emissive_material.py",
     "examples/library/create_mesh.py",
     "examples/library/create_tree.py",
+    "examples/library/curvature_mask.py",
     "examples/library/deform_region.py",
     "examples/library/effector.py",
     "examples/library/extrude_profile.py",
+    "examples/library/game_readiness.py",
+    "examples/library/generate_lods.py",
+    "examples/library/humanoid_base.py",
+    "examples/library/humanoid_proportions.py",
+    "examples/library/humanoid_rig.py",
     "examples/library/indexed_mesh.py",
+    "examples/library/layered_material.py",
     "examples/library/loft_loops.py",
+    "examples/library/paint_mask.py",
+    "examples/library/rig_inspect.py",
+    "examples/library/rig_pose_test.py",
     "examples/library/rigid_body.py",
     "examples/library/scatter_objects.py",
+    "examples/library/shrinkwrap_fit.py",
+    "examples/library/surface_displace.py",
     "examples/library/sweep_profile.py",
     "examples/library/symmetrize_mesh.py",
+    "examples/library/uv_inspect.py",
+    "examples/library/uv_unwrap.py",
     "examples/library/voxel_remesh.py",
 ]
 sources = {"src" = "", "addon" = "blender_mcp_server/_addon", "examples/library" = "blender_mcp_server/_recipes"}

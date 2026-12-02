@@ -1,0 +1,218 @@
+"""Character, UV, material and readiness recipes against a real Blender: detection, rejection and limits.
+
+Opt in like the rest of the integration suite:
+
+    BLENDER_MCP_INTEGRATION=1 pytest tests/integration --no-cov
+"""
+
+import pytest
+
+from blender_mcp_server.shared import protocol
+from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
+from tests.integration.test_mesh_recipes import _python, _rejected, _run
+
+_UV_FIXTURES = """
+import bmesh
+def quads(name, layouts):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new('UVMap') if layouts is not None else None
+    for index, layout in enumerate(layouts or [None]):
+        x = index * 2.0
+        verts = [bm.verts.new((x + a, b, 0)) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        face = bm.faces.new(verts)
+        if uv is not None:
+            for loop, coordinate in zip(face.loops, layout, strict=True):
+                loop[uv].uv = coordinate
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new(name, mesh)
+    bpy.context.scene.collection.objects.link(obj)
+    obj.location = (0, 60, 0)
+
+square = lambda low, high: [(low, low), (high, low), (high, high), (low, high)]
+quads('UVNone', None)
+quads('UVStacked', [square(0.1, 0.4), square(0.1, 0.4)])
+quads('UVOverlap', [square(0.1, 0.5), square(0.3, 0.7)])
+quads('UVDegenerate', [[(0.5, 0.5)] * 4, square(0.6, 0.9)])
+quads('UVClean', [square(0.05, 0.45), square(0.55, 0.95)])
+__result__ = True
+"""
+
+
+def _checks(report):
+    return {finding["check"]: finding["severity"] for finding in report["findings"]}
+
+
+def test_uv_inspection_tells_stacking_from_overlap_and_finds_broken_faces(call):
+    _python(call, _UV_FIXTURES)
+    assert _checks(_run(call, "uv-inspect", object="UVNone")) == {"uv_map": "error"}
+    stacked = _run(call, "uv-inspect", object="UVStacked")
+    assert _checks(stacked).get("stacked") == "info" and "overlap" not in _checks(stacked)
+    assert stacked["stats"]["stacked_islands"] == 1
+    strict = _run(call, "uv-inspect", object="UVStacked", overlap_policy="error")
+    assert _checks(strict)["overlap"] == "error" and strict["status"] == "error"
+    overlap = _run(call, "uv-inspect", object="UVOverlap")
+    assert _checks(overlap)["overlap"] == "warning" and "stacked" not in _checks(overlap)
+    ignored = _run(call, "uv-inspect", object="UVOverlap", overlap_policy="ignore")
+    assert "overlap" not in _checks(ignored) and ignored["stats"]["not_checked"]
+    assert _checks(_run(call, "uv-inspect", object="UVDegenerate"))["zero_area"] == "error"
+    clean = _run(call, "uv-inspect", object="UVClean")
+    assert clean["status"] == "ok" and {f["severity"] for f in clean["findings"]} <= {"info"}
+    _rejected(call, "uv-inspect", "not a mesh", object="Nothing")
+
+
+def test_humanoid_variants_stay_closed_and_symmetric_and_extremes_are_refused(call):
+    cases = [
+        ("HVHero", {"preset": "heroic", "proportions": {"leg_length": 1.4, "arm_length": 0.7}}),
+        ("HVTiny", {"preset": "stylized", "height": 0.5, "proportions": {"ear_size": 0}}),
+        ("HVTall", {"preset": "slender", "height": 2.4, "pose": "t_pose", "detail": "high"}),
+        ("HVWide", {"preset": "brute", "proportions": {"belly": 1.4, "jaw_width": 1.2}}),
+    ]
+    for index, (name, arguments) in enumerate(cases):
+        built = _run(call, "humanoid-base-mesh", name=name, location=[index * 3.0, 70, 0], **arguments)
+        assert built["closed"] and built["symmetric"] and built["symmetry_error"] < 1e-4, name
+        assert {"head", "wrist.L", "ankle.R", "brow"} <= set(built["landmarks"])
+        assert {"region.head", "region.thigh.L"} <= set(built["regions"])
+    _rejected(call, "humanoid-base-mesh", "head_size", name="HVBad", proportions={"head_size": 2.5})
+    _rejected(call, "humanoid-base-mesh", "combined", name="HVBad", preset="stylized", proportions={"head_size": 1.9})
+    _rejected(call, "humanoid-base-mesh", "Unknown proportions", name="HVBad", proportions={"tail": 1.0})
+    with pytest.raises(protocol.BridgeError) as error:
+        call("recipe_run", recipe="humanoid-base-mesh", arguments={"name": "HVBad", "height": 9})
+    assert error.value.code == "invalid_arguments"
+    edited = _run(
+        call,
+        "humanoid-proportions",
+        object="HVHero",
+        mode="apply",
+        edits=[{"region": "jaw", "scale": 1.3}, {"region": "forearm", "inflate": 0.01}],
+    )
+    assert edited["symmetry_error"] < 1e-4
+    _rejected(call, "humanoid-proportions", "region", object="HVHero", edits=[{"region": "tail", "scale": 2}])
+
+
+_BREAK_WEIGHTS = """
+mesh = bpy.data.objects[args['mesh']]
+for vertex in list(mesh.data.vertices)[:args['strip']]:
+    for group in list(vertex.groups):
+        mesh.vertex_groups[group.group].remove([vertex.index])
+ghost = mesh.vertex_groups.new(name='ghost_bone')
+ghost.add([mesh.data.vertices[-1].index], 0.5, 'REPLACE')
+__result__ = True
+"""
+
+
+def test_rig_inspection_finds_unweighted_vertices_and_dangling_groups(call):
+    _run(call, "humanoid-base-mesh", name="RIBody", detail="low", location=[0, 80, 0])
+    rig = _run(call, "humanoid-rig", object="RIBody")
+    assert rig["unweighted_vertices"] == 0 and rig["max_influences"] == 4
+    healthy = _run(call, "rig-inspect", object="RIBody")
+    assert not [f for f in healthy["findings"] if f["severity"] == "error"], healthy["findings"]
+    posed = _run(call, "rig-pose-test", armature="RIBody_Rig", mesh="RIBody", poses=["elbows_bend", "knees_bend"])
+    assert len(posed["poses"]) == 2
+    _python(call, _BREAK_WEIGHTS, mesh="RIBody", strip=12)
+    broken = _run(call, "rig-inspect", object="RIBody")
+    found = {f["check"]: f for f in broken["findings"]}
+    assert found["unweighted"]["severity"] == "error" and broken["status"] == "error"
+    assert "ghost_bone" in found["group_references"]["sample"]
+    _rejected(call, "rig-inspect", "not a mesh", object="Nothing")
+
+
+_READINESS_FIXTURES = """
+import bmesh
+def ball(name, level, x):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=level, radius=0.5, calc_uvs=True)
+    bmesh.ops.translate(bm, verts=bm.verts, vec=(0, 0, 0.5))
+    bm.to_mesh(mesh); bm.free()
+    obj = bpy.data.objects.new(name, mesh); bpy.context.scene.collection.objects.link(obj)
+    obj.location = (x, 90, 0)
+    material = bpy.data.materials.new(name + 'Mat'); mesh.materials.append(material)
+ball('GRDense', 5, 0)  # 5,120 triangles: over the mobile budget, within the PC one
+ball('GRLight.001', 2, 2)
+__result__ = True
+"""
+
+
+def test_game_readiness_reports_budget_failures_and_declared_exceptions(call):
+    _python(call, _READINESS_FIXTURES)
+    mobile = _run(call, "game-readiness", objects=["GRDense", "GRLight.001"], profile="mobile_prop")
+    checks = {obj["name"]: {c["id"]: c["status"] for c in obj["checks"]} for obj in mobile["objects"]}
+    assert checks["GRDense"]["triangles"] == "fail" and checks["GRLight.001"]["triangles"] == "pass"
+    assert checks["GRLight.001"]["naming"] in ("warn", "fail") and checks["GRDense"]["naming"] == "pass"
+    assert checks["GRDense"]["export"] == "not_checked" and mobile["status"] == "fail"
+    pc = _run(call, "game-readiness", objects=["GRDense"], profile="pc_prop")
+    assert {c["id"]: c["status"] for c in pc["objects"][0]["checks"]}["triangles"] == "pass"
+    excused = _run(
+        call,
+        "game-readiness",
+        objects=["GRLight.001"],
+        profile="mobile_prop",
+        exceptions=[{"check": "naming", "reason": "renamed on import"}],
+    )
+    naming = next(c for c in excused["objects"][0]["checks"] if c["id"] == "naming")
+    assert naming["status"] == "exception" and naming["reason"] == "renamed on import"
+    custom = _run(call, "game-readiness", objects=["GRDense"], profile="custom", overrides={"max_triangles": 100})
+    assert {c["id"]: c["status"] for c in custom["objects"][0]["checks"]}["triangles"] == "fail"
+    _rejected(call, "game-readiness", "reason", objects=["GRDense"], exceptions=[{"check": "naming", "reason": " "}])
+    _rejected(call, "game-readiness", "regular expression", objects=["GRDense"], overrides={"name_pattern": "("})
+
+
+def test_material_and_mask_recipes_reject_bad_masks_sizes_and_paths(call, bridge):
+    _python(call, _READINESS_FIXTURES.replace("GRDense", "MKBall").replace("GRLight.001", "MKSmall"))
+    _rejected(
+        call,
+        "layered-material",
+        "type must be one of",
+        name="MKBad",
+        layers=[{"name": "x", "color": [1, 0, 0], "mask": {"type": "laser"}}],
+    )
+    _rejected(
+        call,
+        "layered-material",
+        "unknown keys",
+        name="MKBad",
+        layers=[{"name": "x", "color": [1, 0, 0], "mask": {"type": "noise", "colour": 1}}],
+    )
+    _rejected(
+        call,
+        "layered-material",
+        "must name an image",
+        name="MKBad",
+        layers=[{"name": "x", "color": [1, 0, 0], "mask": {"type": "image", "image": "Missing"}}],
+    )
+    _rejected(
+        call, "paint-mask", "radius", target="attribute", object="MKBall", name="m", strokes=[{"points": [[0, 0, 0]]}]
+    )
+    with pytest.raises(protocol.BridgeError) as error:
+        call(
+            "recipe_run",
+            recipe="paint-mask",
+            arguments={
+                "target": "image",
+                "object": "MKBall",
+                "name": "big",
+                "resolution": 8192,
+                "strokes": [{"points": [[0.5, 0.5]], "radius": 0.1}],
+            },
+        )
+    assert error.value.code == "invalid_arguments"
+    painted = _run(
+        call,
+        "paint-mask",
+        target="image",
+        object="MKBall",
+        name="MKDecal",
+        resolution=64,
+        strokes=[{"points": [[0.2, 0.2], [0.8, 0.8]], "radius": 0.05}],
+        save_path=str(bridge["tmp"] / "masks" / "decal.png"),
+    )
+    assert (
+        (bridge["tmp"] / "masks" / "decal.png").is_file()
+        and painted["painted"] > 0
+        and painted["color_space"] == "Non-Color"
+    )
+    first = _run(call, "layered-material", name="MKSeedA", preset="wood", seed=7)
+    again = _run(call, "layered-material", name="MKSeedB", preset="wood", seed=7)
+    names = {"name", "material"}
+    assert {k: v for k, v in first.items() if k not in names} == {k: v for k, v in again.items() if k not in names}

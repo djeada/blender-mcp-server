@@ -4,12 +4,24 @@ from typing import Annotated, Any, Literal
 
 from mcp import types
 from mcp.server.fastmcp import Context
-from pydantic import Field
+from pydantic import BaseModel, ConfigDict, Field
 
 from blender_mcp_server.app import Transport, bridge_result, headless_executor, mcp
 from blender_mcp_server.wire import dumps
 
 View = Literal["front", "back", "right", "left", "top", "bottom", "three_quarter"]
+
+
+class Variant(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, Field(min_length=1, max_length=32)]
+    exposure: Annotated[float, Field(ge=-10, le=10)] = 0.0
+    light_scale: Annotated[float, Field(ge=0, le=100)] = 1.0
+    world_strength: Annotated[float, Field(ge=0, le=100)] = 1.0
+    override: Literal["none", "clay"] = "none"
+
+
 # Compact output starts smaller; image tokens grow with resolution.
 COMPACT_RESOLUTION, DEFAULT_RESOLUTION = 384, 512
 
@@ -19,7 +31,8 @@ def image_content(report: dict[str, Any]) -> list[types.TextContent | types.Imag
     images: list[types.TextContent | types.ImageContent] = []
     for entry in report.get("views", ()):
         if data := entry.pop("png_base64", None):
-            images.append(types.TextContent(type="text", text=f"view: {entry['view']}"))
+            label = f"view: {entry['view']}" + (f", variant: {entry['variant']}" if "variant" in entry else "")
+            images.append(types.TextContent(type="text", text=label))
             images.append(types.ImageContent(type="image", data=data, mimeType="image/png"))
     return [types.TextContent(type="text", text=dumps(report)), *images]
 
@@ -30,8 +43,9 @@ def image_content(report: dict[str, Any]) -> list[types.TextContent | types.Imag
         "See an object or collection: returns labelled PNG images from chosen directions, framed to fit, without "
         "changing the scene, camera or lights. Give 'object' or 'collection'. mode 'solid' shows shape, 'material' "
         "shows materials, 'wireframe' shows topology. For material views, lighting='world' or 'scene' previews the "
-        "project's own environment and lights. include_images=false returns only framing data, or file paths when "
-        "save_directory is set, for clients that cannot view images."
+        "project's own environment and lights. include_images=false returns framing data, or file paths with save_directory, for "
+        "clients that cannot view images. In material mode, statistics adds luminance "
+        "data and variants adds A/B renders made on copies."
     ),
     structured_output=False,
 )
@@ -48,11 +62,13 @@ async def view_capture(
     include_images: bool = True,
     save_directory: str | None = None,
     max_bytes: int | None = None,
+    statistics: bool = False,
+    variants: Annotated[list[Variant] | None, Field(max_length=4)] = None,
     transport: Transport = "bridge",
     blend_file: str | None = None,
     factory_startup: bool | None = None,
 ):
-    params = {
+    params: dict[str, Any] = {
         "object": object,
         "collection": collection,
         "views": views,
@@ -65,6 +81,11 @@ async def view_capture(
         "save_directory": save_directory,
         "max_bytes": max_bytes,
     }
+    # Sent only when used, so add-ons from before these options still accept the request.
+    if statistics:
+        params["statistics"] = True
+    if variants:
+        params["variants"] = [Variant.model_validate(variant).model_dump(exclude_none=True) for variant in variants]
     if transport == "headless":
         executor = await headless_executor(ctx, "view.capture")
         report = await executor.execute_command(

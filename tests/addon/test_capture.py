@@ -236,6 +236,16 @@ def test_render_failures_clean_up_everything(fake_render, handler, mock_bpy, add
         {"object": "A", "resolution": 63},
         {"object": "A", "resolution": 1025},
         {"object": "A", "max_bytes": 5_000_001},
+        {"object": "A", "statistics": True},
+        {"object": "A", "mode": "material", "variants": [{"name": "a"}] * 5},
+        {"object": "A", "mode": "material", "variants": [{"name": "a"}, {"name": "a"}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "gamma": 2}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "exposure": 11}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "exposure": True}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "override": "wire"}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "light_scale": 2}]},
+        {"object": "A", "mode": "material", "variants": [{"name": "a", "world_strength": 2}]},
+        {"object": "A", "mode": "material", "views": ["front", "back", "left"], "variants": [{"name": "a"}] * 3},
     ],
 )
 def test_invalid_or_oversized_requests(scene_with, handler, mock_bpy, params):
