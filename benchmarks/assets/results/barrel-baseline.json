@@ -1,0 +1,48 @@
+{
+  "brief": "barrel",
+  "variant": "baseline",
+  "kind": "asset",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 4,
+  "errors": 0,
+  "context_bytes": 690,
+  "runtime_seconds": 0.03,
+  "steps": [
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_create",
+    "blender_material_assign"
+  ],
+  "metrics": {
+    "objects": 1,
+    "triangles": 92,
+    "closed_fraction": 1.0,
+    "uv_fraction": 0.0,
+    "material_fraction": 1.0,
+    "materials": 1,
+    "rigged": false,
+    "readiness": {
+      "pass": 5,
+      "warn": 2,
+      "fail": 1,
+      "not_checked": 2,
+      "exception": 0
+    }
+  },
+  "score": {
+    "total": 52.3,
+    "parts": {
+      "budget": 0.23,
+      "topology": 1.0,
+      "uv": 0.0,
+      "materials": 0.5,
+      "readiness": 0.75
+    }
+  },
+  "renders": [
+    "renders/barrel-baseline-front.png",
+    "renders/barrel-baseline-three_quarter.png"
+  ]
+}

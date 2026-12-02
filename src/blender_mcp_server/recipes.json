@@ -2495,6 +2495,1900 @@
       ],
       "version": 1,
       "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-base-mesh",
+      "file": "humanoid_base.py",
+      "category": "characters",
+      "title": "Procedural humanoid base mesh",
+      "description": "Build an original closed, symmetric humanoid blockout with presets (neutral, stylized, heroic, stocky, slender, brute), proportion factors, landmarks and region groups.",
+      "tags": [
+        "humanoid",
+        "character",
+        "body",
+        "base-mesh",
+        "human",
+        "orc",
+        "elf",
+        "dwarf",
+        "troll",
+        "proportions",
+        "landmarks",
+        "blockout"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name",
+            "default": "Humanoid"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "neutral",
+              "stylized",
+              "heroic",
+              "stocky",
+              "slender",
+              "brute"
+            ],
+            "description": "Starting proportions",
+            "default": "neutral"
+          },
+          "height": {
+            "type": "number",
+            "description": "Sole to crown in meters",
+            "default": 1.8,
+            "minimum": 0.3,
+            "maximum": 5
+          },
+          "proportions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Factors 0.5-2 multiplying the preset: head_size, neck_length, shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness, hand_size, foot_size, jaw_width; brow_depth and ear_size 0-3"
+          },
+          "pose": {
+            "type": "string",
+            "enum": [
+              "a_pose",
+              "t_pose"
+            ],
+            "description": "Arm pose",
+            "default": "a_pose"
+          },
+          "detail": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "description": "Edge loops and subdivision",
+            "default": "medium"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Point between the feet",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "uv": {
+            "type": "boolean",
+            "description": "Add UVs by Smart UV Project",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "preset",
+          "height",
+          "vertices",
+          "faces",
+          "closed",
+          "symmetric",
+          "symmetry_error",
+          "uv",
+          "landmarks",
+          "regions",
+          "proportions",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "preset": {},
+          "height": {},
+          "vertices": {},
+          "faces": {},
+          "closed": {},
+          "symmetric": {},
+          "symmetry_error": {},
+          "uv": {},
+          "landmarks": {},
+          "regions": {},
+          "proportions": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one mesh object with region vertex groups and landmark custom properties"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Orc",
+          "preset": "brute",
+          "proportions": {
+            "jaw_width": 1.2
+          }
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-proportions",
+      "file": "humanoid_proportions.py",
+      "category": "characters",
+      "title": "Edit humanoid proportions by region",
+      "description": "Scale, move or inflate named body regions (jaw, upper_arm, thigh...) of a humanoid base mesh, mirrored on both sides, as a shape key or applied.",
+      "tags": [
+        "humanoid",
+        "proportions",
+        "region",
+        "landmark",
+        "jaw",
+        "limbs",
+        "symmetry",
+        "deform",
+        "stylize",
+        "exaggerate"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh with region.* vertex groups"
+          },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "object"
+            },
+            "description": "Each {region, scale (number or [x,y,z]), translate [x,y,z], inflate}; a region without .L/.R changes both sides"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shape_key",
+              "apply"
+            ],
+            "description": "Add a shape key or move vertices and landmarks",
+            "default": "shape_key"
+          },
+          "key_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Shape key name",
+            "default": "Proportions"
+          }
+        },
+        "required": [
+          "object",
+          "edits"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "affected",
+          "max_displacement",
+          "symmetry_error",
+          "shape_key",
+          "landmarks_updated",
+          "regions"
+        ],
+        "properties": {
+          "name": {},
+          "mode": {},
+          "affected": {},
+          "max_displacement": {},
+          "symmetry_error": {},
+          "shape_key": {},
+          "landmarks_updated": {},
+          "regions": {}
+        }
+      },
+      "side_effects": [
+        "Adds a shape key, or moves vertices and stored landmarks in apply mode"
+      ],
+      "prerequisites": [
+        "A mesh from humanoid-base-mesh or with region.* groups",
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Orc",
+          "edits": [
+            {
+              "region": "jaw",
+              "scale": [
+                1.3,
+                1.1,
+                1
+              ]
+            },
+            {
+              "region": "upper_arm",
+              "inflate": 0.01
+            }
+          ],
+          "mode": "apply"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-rig",
+      "file": "humanoid_rig.py",
+      "category": "characters",
+      "title": "Rig a humanoid from landmarks",
+      "description": "Create a named humanoid armature from a base mesh's landmarks, bind the mesh with deterministic distance weights, and optionally add arm and leg IK.",
+      "tags": [
+        "rig",
+        "armature",
+        "skeleton",
+        "bones",
+        "skinning",
+        "weights",
+        "ik",
+        "humanoid",
+        "character",
+        "bind"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh with humanoid landmarks"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature object name; default <object>_Rig"
+          },
+          "weights": {
+            "type": "string",
+            "enum": [
+              "distance",
+              "none"
+            ],
+            "description": "distance weights, or none to paint later",
+            "default": "distance"
+          },
+          "max_influences": {
+            "type": "integer",
+            "description": "Bones per vertex",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 8
+          },
+          "ik": {
+            "type": "boolean",
+            "description": "Add IK targets and poles",
+            "default": false
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "mesh",
+          "bones",
+          "control_bones",
+          "vertex_groups",
+          "max_influences",
+          "unweighted_vertices",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "mesh": {},
+          "bones": {},
+          "control_bones": {},
+          "vertex_groups": {},
+          "max_influences": {},
+          "unweighted_vertices": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds an armature object",
+        "Adds vertex groups and an Armature modifier, and parents the mesh"
+      ],
+      "prerequisites": [
+        "A mesh from humanoid-base-mesh without shape keys, parent or armature"
+      ],
+      "examples": [
+        {
+          "object": "Orc",
+          "ik": true
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "rig-inspect",
+      "file": "rig_inspect.py",
+      "category": "characters",
+      "title": "Check skin weights and bone references",
+      "description": "Read-only check of a skinned mesh: armature modifier, bones without groups, groups without bones, unweighted vertices, influence counts and weight normalization.",
+      "tags": [
+        "rig",
+        "weights",
+        "skinning",
+        "validate",
+        "check",
+        "unweighted",
+        "influences",
+        "bones",
+        "vertex-groups",
+        "diagnostics"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Skinned mesh object"
+          },
+          "max_influences": {
+            "type": "integer",
+            "description": "Most bones per vertex the engine allows",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 16
+          },
+          "tolerance": {
+            "type": "number",
+            "description": "Allowed distance of weight sums from 1",
+            "default": 0.01,
+            "exclusiveMinimum": 0,
+            "exclusiveMaximum": 1
+          },
+          "sample_limit": {
+            "type": "integer",
+            "description": "Vertex indices listed per finding",
+            "default": 10,
+            "minimum": 0,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "armature",
+          "status",
+          "findings",
+          "stats"
+        ],
+        "properties": {
+          "object": {},
+          "armature": {},
+          "status": {},
+          "findings": {},
+          "stats": {}
+        }
+      },
+      "side_effects": [
+        "None; read-only"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "object": "Orc"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "rig-pose-test",
+      "file": "rig_pose_test.py",
+      "category": "characters",
+      "title": "Pose test a humanoid rig",
+      "description": "Put a humanoid rig through shoulder, elbow, wrist, hip, knee, squat, spine and head poses and measure collapsed, stretched and folded faces and volume change; optionally keep them as an action.",
+      "tags": [
+        "rig",
+        "pose",
+        "deformation",
+        "test",
+        "animation",
+        "squat",
+        "elbow",
+        "knee",
+        "validate",
+        "skinning"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature with humanoid bone names"
+          },
+          "mesh": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh it deforms"
+          },
+          "poses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "shoulders_raise",
+                "arms_forward",
+                "elbows_bend",
+                "wrists_twist",
+                "hips_flex",
+                "knees_bend",
+                "squat",
+                "spine_twist",
+                "head_turn"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 9,
+            "description": "Poses to test; default all"
+          },
+          "amplitude": {
+            "type": "number",
+            "description": "Multiplies every angle",
+            "default": 1.0,
+            "minimum": 0.1,
+            "maximum": 1.5
+          },
+          "keyframes": {
+            "type": "boolean",
+            "description": "Keep the poses as an action",
+            "default": false
+          },
+          "frame_start": {
+            "type": "integer",
+            "description": "First frame of the action",
+            "default": 1
+          },
+          "spacing": {
+            "type": "integer",
+            "description": "Frames between poses",
+            "default": 10,
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "armature",
+          "mesh"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "mesh",
+          "poses",
+          "worst",
+          "action",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "mesh": {},
+          "poses": {},
+          "worst": {},
+          "action": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "None unless keyframes is true, which adds an action"
+      ],
+      "prerequisites": [
+        "Rig from humanoid-rig or with the same bone names"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig",
+          "mesh": "Orc",
+          "poses": [
+            "elbows_bend",
+            "squat"
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "uv-inspect",
+      "file": "uv_inspect.py",
+      "category": "texturing",
+      "title": "Inspect UVs",
+      "description": "Read-only UV check: missing maps, coverage, islands, overlaps with stacked islands treated as intentional, flipped and zero-area faces, distortion and texel density.",
+      "tags": [
+        "uv",
+        "inspect",
+        "overlap",
+        "islands",
+        "texel",
+        "density",
+        "distortion",
+        "seams",
+        "diagnostics",
+        "check"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "uv_map": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "UV map; default the active one"
+          },
+          "texture_size": {
+            "type": "integer",
+            "description": "Texture width for texel density",
+            "default": 1024,
+            "minimum": 16,
+            "maximum": 16384
+          },
+          "overlap_policy": {
+            "type": "string",
+            "enum": [
+              "report",
+              "error",
+              "ignore"
+            ],
+            "description": "report treats stacked islands as intentional",
+            "default": "report"
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Coverage grid size",
+            "default": 256,
+            "minimum": 32,
+            "maximum": 1024
+          },
+          "max_faces": {
+            "type": "integer",
+            "description": "Skip coverage and overlap above this",
+            "default": 50000,
+            "minimum": 1,
+            "maximum": 200000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "uv_map",
+          "uv_maps",
+          "status",
+          "findings",
+          "stats"
+        ],
+        "properties": {
+          "object": {},
+          "uv_map": {},
+          "uv_maps": {},
+          "status": {},
+          "findings": {},
+          "stats": {}
+        }
+      },
+      "side_effects": [
+        "None; read-only"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "object": "Barrel",
+          "texture_size": 2048
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "uv-unwrap",
+      "file": "uv_unwrap.py",
+      "category": "texturing",
+      "title": "Unwrap and pack UVs",
+      "description": "Unwrap a mesh by smart projection, seams (existing or marked from sharp edges) or cube projection, then pack islands; restores mode and selection.",
+      "tags": [
+        "uv",
+        "unwrap",
+        "pack",
+        "seams",
+        "smart",
+        "project",
+        "texture",
+        "layout"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "smart_project",
+              "unwrap",
+              "cube"
+            ],
+            "description": "How to unwrap",
+            "default": "smart_project"
+          },
+          "uv_map": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "UV map to write; created if missing"
+          },
+          "angle_limit": {
+            "type": "number",
+            "description": "smart_project split angle in degrees",
+            "default": 66,
+            "minimum": 1,
+            "maximum": 89
+          },
+          "seams": {
+            "type": "string",
+            "enum": [
+              "existing",
+              "sharp",
+              "none"
+            ],
+            "description": "unwrap: seams to use",
+            "default": "existing"
+          },
+          "seam_angle": {
+            "type": "number",
+            "description": "Degrees for seams=sharp",
+            "default": 60,
+            "minimum": 1,
+            "maximum": 180
+          },
+          "cube_size": {
+            "type": "number",
+            "description": "cube projection size",
+            "default": 1.0,
+            "exclusiveMinimum": 0
+          },
+          "margin": {
+            "type": "number",
+            "description": "Island spacing as a fraction of the tile",
+            "default": 0.01,
+            "minimum": 0,
+            "maximum": 0.2
+          },
+          "pack": {
+            "type": "boolean",
+            "description": "Pack islands into 0-1",
+            "default": true
+          },
+          "rotate": {
+            "type": "boolean",
+            "description": "Let packing rotate islands",
+            "default": true
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "uv_map",
+          "method",
+          "created",
+          "faces",
+          "islands",
+          "seams_marked",
+          "packed",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "uv_map": {},
+          "method": {},
+          "created": {},
+          "faces": {},
+          "islands": {},
+          "seams_marked": {},
+          "packed": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Rewrites one UV map, and may mark seams"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Mesh data used by one object only"
+      ],
+      "examples": [
+        {
+          "object": "Barrel",
+          "method": "unwrap",
+          "seams": "sharp"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "bake-maps",
+      "file": "bake_maps.py",
+      "category": "texturing",
+      "title": "Bake texture maps",
+      "description": "Bake normal, AO, base color and roughness maps from high-poly meshes (or the mesh itself) into a low-poly mesh's UVs with Cycles, saved as PNGs under the output roots.",
+      "tags": [
+        "bake",
+        "normal",
+        "ao",
+        "occlusion",
+        "high-poly",
+        "low-poly",
+        "texture",
+        "cycles",
+        "game",
+        "maps",
+        "roughness"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "low": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Target mesh with UVs"
+          },
+          "high": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 0,
+            "maxItems": 16,
+            "description": "Source meshes; empty bakes the low mesh onto itself"
+          },
+          "maps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "normal",
+                "ao",
+                "base_color",
+                "roughness"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "Maps to bake",
+            "default": [
+              "normal",
+              "ao"
+            ]
+          },
+          "output_dir": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Folder inside the output roots"
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Square size in pixels",
+            "default": 1024,
+            "minimum": 64,
+            "maximum": 4096
+          },
+          "margin": {
+            "type": "integer",
+            "description": "Padding in pixels",
+            "default": 16,
+            "minimum": 0,
+            "maximum": 64
+          },
+          "cage_extrusion": {
+            "type": "number",
+            "description": "Ray start outside the low mesh",
+            "default": 0.02,
+            "minimum": 0
+          },
+          "max_ray_distance": {
+            "type": "number",
+            "description": "Longest ray; 0 is unlimited",
+            "default": 0.0,
+            "minimum": 0
+          },
+          "normal_space": {
+            "type": "string",
+            "enum": [
+              "tangent",
+              "object"
+            ],
+            "description": "Normal map space",
+            "default": "tangent"
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Cycles samples",
+            "default": 32,
+            "minimum": 1,
+            "maximum": 1024
+          },
+          "bit_depth": {
+            "type": "integer",
+            "description": "PNG bits per channel, 8 or 16",
+            "default": 16,
+            "enum": [
+              8,
+              16
+            ]
+          },
+          "uv_map": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "UV map; default the active one"
+          }
+        },
+        "required": [
+          "low",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "low",
+          "high",
+          "maps",
+          "settings",
+          "notes"
+        ],
+        "properties": {
+          "low": {},
+          "high": {},
+          "maps": {},
+          "settings": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Writes PNG files; scene settings, selection and materials are restored"
+      ],
+      "prerequisites": [
+        "Low mesh with a UV map",
+        "Output roots that allow output_dir",
+        "Slow: use background=true for large bakes"
+      ],
+      "examples": [
+        {
+          "low": "Barrel",
+          "high": [
+            "Barrel_High"
+          ],
+          "output_dir": "//bakes",
+          "resolution": 256,
+          "samples": 8
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "layered-material",
+      "file": "layered_material.py",
+      "category": "materials",
+      "title": "Layered procedural material",
+      "description": "Build a seeded procedural material: base with variation and directional grain, plus masked layers (noise, edges, cavity, AO, facing, gradient, sphere, attribute, image) such as wear, dirt, rust and scars.",
+      "tags": [
+        "material",
+        "procedural",
+        "layers",
+        "wear",
+        "dirt",
+        "rust",
+        "scar",
+        "grain",
+        "skin",
+        "leather",
+        "metal",
+        "wood",
+        "stone",
+        "fabric",
+        "stylized"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "New material name"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "none",
+              "skin",
+              "leather",
+              "weathered_metal",
+              "painted_metal",
+              "wood",
+              "stone",
+              "fabric"
+            ],
+            "description": "Starting layers",
+            "default": "none"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "realistic",
+              "stylized"
+            ],
+            "description": "Look",
+            "default": "realistic"
+          },
+          "mapping": {
+            "type": "string",
+            "enum": [
+              "object",
+              "uv",
+              "generated"
+            ],
+            "description": "Texture coordinates; sizes are in these units",
+            "default": "object"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Pattern seed",
+            "default": 0
+          },
+          "base": {
+            "type": "object",
+            "description": "color, color_variation, variation_size, roughness, roughness_variation, metallic, bump_strength, bump_size, subsurface, grain {axis, stretch, strength}"
+          },
+          "layers": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object"
+            },
+            "description": "Each {name, mask {type, ...}, opacity, color, roughness, metallic, height}; replaces the preset's layers"
+          },
+          "assign_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh to put it on"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "material",
+          "nodes",
+          "layers",
+          "attributes",
+          "engine_notes",
+          "assigned"
+        ],
+        "properties": {
+          "material": {},
+          "nodes": {},
+          "layers": {},
+          "attributes": {},
+          "engine_notes": {},
+          "assigned": {}
+        }
+      },
+      "side_effects": [
+        "Adds a material",
+        "May set the first material slot of assign_to"
+      ],
+      "prerequisites": [
+        "edges and cavity masks need mesh-curvature-mask on the mesh"
+      ],
+      "examples": [
+        {
+          "name": "OldArmor",
+          "preset": "painted_metal",
+          "seed": 3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "mesh-curvature-mask",
+      "file": "curvature_mask.py",
+      "category": "materials",
+      "title": "Curvature mask attribute",
+      "description": "Store convex edges (red) and cavities (green) of a mesh as a vertex color attribute that edge-wear and dirt masks read in any render engine.",
+      "tags": [
+        "curvature",
+        "cavity",
+        "edges",
+        "wear",
+        "mask",
+        "attribute",
+        "vertex-color",
+        "dirt"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Attribute name",
+            "default": "curvature"
+          },
+          "contrast": {
+            "type": "number",
+            "description": "Curvature multiplier",
+            "default": 4.0,
+            "minimum": 0.1,
+            "maximum": 50
+          },
+          "smoothing": {
+            "type": "integer",
+            "description": "Blur passes",
+            "default": 2,
+            "minimum": 0,
+            "maximum": 20
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "attribute",
+          "vertices",
+          "convex",
+          "concave",
+          "replaced"
+        ],
+        "properties": {
+          "name": {},
+          "attribute": {},
+          "vertices": {},
+          "convex": {},
+          "concave": {},
+          "replaced": {}
+        }
+      },
+      "side_effects": [
+        "Adds or replaces one color attribute"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Crate"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "paint-mask",
+      "file": "paint_mask.py",
+      "category": "materials",
+      "title": "Paint a mask with strokes",
+      "description": "Paint a grayscale mask with polyline strokes into a vertex attribute (object space, optional facing) or a UV-space image, for scars, markings and decals.",
+      "tags": [
+        "mask",
+        "paint",
+        "stroke",
+        "scar",
+        "decal",
+        "marking",
+        "attribute",
+        "image",
+        "uv"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "enum": [
+              "attribute",
+              "image"
+            ],
+            "description": "Where to paint"
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh, for target attribute"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Attribute or image name",
+            "default": "mask_paint"
+          },
+          "strokes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "object"
+            },
+            "description": "Each {points: [[x,y,z]...] or [[u,v]...], radius, strength, hardness, mode add|subtract|max}"
+          },
+          "facing": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Attribute only: paint vertices facing this way"
+          },
+          "fill": {
+            "type": "number",
+            "description": "Starting value",
+            "default": 0.0,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Image size",
+            "default": 1024,
+            "minimum": 16,
+            "maximum": 4096
+          },
+          "save_path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Image only: PNG path inside the output roots"
+          }
+        },
+        "required": [
+          "target",
+          "strokes"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "target",
+          "name",
+          "painted",
+          "mean",
+          "color_space",
+          "path",
+          "notes"
+        ],
+        "properties": {
+          "target": {},
+          "name": {},
+          "painted": {},
+          "mean": {},
+          "color_space": {},
+          "path": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds or repaints an attribute or a packed image",
+        "May write a PNG"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "target": "attribute",
+          "object": "Orc",
+          "name": "scar",
+          "strokes": [
+            {
+              "points": [
+                [
+                  0.05,
+                  -0.1,
+                  1.7
+                ],
+                [
+                  0.02,
+                  -0.11,
+                  1.62
+                ]
+              ],
+              "radius": 0.015
+            }
+          ],
+          "facing": [
+            0,
+            -1,
+            0
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "surface-displace",
+      "file": "surface_displace.py",
+      "category": "modeling",
+      "title": "Masked surface displacement",
+      "description": "Sculpt-like, reproducible surface edits: seeded noise or ridged displacement along normals and smoothing, limited by a group, attribute or sphere mask.",
+      "tags": [
+        "sculpt",
+        "displace",
+        "noise",
+        "surface",
+        "detail",
+        "smooth",
+        "relax",
+        "mask",
+        "organic",
+        "rock"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object"
+          },
+          "mask": {
+            "type": "object",
+            "description": "{type all} or {type vertex_group, name} or {type attribute, name, channel} or {type sphere, center, radius, falloff}"
+          },
+          "displace": {
+            "type": "object",
+            "description": "{amount, size, detail, seed, ridged}"
+          },
+          "smooth": {
+            "type": "object",
+            "description": "{iterations, factor}"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shape_key",
+              "apply"
+            ],
+            "description": "Shape key or move vertices",
+            "default": "shape_key"
+          },
+          "key_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Shape key name",
+            "default": "Surface"
+          },
+          "max_vertices": {
+            "type": "integer",
+            "description": "Refuse larger meshes",
+            "default": 200000,
+            "minimum": 1,
+            "maximum": 500000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "affected",
+          "max_displacement",
+          "mean_displacement",
+          "shape_key",
+          "seconds"
+        ],
+        "properties": {
+          "name": {},
+          "mode": {},
+          "affected": {},
+          "max_displacement": {},
+          "mean_displacement": {},
+          "shape_key": {},
+          "seconds": {}
+        }
+      },
+      "side_effects": [
+        "Adds a shape key, or moves vertices in apply mode"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Enough vertices for the detail: subdivide or remesh first"
+      ],
+      "examples": [
+        {
+          "object": "Rock",
+          "displace": {
+            "amount": 0.05,
+            "size": 0.2,
+            "seed": 4,
+            "ridged": true
+          },
+          "mode": "apply"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "shrinkwrap-fit",
+      "file": "shrinkwrap_fit.py",
+      "category": "modeling",
+      "title": "Fit a template onto a surface",
+      "description": "Snap a template or retopology mesh onto a target surface (nearest or along normals), relaxing it so its edge loops survive; reports deviation.",
+      "tags": [
+        "shrinkwrap",
+        "retopology",
+        "fit",
+        "template",
+        "project",
+        "snap",
+        "low-poly",
+        "relax"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Template mesh to move"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Surface to fit onto"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "project"
+            ],
+            "description": "nearest point or along normals",
+            "default": "nearest"
+          },
+          "offset": {
+            "type": "number",
+            "description": "Distance above the surface",
+            "default": 0.0
+          },
+          "max_distance": {
+            "type": "number",
+            "description": "Leave farther vertices; 0 means no limit",
+            "default": 0.0,
+            "minimum": 0
+          },
+          "relax": {
+            "type": "integer",
+            "description": "Relax passes",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 50
+          },
+          "vertex_group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Limit the fit to this group"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shape_key",
+              "apply"
+            ],
+            "description": "Shape key or move vertices",
+            "default": "shape_key"
+          }
+        },
+        "required": [
+          "object",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "target",
+          "mode",
+          "moved",
+          "skipped",
+          "deviation",
+          "shape_key"
+        ],
+        "properties": {
+          "name": {},
+          "target": {},
+          "mode": {},
+          "moved": {},
+          "skipped": {},
+          "deviation": {},
+          "shape_key": {}
+        }
+      },
+      "side_effects": [
+        "Adds a shape key, or moves vertices in apply mode"
+      ],
+      "prerequisites": [
+        "Template roughly in place over the target"
+      ],
+      "examples": [
+        {
+          "object": "HeadLow",
+          "target": "HeadSculpt",
+          "relax": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "generate-lods",
+      "file": "generate_lods.py",
+      "category": "optimization",
+      "title": "Generate LOD meshes",
+      "description": "Make <name>_LOD1.. copies by collapse decimation at given ratios or triangle counts, reporting triangles and deviation from the source.",
+      "tags": [
+        "lod",
+        "decimate",
+        "levels",
+        "detail",
+        "optimization",
+        "game",
+        "triangles",
+        "reduce"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Source mesh"
+          },
+          "ratios": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 0.99
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Triangle fractions, decreasing",
+            "default": [
+              0.5,
+              0.25,
+              0.1
+            ]
+          },
+          "triangles": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 4
+            },
+            "minItems": 1,
+            "maxItems": 5,
+            "description": "Target triangle counts instead"
+          },
+          "symmetry": {
+            "type": "string",
+            "enum": [
+              "none",
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "Keep decimation symmetric",
+            "default": "none"
+          },
+          "suffix": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 20,
+            "description": "Name pattern with {n}",
+            "default": "_LOD{n}"
+          },
+          "collection": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection for the LODs"
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "source_triangles",
+          "lods",
+          "notes"
+        ],
+        "properties": {
+          "source": {},
+          "source_triangles": {},
+          "lods": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one object and mesh per LOD"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Barrel",
+          "ratios": [
+            0.5,
+            0.2
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "game-readiness",
+      "file": "game_readiness.py",
+      "category": "optimization",
+      "title": "Game-readiness check",
+      "description": "Read-only check against an asset profile (mobile_prop, pc_prop, character, environment_modular, custom): budgets, topology, UVs, transforms, naming, LODs and rig, as pass/warn/fail/not_checked/exception.",
+      "tags": [
+        "game",
+        "ready",
+        "validate",
+        "budget",
+        "triangles",
+        "export",
+        "profile",
+        "lod",
+        "check",
+        "engine",
+        "pipeline"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 32,
+            "description": "Mesh objects to check"
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "mobile_prop",
+              "pc_prop",
+              "character",
+              "environment_modular",
+              "custom"
+            ],
+            "description": "Limits to apply",
+            "default": "pc_prop"
+          },
+          "overrides": {
+            "type": "object",
+            "description": "max_triangles, warn_fraction, max_materials, max_texture_size, require_uv, require_applied_transforms, require_origin_at_base, allow_ngons, require_manifold, require_lods, require_rig, max_influences, name_pattern, dimensions"
+          },
+          "exceptions": {
+            "type": "array",
+            "maxItems": 64,
+            "items": {
+              "type": "object"
+            },
+            "description": "Intentional deviations: {check, object, reason}"
+          }
+        },
+        "required": [
+          "objects"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "profile",
+          "limits",
+          "status",
+          "counts",
+          "objects"
+        ],
+        "properties": {
+          "profile": {},
+          "limits": {},
+          "status": {},
+          "counts": {},
+          "objects": {}
+        }
+      },
+      "side_effects": [
+        "None; read-only"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "objects": [
+            "Orc"
+          ],
+          "profile": "character",
+          "exceptions": [
+            {
+              "check": "materials",
+              "reason": "material added in the engine"
+            }
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "armor-piece",
+      "file": "armor_piece.py",
+      "category": "characters",
+      "title": "Modular armor piece",
+      "description": "Make a helmet, pauldron, bracer, greave or belt shell fitted to a humanoid's landmarks and parented to its rig bone, or standalone.",
+      "tags": [
+        "armor",
+        "helmet",
+        "pauldron",
+        "bracer",
+        "greave",
+        "belt",
+        "modular",
+        "character",
+        "equipment"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "piece": {
+            "type": "string",
+            "enum": [
+              "helmet",
+              "pauldron",
+              "bracer",
+              "greave",
+              "belt"
+            ],
+            "description": "Which piece"
+          },
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Humanoid mesh to fit"
+          },
+          "side": {
+            "type": "string",
+            "enum": [
+              "L",
+              "R",
+              "both"
+            ],
+            "description": "For limb pieces",
+            "default": "L"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; default Armor_<piece>"
+          },
+          "clearance": {
+            "type": "number",
+            "description": "Gap as a fraction of body radius",
+            "default": 0.15,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "thickness": {
+            "type": "number",
+            "description": "Shell thickness in meters",
+            "default": 0.012,
+            "minimum": 0.001,
+            "maximum": 0.2
+          },
+          "segments": {
+            "type": "integer",
+            "description": "Segments around",
+            "default": 24,
+            "minimum": 8,
+            "maximum": 64
+          },
+          "attach": {
+            "type": "boolean",
+            "description": "Parent to the rig bone; default when fit_to is rigged"
+          }
+        },
+        "required": [
+          "piece"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "objects",
+          "piece",
+          "vertices",
+          "faces",
+          "closed",
+          "attached_to",
+          "notes"
+        ],
+        "properties": {
+          "objects": {},
+          "piece": {},
+          "vertices": {},
+          "faces": {},
+          "closed": {},
+          "attached_to": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one or two mesh objects, parented to bones when attached"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh; rig it first to attach"
+      ],
+      "examples": [
+        {
+          "piece": "pauldron",
+          "fit_to": "Orc",
+          "side": "both",
+          "name": "OrcPauldron"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
     }
   ]
 }

@@ -261,6 +261,7 @@ async def test_compact_orc_blockout_comes_with_recipe_ids_and_no_other_documents
         )
     text = result.content[0].text
     assert len(text) < 1_000 and json.loads(text)["current"]["recipes"] == [
+        "humanoid-base-mesh",
         "create-mesh",
         "loft-loops",
         "sweep-profile",

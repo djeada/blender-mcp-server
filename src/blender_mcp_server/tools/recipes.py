@@ -5,7 +5,14 @@ from typing import Annotated, Any
 from mcp.server.fastmcp import Context
 from pydantic import Field
 
-from blender_mcp_server.app import Transport, bridge_result, get_connection, headless_executor, mcp
+from blender_mcp_server.app import (
+    HEADLESS_JOB_MANAGER,
+    Transport,
+    bridge_result,
+    get_connection,
+    headless_executor,
+    mcp,
+)
 from blender_mcp_server.recipes import RECIPE_PATH, Recipe, catalog, get_recipe
 from blender_mcp_server.search import rank
 from blender_mcp_server.shared import protocol
@@ -34,8 +41,9 @@ def search_recipes(query: str, category: str | None = None) -> list[str]:
 @mcp.tool(
     name="blender_recipe_search",
     description=(
-        "List reviewed ready-made scripts (recipes), optionally by task words, category or Blender version. Returns "
-        "IDs with one-line descriptions; use blender_recipe_get for arguments."
+        "List reviewed ready-made scripts (recipes), optionally by task words, category or Blender version. Category "
+        "'asset' lists starting assets. Returns IDs with one-line descriptions; use blender_recipe_get for "
+        "arguments."
     ),
 )
 async def recipe_search(
@@ -86,6 +94,8 @@ async def recipe_get(ctx: Context, recipe: str) -> dict[str, Any]:
         "prerequisites": list(found.prerequisites),
         "example": found.examples[0],
     }
+    if found.asset:
+        card["asset"] = found.asset
     try:
         policy.require_command("python.execute")
         card["allowed_by_server_policy"] = True
@@ -96,26 +106,55 @@ async def recipe_get(ctx: Context, recipe: str) -> dict[str, Any]:
     return card
 
 
-async def _run_in_bridge(ctx: Context, recipe: Recipe, arguments: dict, timeout_seconds: int | None) -> dict:
+async def _run_in_bridge(
+    ctx: Context, recipe: Recipe, arguments: dict, timeout_seconds: int | None, command: str = "python.execute"
+) -> dict:
     params: dict[str, Any] = {"args": arguments, "timeout_seconds": timeout_seconds}
     outcome: dict
     if get_connection(ctx).policy.allow_inline_code:
         try:
-            outcome = await bridge_result(ctx, "python.execute", code=recipe.source(), **params)
+            outcome = await bridge_result(ctx, command, code=recipe.source(), **params)
             return outcome
         except protocol.BridgeError as exc:
             # Blender preferences may forbid inline code. Nothing ran, so the approved-path route is safe to try.
             if exc.code != "permission_denied":
                 raise
-    outcome = await bridge_result(ctx, "python.execute", script_path=str(recipe.path), **params)
+    outcome = await bridge_result(ctx, command, script_path=str(recipe.path), **params)
     return outcome
+
+
+async def _start_job(
+    ctx: Context,
+    recipe: Recipe,
+    values: dict,
+    timeout_seconds: int | None,
+    transport: Transport,
+    blend_file: str | None,
+    factory_startup: bool | None,
+) -> dict[str, Any]:
+    if transport == "headless":
+        executor = await headless_executor(ctx, "python.execute_async")
+        inline = executor.policy.allow_inline_code
+        job_id = await HEADLESS_JOB_MANAGER.create_job(
+            executor,
+            code=recipe.source() if inline else None,
+            script_path=None if inline else str(recipe.path),
+            args=values,
+            timeout_seconds=timeout_seconds,
+            blend_file=blend_file,
+            factory_startup=factory_startup,
+        )
+        return {"job_id": job_id}
+    started = await _run_in_bridge(ctx, recipe, values, timeout_seconds, command="python.execute_async")
+    return {"job_id": started["job_id"]}
 
 
 @mcp.tool(
     name="blender_recipe_run",
     description=(
         "Run a reviewed recipe by ID with arguments checked against its schema. Needs the same permission as Python "
-        "execution. Read blender_recipe_get first for arguments and side effects."
+        "execution. Read blender_recipe_get first for arguments and side effects. background=true returns a job_id "
+        "for blender_job_status."
     ),
 )
 async def recipe_run(
@@ -126,9 +165,16 @@ async def recipe_run(
     transport: Transport = "bridge",
     blend_file: str | None = None,
     factory_startup: bool | None = None,
+    background: bool = False,
 ) -> dict[str, Any]:
     found = get_recipe(recipe)
     values = found.arguments(arguments or {})
+    if background:
+        return {
+            "recipe": found.id,
+            "version": found.version,
+            **await _start_job(ctx, found, values, timeout_seconds, transport, blend_file, factory_startup),
+        }
     if transport == "headless":
         executor = await headless_executor(ctx, "python.execute")
         inline = executor.policy.allow_inline_code

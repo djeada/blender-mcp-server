@@ -13,13 +13,26 @@ Recipes are reviewed scripts that run by ID with checked arguments. They cover c
 | `physics-effector` | Fluid and collision obstacles |
 | `apply-transforms` | Bake transforms into mesh data |
 
-Nine more build and edit meshes: custom vertices and faces, extrusions with insets, sweeps, lofts, soft deformation, symmetry, bevels, booleans and voxel remeshing. See [mesh modeling recipes](mesh-recipes.md).
+More recipes, each family on its own page:
+
+| Family | Recipes | Page |
+|---|---|---|
+| Mesh modeling | Custom vertices and faces, extrusions with insets, sweeps, lofts, soft deformation, symmetry, bevels, booleans, voxel remeshing | [Mesh modeling recipes](mesh-recipes.md) |
+| Sculpting | Masked displacement and smoothing, template fitting | [Sculpting through data](sculpting.md) |
+| Characters | Humanoid base mesh, proportions, rig and weights, rig checks, pose tests, armor | [Character recipes](character-recipes.md) |
+| Texturing | UV inspection and unwrapping, baking, layered materials, curvature and painted masks | [UV, baking and material recipes](texturing-recipes.md) |
+| Optimization | LODs, game-readiness checks | [Game readiness](game-readiness.md) |
+| Assets | Ready-made bodies, armor and materials with license and budget metadata | [Asset catalog](game-readiness.md#asset-catalog) |
+
+`blender_recipe_search(category=...)` filters by family: `modeling`, `characters`, `texturing`, `materials`, `optimization` or `asset`.
 
 ## Use
 
 1. `blender_recipe_search(query="scatter rocks")` returns IDs and one-line descriptions, in pages.
 2. `blender_recipe_get(recipe="scatter-objects")` returns the argument JSON schema with defaults, result fields, side effects, prerequisites, minimum Blender version and an example.
 3. `blender_recipe_run(recipe="scatter-objects", arguments={"source": "Oak", "count": 12})` runs it and returns `result`.
+
+Slow recipes such as bakes can run as jobs: `blender_recipe_run(..., background=true)` returns a `job_id` to poll with `blender_job_status`. The job's result is the recipe's result, and a rejected request appears there as `recipe_error`.
 
 These tools form the `recipes` group. The `full` profile advertises them; other profiles reach them through [discovery](profiles.md#use-actions-that-are-not-advertised). `transport="headless"` with `blend_file` runs a recipe in background Blender. As with other headless scripts, changes are not saved unless you save them.
 
@@ -38,6 +51,6 @@ Your own scripts are unaffected: run them with `blender_python_exec` and `script
 
 ## Add a recipe
 
-Add a reviewed script to `examples/library/` that reads `args` and sets `__result__`. Blender hides the messages of exceptions raised by scripts. To explain a rejected request, check everything before changing the scene and set `__result__ = {"recipe_error": reason}`. Then add an entry to `src/blender_mcp_server/recipes.json` and list the script under `only-include` in `pyproject.toml`; the script is not copied anywhere else. Leave out scripts that write to caller-chosen paths. Tests validate the manifest and packaging, and the integration suite must run every recipe and check its result against `output_schema`. Increase the recipe's `version` when its arguments, result or behaviour change.
+Add a reviewed script to `examples/library/` that reads `args` and sets `__result__`. Blender hides the messages of exceptions raised by scripts. To explain a rejected request, check everything before changing the scene and set `__result__ = {"recipe_error": reason}`. Then add an entry to `src/blender_mcp_server/recipes.json` and list the script under `only-include` in `pyproject.toml`; the script is not copied anywhere else. A recipe that writes files must pass every path through `mcp_output_path(path, extensions)`, which applies the configured output roots and creates folders, as `bake-maps` and `paint-mask` do; leave out scripts that write anywhere else. Tests validate the manifest and packaging, and the integration suite must run every recipe and check its result against `output_schema`. Increase the recipe's `version` when its arguments, result or behaviour change.
 
 Scripts in the library that are not in the catalog either write to arbitrary paths (`save_blend.py`, and the fluid cache path in `fluid_domain.py`; use `blender_project_save` to save), set up fluids that can crash some Blender versions, or duplicate typed tools (frame range, keyframes and collections).

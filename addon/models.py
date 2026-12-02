@@ -492,6 +492,8 @@ class ViewCaptureParams(BridgeParams):
         "include_images": field("bool", True),
         "save_directory": field("str", allow_none=True),
         "max_bytes": field("int", 4_000_000, ge=10_000, le=5_000_000),
+        "statistics": field("bool", False),
+        "variants": field("list", allow_none=True),
     }
 
 

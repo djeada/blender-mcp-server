@@ -24,6 +24,7 @@ def main() -> int:
             for link in stage["guides"]:
                 guide, section = link.split("#")
                 assert guides[guide].sections[section].text
+    assert any(recipe.category == "asset" for recipe in recipes.catalog().values()), "assets.json is not packaged"
     for recipe in recipes.catalog().values():
         assert recipe.path.is_relative_to(installed.parent.parent), recipe.path
         compile(recipe.source(), recipe.file, "exec")

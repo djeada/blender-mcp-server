@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Asset benchmark result",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["brief", "variant", "kind", "blender", "server", "runner", "calls", "context_bytes", "metrics", "score", "renders"],
+  "properties": {
+    "brief": {"type": "string", "pattern": "^[a-z]+(-[a-z]+)*$"},
+    "variant": {"enum": ["baseline", "enhanced", "model"]},
+    "kind": {"enum": ["asset", "lighting"]},
+    "blender": {"type": "string"},
+    "server": {"type": "string"},
+    "runner": {"type": "string", "description": "scripted, or the model that ran it"},
+    "calls": {"type": "integer", "minimum": 0},
+    "errors": {"type": "integer", "minimum": 0},
+    "context_bytes": {"type": "integer", "minimum": 0},
+    "runtime_seconds": {"type": "number", "minimum": 0},
+    "steps": {"type": "array", "items": {"type": "string"}},
+    "metrics": {
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["objects", "triangles", "closed_fraction", "uv_fraction", "material_fraction", "materials", "rigged", "readiness"],
+          "properties": {
+            "objects": {"type": "integer", "minimum": 0},
+            "triangles": {"type": "integer", "minimum": 0},
+            "closed_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "uv_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "material_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "materials": {"type": "integer", "minimum": 0},
+            "rigged": {"type": "boolean"},
+            "readiness": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["pass", "warn", "fail", "not_checked", "exception"],
+              "properties": {
+                "pass": {"type": "integer", "minimum": 0}, "warn": {"type": "integer", "minimum": 0},
+                "fail": {"type": "integer", "minimum": 0}, "not_checked": {"type": "integer", "minimum": 0},
+                "exception": {"type": "integer", "minimum": 0}
+              }
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["display_mean", "stops", "clipped", "separation", "coverage", "hints"],
+          "properties": {
+            "display_mean": {"type": ["number", "null"]},
+            "stops": {"type": ["number", "null"]},
+            "clipped": {"type": ["number", "null"]},
+            "separation": {"type": ["number", "null"]},
+            "coverage": {"type": ["number", "null"]},
+            "hints": {"type": "array", "items": {"type": "string"}}
+          }
+        }
+      ]
+    },
+    "score": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "parts"],
+      "properties": {
+        "total": {"type": "number", "minimum": 0, "maximum": 100},
+        "parts": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}}
+      }
+    },
+    "renders": {"type": "array", "items": {"type": "string", "pattern": "^renders/[a-z0-9_.-]+\\.png$"}},
+    "review": {
+      "type": "object",
+      "description": "Optional human review against the rubric in docs/benchmarks.md; not scored in CI",
+      "additionalProperties": false,
+      "properties": {
+        "silhouette": {"type": "integer", "minimum": 0, "maximum": 3},
+        "proportion": {"type": "integer", "minimum": 0, "maximum": 3},
+        "surface": {"type": "integer", "minimum": 0, "maximum": 3},
+        "lighting": {"type": "integer", "minimum": 0, "maximum": 3},
+        "notes": {"type": "string"}
+      }
+    }
+  }
+}

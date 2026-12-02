@@ -83,3 +83,47 @@ async def test_oversized_requests_are_rejected_before_blender(monkeypatch, bridg
     result = await _call(monkeypatch, "full", "blender_view_capture", arguments)
     assert result.isError and result.structuredContent["error"]["code"] == "invalid_arguments"
     bridge.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_statistics_and_variants_are_sent_only_when_used(monkeypatch, bridge):
+    await _call(monkeypatch, "full", "blender_view_capture", {"object": "Orc"})
+    plain = bridge.await_args.args[1]
+    assert "statistics" not in plain and "variants" not in plain  # older add-ons reject unknown parameters
+    variants = [{"name": "dim", "exposure": -1}, {"name": "clay", "override": "clay"}]
+    await _call(
+        monkeypatch,
+        "full",
+        "blender_view_capture",
+        {"object": "Orc", "mode": "material", "statistics": True, "variants": variants},
+    )
+    sent = bridge.await_args.args[1]
+    assert sent["statistics"] is True
+    assert sent["variants"] == [
+        {"name": "dim", "exposure": -1.0, "light_scale": 1.0, "world_strength": 1.0, "override": "none"},
+        {"name": "clay", "exposure": 0.0, "light_scale": 1.0, "world_strength": 1.0, "override": "clay"},
+    ]
+
+
+@pytest.mark.parametrize(
+    "variants",
+    [[{"name": str(i)} for i in range(5)], [{"name": "a", "exposure": 20}], [{"name": "a", "tint": 1}], [{}]],
+)
+@pytest.mark.asyncio
+async def test_invalid_variants_are_rejected_before_blender(monkeypatch, bridge, variants):
+    result = await _call(
+        monkeypatch, "full", "blender_view_capture", {"object": "Orc", "mode": "material", "variants": variants}
+    )
+    assert result.isError and result.structuredContent["error"]["code"] == "invalid_arguments"
+    bridge.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_variant_images_are_labelled_with_their_variant(monkeypatch):
+    async def send_command(connection, command, params=None, **kwargs):
+        return {"views": [{"view": "front", "variant": name, "png_base64": PNG} for name in ("A", "B")]}
+
+    monkeypatch.setattr(BlenderConnection, "send_command", send_command)
+    result = await _call(monkeypatch, "full", "blender_view_capture", {"object": "Orc", "mode": "material"})
+    labels = [block.text for block in result.content[1:] if block.type == "text"]
+    assert labels == ["view: front, variant: A", "view: front, variant: B"]

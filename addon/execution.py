@@ -130,6 +130,12 @@ class ScriptExecutor:
             raise ValueError("Script file exceeds the source size limit")
         return code, "file"
 
+    def output_path(self, filepath: str, extensions: tuple[str, ...] | list[str] = ()) -> str:
+        """Let scripts write files only where render and export tools may: resolve, check and create the folder."""
+        if not isinstance(filepath, str) or not filepath:
+            raise ValueError("The output path must be a non-empty string")
+        return self.policy.prepare_output_path(filepath, tuple(extensions))
+
     def make_namespace(self, args: dict, cancel_event: threading.Event | None = None) -> dict:
         """Build the execution namespace for exec()."""
         import mathutils
@@ -139,6 +145,7 @@ class ScriptExecutor:
             "math": math,
             "mathutils": mathutils,
             "mcp_create_mesh": create_primitive_mesh_object,
+            "mcp_output_path": self.output_path,
             "args": args or {},
             "__result__": None,
             "__builtins__": make_exec_builtins(self.settings.blocked_modules),

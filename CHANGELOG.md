@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Character recipes: `humanoid-base-mesh` builds an original, closed, symmetric humanoid from six presets (neutral,
+  stylized, heroic, stocky, slender, brute) with proportion factors, UVs, landmarks and region vertex groups.
+  `humanoid-proportions` edits regions, mirrored. `humanoid-rig` builds a deforming rig with deterministic weights
+  and optional IK, `rig-inspect` checks the binding and weights, and `rig-pose-test` measures collapse, stretch,
+  folds and volume in nine test poses. `armor-piece` fits helmets, pauldrons, bracers, greaves and belts to a
+  figure and parents them to its bones. See `docs/character-recipes.md`.
+- UV and baking recipes: `uv-inspect` (coverage, overlaps with a stacking policy, flips, distortion, texel density),
+  `uv-unwrap`, and `bake-maps` (normal, AO, base color and roughness with Cycles, saved within the output roots,
+  with every render and bake setting restored).
+- Material recipes: `layered-material` builds seeded procedural materials from a base and masked layers (noise,
+  edges, cavity, AO, facing, gradient, sphere, attribute, image), with seven presets and a stylized look.
+  `mesh-curvature-mask` and `paint-mask` make masks to paint with. See `docs/texturing-recipes.md`.
+- Sculpting through data: `surface-displace` (seeded, masked displacement and smoothing) and `shrinkwrap-fit`
+  (fit a template onto a dense surface), with a capability matrix in `docs/sculpting.md`.
+- `generate-lods` and `game-readiness`, which checks objects against mobile, PC, character and modular
+  environment profiles and accepts declared exceptions. See `docs/game-readiness.md`.
+- An asset catalog: `blender_recipe_search(category="asset")` lists starting bodies, armor and materials built
+  offline by recipes, with license, units, budgets and compatible rigs in `blender_recipe_get`.
+- `blender_recipe_run(background=true)` starts a job for slow recipes such as bakes.
+- `blender_view_capture` takes `statistics` (subject and background luminance, clipping, dynamic range and
+  heuristic hints) and up to four `variants` (exposure, light scale, world strength, clay) rendered on temporary
+  copies. Older add-ons still accept requests that do not use them.
+- `scripts/asset_benchmark.py` with eleven asset and lighting briefs, a result schema, a deterministic rubric that
+  CI checks, and committed baseline and enhanced results. See `docs/benchmarks.md`.
+- Recipe scripts get `mcp_output_path`, which checks a file path against the configured output roots.
+
+### Changed
+- The tool list grew to 66.4 KB in the full profile (compact: 5.9 KB).
+
 ## [0.3.0] — 2026-12-01
 
 ### Changed

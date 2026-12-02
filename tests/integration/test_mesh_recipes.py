@@ -508,6 +508,88 @@ def test_documented_examples_build_clean_meshes(call):
         _clean(call, result["name"], source="evaluated")
 
 
+_ICO = """
+import bmesh
+for name, radius, level in args['spheres']:
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=level, radius=radius, calc_uvs=True)
+    bm.to_mesh(mesh); bm.free()
+    obj = bpy.data.objects.new(name, mesh); bpy.context.scene.collection.objects.link(obj)
+    obj.location = args['location']
+    group = obj.vertex_groups.new(name='top')
+    group.add([v.index for v in mesh.vertices if v.co.z > 0.5 * radius], 1.0, 'REPLACE')
+__result__ = True
+"""
+
+_SURFACE = """
+obj = bpy.data.objects[args['name']]
+key = obj.data.shape_keys.key_blocks[args['key']] if args.get('key') else None
+points = [p.co.copy() for p in (key.data if key else obj.data.vertices)]
+base = [v.co.copy() for v in obj.data.vertices]
+__result__ = {'moved_low': max((p - b).length for p, b, v in zip(points, base, obj.data.vertices) if v.co.z < 0.3),
+              'radius': [min(p.length for p in points), max(p.length for p in points)],
+              'faces': len(obj.data.polygons), 'uvs': len(obj.data.uv_layers)}
+"""
+
+
+def test_surface_displace_is_seeded_masked_and_non_destructive(call):
+    _python(call, _ICO, spheres=[["SDRock", 1.0, 4], ["SDRockTwin", 1.0, 4]], location=[0, 30, 0])
+    first = _run(
+        call,
+        "surface-displace",
+        object="SDRock",
+        displace={"amount": 0.08, "size": 0.3, "seed": 2},
+        mask={"type": "vertex_group", "name": "top"},
+        key_name="Erosion",
+    )
+    assert first["shape_key"] == "Erosion" and first["affected"] > 50 and first["max_displacement"] > 0.01
+    shaped = _python(call, _SURFACE, name="SDRock", key="Erosion")
+    assert shaped["moved_low"] == 0  # outside the mask nothing moves
+    again = _run(
+        call,
+        "surface-displace",
+        object="SDRockTwin",
+        displace={"amount": 0.08, "size": 0.3, "seed": 2},
+        mask={"type": "vertex_group", "name": "top"},
+        key_name="Erosion",
+    )
+    assert again["max_displacement"] == first["max_displacement"]  # same seed, same surface
+    other = _run(
+        call,
+        "surface-displace",
+        object="SDRockTwin",
+        displace={"amount": 0.08, "size": 0.3, "seed": 3},
+        mask={"type": "vertex_group", "name": "top"},
+        key_name="Other",
+    )
+    assert other["max_displacement"] != first["max_displacement"]
+    _rejected(call, "surface-displace", "shape keys", object="SDRock", smooth={"iterations": 2}, mode="apply")
+    _rejected(
+        call,
+        "surface-displace",
+        "no vertex group",
+        object="SDRock",
+        smooth={"iterations": 2},
+        mask={"type": "vertex_group", "name": "missing"},
+    )
+    _rejected(call, "surface-displace", "Give displace, smooth or both", object="SDRock")
+    _rejected(call, "surface-displace", "not a mesh", object="Nothing", smooth={"iterations": 1})
+
+
+def test_shrinkwrap_fit_keeps_the_template_and_reports_deviation(call):
+    _python(call, _ICO, spheres=[["SWTarget", 1.3, 5], ["SWTemplate", 1.0, 2]], location=[0, 34, 0])
+    before = _python(call, _SURFACE, name="SWTemplate")
+    fitted = _run(call, "shrinkwrap-fit", object="SWTemplate", target="SWTarget", relax=2, mode="apply")
+    after = _python(call, _SURFACE, name="SWTemplate")
+    assert fitted["moved"] == 42 and fitted["shape_key"] is None  # every vertex of the 42-vertex icosphere
+    assert after["radius"] == pytest.approx([1.3, 1.3], abs=0.03)
+    assert (after["faces"], after["uvs"]) == (before["faces"], before["uvs"])
+    assert fitted["deviation"]["max"] < 0.03
+    _clean(call, "SWTemplate")
+    _rejected(call, "shrinkwrap-fit", "must differ", object="SWTarget", target="SWTarget")
+    _rejected(call, "shrinkwrap-fit", "not a mesh", object="SWTemplate", target="Nothing")
+
+
 def test_every_modeling_recipe_has_a_test():
     text = Path(__file__).read_text(encoding="utf-8")
     for recipe in catalog().values():

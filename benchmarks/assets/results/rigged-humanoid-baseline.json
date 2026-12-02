@@ -1,0 +1,64 @@
+{
+  "brief": "rigged-humanoid",
+  "variant": "baseline",
+  "kind": "asset",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 19,
+  "errors": 0,
+  "context_bytes": 3587,
+  "runtime_seconds": 0.12,
+  "steps": [
+    "blender_material_create",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_material_assign"
+  ],
+  "metrics": {
+    "objects": 6,
+    "triangles": 988,
+    "closed_fraction": 1.0,
+    "uv_fraction": 0.0,
+    "material_fraction": 1.0,
+    "materials": 1,
+    "rigged": false,
+    "readiness": {
+      "pass": 26,
+      "warn": 22,
+      "fail": 12,
+      "not_checked": 12,
+      "exception": 0
+    }
+  },
+  "score": {
+    "total": 67.1,
+    "parts": {
+      "budget": 0.988,
+      "topology": 1.0,
+      "uv": 0.0,
+      "materials": 1.0,
+      "readiness": 0.6167,
+      "rig": 0.0
+    }
+  },
+  "renders": [
+    "renders/rigged-humanoid-baseline-front.png",
+    "renders/rigged-humanoid-baseline-three_quarter.png"
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "brief": "material-chart",
+  "variant": "baseline",
+  "kind": "lighting",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "calls": 1,
+  "errors": 0,
+  "context_bytes": 301,
+  "runtime_seconds": 0.01,
+  "steps": [
+    "blender_light_create"
+  ],
+  "metrics": {
+    "display_mean": 0.1393,
+    "stops": 4.08,
+    "clipped": 0.0,
+    "separation": 0.6134,
+    "coverage": 0.0808,
+    "hints": [
+      "Heuristic: the subject reads dark (display mean under 0.15)"
+    ]
+  },
+  "score": {
+    "total": 86.7,
+    "parts": {
+      "exposure": 0.5572,
+      "contrast": 1.0,
+      "clipping": 1.0,
+      "separation": 1.0
+    }
+  },
+  "renders": [
+    "renders/material-chart-baseline-front.png"
+  ]
+}
