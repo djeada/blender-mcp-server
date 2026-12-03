@@ -55,6 +55,17 @@ def make_exec_builtins(blocked_modules: set[str]) -> dict[str, Any]:
     return exec_builtins
 
 
+def push_undo_step(name: str) -> None:
+    """Record the state after a change. Blender undo restores the previous checkpoint."""
+    undo_push = bpy.ops.ed.undo_push
+    poll = getattr(undo_push, "poll", None)
+    try:
+        if not callable(poll) or poll():
+            undo_push(message=f"MCP: {name}")
+    except RuntimeError:
+        logger.debug("Blender undo checkpoint unavailable for %s", name)
+
+
 class CapturedOutput(io.StringIO):
     """Bound captured output while preserving the stream's write contract."""
 

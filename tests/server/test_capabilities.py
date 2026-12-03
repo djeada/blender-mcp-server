@@ -544,3 +544,19 @@ async def test_a_task_only_a_recipe_solves_leads_to_the_recipe_catalog(query):
 async def test_recipe_tags_do_not_outrank_typed_actions(query, expected):
     found = await capability_search(_discovery_context(), query=query)
     assert found["actions"][0]["action"] == expected
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "tool, arguments, named",
+    [
+        ("blender_object_create", {"type": "SPHERE"}, "'type'. Valid parameters: mesh_type"),
+        ("blender_recipe_run", {"recipe": "humanoid-base-mesh", "name": "Orc"}, "inside 'arguments'"),
+        ("blender_history_undo", {"steps": 2}, "Valid parameters: none"),
+    ],
+)
+async def test_direct_calls_reject_unknown_parameters(serve, sent, tool, arguments, named):
+    async with serve("full") as client:
+        error = await _error(client, tool, **arguments)
+    assert error["code"] == "invalid_arguments" and named in error["message"], error
+    sent.assert_not_awaited()

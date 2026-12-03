@@ -12,15 +12,18 @@ Args:
     thickness (float): Shell thickness in meters, 0.001 to 0.2. Default: 0.012
     segments (int): Around the piece, 8 to 64. Default: 24
     attach (bool): Parent to the matching bone of the figure's armature (humanoid-rig), so it
-        follows the pose rigidly. Default: true when fit_to is rigged
+        follows the pose rigidly. Default: true when fit_to is rigged. When fit_to is not rigged the
+        piece is parented to the figure itself, so it follows moves but not poses; false leaves it free
 
 Result:
-    objects (names), piece, vertices, faces, closed, attached_to (bone names), and notes.
+    objects (names), piece, vertices, faces, closed, attached_to (bone names), parent (object name),
+    centers (world position of each piece) and notes.
 
 Pieces are closed shells (outer and inner surface joined at the rim), with smooth shading and
 no UVs. They are separate objects, not merged into the body: intentional components that
 keep the base mesh clean. Rigid parenting suits plates; flexible parts such as a skirt need
-weights instead. Fitting uses the stored landmarks, so apply proportion edits first.
+weights instead. Fitting uses the stored landmarks, so apply proportion edits first. The object
+origin is the figure's origin, as modular game parts expect; the geometry sits around the body.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -167,6 +170,15 @@ def build_piece(piece, marks, side, clearance, thickness, segments):
     return shell(rings, segments, thickness, cap_top=False)
 
 
+def outside(point, obj):
+    """Whether a point in object space is well clear of the object's bounding box."""
+    corners = [Vector(corner) for corner in obj.bound_box]
+    low = [min(c[k] for c in corners) for k in range(3)]
+    high = [max(c[k] for c in corners) for k in range(3)]
+    margin = 0.1 * max(h - lo for lo, h in zip(low, high, strict=True))
+    return any(not low[k] - margin <= point[k] <= high[k] + margin for k in range(3))
+
+
 def armor(params):
     piece = params.get("piece")
     if piece not in PIECES:
@@ -205,6 +217,7 @@ def armor(params):
         modifier = next((m for m in fit_to.modifiers if m.type == "ARMATURE" and m.object), None)
         rig = modifier.object if modifier else None
     attach = params.get("attach", rig is not None)
+    follow = fit_to is not None and rig is None and params.get("attach") is None
     if attach and rig is None:
         raise ValueError("attach needs fit_to to be bound to an armature; rig it with humanoid-rig first")
     base_name = params.get("name") or f"Armor_{piece}"
@@ -218,8 +231,10 @@ def armor(params):
     if attach and any(rig.data.bones.get(b) is None for b in bone_names):
         raise ValueError(f"The armature lacks a bone among {', '.join(bone_names)}")
 
-    world = fit_to.matrix_world if fit_to is not None else Matrix.Identity(4)
+    bpy.context.view_layer.update()  # a figure moved by this same script has a stale world matrix
+    world = fit_to.matrix_world.copy() if fit_to is not None else Matrix.Identity(4)
     made, attached, total_v, total_f, closed = [], [], 0, 0, True
+    centers, stray = [], []
     for name, s, bone_name in zip(names, sides, bone_names, strict=True):
         bm = build_piece(piece, marks, s, clearance, thickness, segments)
         try:
@@ -244,9 +259,28 @@ def armor(params):
             bpy.context.view_layer.update()
             obj.matrix_world = saved
             attached.append(bone_name)
+        elif follow:
+            obj.parent = fit_to
+            obj.matrix_parent_inverse = Matrix.Identity(4)
+            obj.matrix_basis = Matrix.Identity(4)
+        center = sum((v.co for v in mesh.vertices), Vector()) / len(mesh.vertices)
+        centers.append([round(c, 5) for c in world @ center])
+        if fit_to is not None and outside(center, fit_to):
+            stray.append(obj.name)
         made.append(obj.name)
         total_v += len(mesh.vertices)
         total_f += len(mesh.polygons)
+    notes = [] if fit_to is not None else ["Standalone sizes assume a 1.8 m neutral figure"]
+    if follow:
+        notes.append(
+            f"'{fit_to.name}' is not rigged: parented to it, so the piece follows moves but not poses. Rig the figure "
+            "before making armor to attach it to bones"
+        )
+    if stray:
+        notes.append(
+            f"{', '.join(stray)} landed outside the figure: its stored landmarks no longer match the mesh, "
+            "for example after applying transforms or editing vertices"
+        )
     return {
         "objects": made,
         "piece": piece,
@@ -254,7 +288,9 @@ def armor(params):
         "faces": total_f,
         "closed": closed,
         "attached_to": attached,
-        "notes": [] if fit_to is not None else ["Standalone sizes assume a 1.8 m neutral figure"],
+        "parent": rig.name if attach else fit_to.name if follow else None,
+        "centers": centers,
+        "notes": notes,
     }
 
 

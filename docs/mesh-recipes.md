@@ -29,7 +29,7 @@ For modifier stacks without these checks, use `blender_object_add_modifier`.
 - **Winding.** Closed results face outward. `indexed-mesh` keeps the winding you give it and reports `outward`, unless you set `recalculate_normals`.
 - **UVs.** The four recipes that create meshes make none. Unwrap before using image textures.
 - **Verify.** Check results with `blender_mesh_inspect` and look at them with `blender_view_capture`. The recipes do not detect faces that pass through each other.
-- **Permission and undo.** Like all recipes they need Python execution permission and add no undo step.
+- **Permission and undo.** Like all recipes they need Python execution permission, and each run is one undo step.
 
 ## Destructive or not
 

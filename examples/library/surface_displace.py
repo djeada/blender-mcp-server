@@ -8,19 +8,22 @@ Args:
         sharp|constant}. center and radius are in object space. Default: {"type": "all"}
     displace (dict): Optional noise along vertex normals: amount (object units, negative carves),
         size (feature size), detail (1 to 8 octaves), seed, and ridged (true gives sharp creases).
-    smooth (dict): Optional relaxation after displacing: iterations (1 to 50) and factor (0 to 1).
+    smooth (dict): Optional relaxation after displacing: iterations (1 to 50), factor (0 to 1) and
+        preserve_volume (default false), which follows each step with an outward one (Taubin) so
+        that limbs and torsos keep their thickness; it takes factors up to 0.6.
     mode (str): shape_key adds a shape key; apply moves the vertices. Default: shape_key
     key_name (str): Default: Surface
     max_vertices (int): Refuse larger meshes, up to 500000. Default: 200000
 
 Result:
-    name, mode, affected, max_displacement, mean_displacement, shape_key, seconds.
+    name, mode, affected, max_displacement, mean_displacement, shape_key, seconds and warnings, which
+    report smoothing that moved a vertex more than 2% of the object's diagonal.
 
 This replaces brush strokes with reproducible data: the same arguments give the same surface.
 Only positions change, so topology, UVs and weights are kept, but detail is limited to the
 existing vertices: subdivide or voxel-remesh first for fine detail, and bake it to a normal map
-for a low-poly game mesh. Smoothing pulls each vertex toward its neighbours' average, so it also
-shrinks thin parts. apply mode is refused with shape keys; shared mesh data is refused.
+for a low-poly game mesh. Smoothing pulls each vertex toward its neighbours' average, so without
+preserve_volume it also shrinks thin and curved parts. apply mode is refused with shape keys; shared mesh data is refused.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -148,23 +151,40 @@ def surface_displace(params):
             else:
                 value = noise.fractal(point, 0.5, 2.0, detail, noise_basis="PERLIN_ORIGINAL")
             positions[index] = positions[index] + vertex.normal * (amount * value * weight)
+    warnings = []
     if smooth is not None:
-        if not isinstance(smooth, dict) or set(smooth) - {"iterations", "factor"}:
-            raise ValueError("smooth takes iterations and factor")
+        if not isinstance(smooth, dict) or set(smooth) - {"iterations", "factor", "preserve_volume"}:
+            raise ValueError("smooth takes iterations, factor and preserve_volume")
         iterations = int(number(smooth.get("iterations", 5), "smooth.iterations", 1, 50))
         factor = number(smooth.get("factor", 0.5), "smooth.factor", 0, 1)
+        preserve = smooth.get("preserve_volume", False)
+        if not isinstance(preserve, bool):
+            raise ValueError("smooth.preserve_volume must be true or false")
+        if preserve and factor > 0.6:
+            raise ValueError("smooth.factor must be at most 0.6 with preserve_volume, or the surface grows spikes")
+        # Taubin: a slightly stronger outward step after each inward one cancels the shrinkage.
+        steps = (factor, 1 / (0.1 - 1 / factor)) if preserve and factor else (factor,)
         neighbours = [[] for _ in mesh.vertices]
         for edge in mesh.edges:
             a, b = edge.vertices
             neighbours[a].append(b)
             neighbours[b].append(a)
-        for _ in range(iterations):
+        unsmoothed = positions
+        for step in steps * iterations:
             positions = [
-                p + (sum((positions[j] for j in near), Vector()) / len(near) - p) * (factor * weights[i])
+                p + (sum((positions[j] for j in near), Vector()) / len(near) - p) * (step * weights[i])
                 if near and weights[i] > 0
                 else p
                 for i, (p, near) in enumerate(zip(positions, neighbours, strict=True))
             ]
+        moved = max((p - s).length for p, s in zip(positions, unsmoothed, strict=True))
+        diagonal = Vector([max(p[k] for p in start) - min(p[k] for p in start) for k in range(3)]).length
+        if moved > 0.02 * diagonal:
+            advice = "use fewer iterations or a lower factor" + ("" if preserve else ", or preserve_volume")
+            warnings.append(
+                f"Smoothing moved vertices up to {moved:.4g}, {moved / diagonal:.0%} of the object's diagonal, and "
+                f"may have changed its shape; check it, and {advice}"
+            )
     moves = [(p - s).length for p, s in zip(positions, start, strict=True)]
     affected = sum(1 for m in moves if m > 1e-9)
     if not affected:
@@ -188,6 +208,7 @@ def surface_displace(params):
         "mean_displacement": round(sum(moves) / len(moves), 6),
         "shape_key": shape_key,
         "seconds": round(time.monotonic() - started, 3),
+        "warnings": warnings,
     }
 
 

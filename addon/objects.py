@@ -266,13 +266,3 @@ def get_object_of_type(name: str, expected_type: str):
     if obj.type != expected_type:
         raise ValueError(f"Object '{name}' is of type {obj.type}, not {expected_type}")
     return obj
-
-
-def history_undo(params: dict) -> dict:
-    bpy.ops.ed.undo()
-    return {"action": "undo"}
-
-
-def history_redo(params: dict) -> dict:
-    bpy.ops.ed.redo()
-    return {"action": "redo"}

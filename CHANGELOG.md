@@ -36,6 +36,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The tool list grew to 66.4 KB in the full profile (compact: 5.9 KB).
+- Tools and batch steps reject unknown parameter names, listing the valid ones, instead of running with defaults.
+- `blender_python_exec`, async script jobs and recipes each record an undo step, so undo no longer rolls back past
+  script edits. `blender_history_undo` and `redo` report what was removed, added and changed.
+- `armor-piece` parents pieces to an unrigged figure and reports their `parent` and `centers`.
+
+### Fixed
+- `humanoid-base-mesh` no longer leaves the `neck`, `belly` or `hips` region without vertices, and a refused
+  proportion names the product with the preset and the values that preset accepts.
+- `humanoid-proportions` keeps centre-region edits of a symmetric mesh exactly symmetric and warns about asymmetry.
+- `surface-displace` can smooth with `preserve_volume`, and warns when smoothing changes the shape a lot.
 
 ## [0.3.0] — 2026-12-01
 

@@ -393,8 +393,10 @@ Captures follow the [policy](policy.md): the `view.capture` command, the render 
 
 | Tool | Description |
 |---|---|
-| `blender_history_undo` | Undo the last operation |
-| `blender_history_redo` | Redo the last undone operation |
+| `blender_history_undo` | Undo one step |
+| `blender_history_redo` | Redo the last undone step |
+
+Every editing tool call, `blender_python_exec` run, async script job and recipe records one undo step, so undo rolls back only the latest one. A script that only reads also records a step; undoing it changes nothing. Both tools return `changes`: the objects, materials and collections that were removed, added or changed, up to 25 names each. Changes to settings or node values are not detected, and `note` says when nothing was. Background Blender has no undo history.
 
 ### Python Execution
 
@@ -425,7 +427,7 @@ Captures follow the [policy](policy.md): the `view.capture` command, the render 
 
 Allowlist and parameter-shape checks run before any step starts. State-dependent checks run in order. Each result has a zero-based `index` and a `status` of `succeeded`, `failed`, or `skipped`. Earlier changes persist after a failure. Each successful mutation records an undo checkpoint after the change, just like its standalone tool, when Blender's context supports undo. A timeout after execution begins can leave completed edits in the scene. The batch stops starting new steps at its command deadline.
 
-The batch supports mesh inspection and ordinary scene, object, modifier, material, camera, light, timeline, keyframe, and collection operations. Use standalone tools for project files, textures, renders, exports, Python, jobs, and history. The entire input is capped at 64 KiB. Results larger than 16 KiB per step are marked with `result_omitted: "size_limit"`.
+The batch supports mesh inspection and ordinary scene, object, modifier, material, camera, light, timeline, keyframe, and collection operations. Unknown parameter names are rejected, in batch steps as in every tool call. Use standalone tools for project files, textures, renders, exports, Python, jobs, and history. The entire input is capped at 64 KiB. Results larger than 16 KiB per step are marked with `result_omitted: "size_limit"`.
 
 ### Modifier stack
 

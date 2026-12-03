@@ -11,7 +11,7 @@ Tested on Blender 3.6, 4.5 and 5.0 in CI and 5.1 locally, through the bridge and
 | Soft move, scale, inflate | `deform-region` | Yes | Yes | Shape key or applied; region masks by group |
 | Region proportions | `humanoid-proportions` | Yes | Yes | Named region groups, mirrored |
 | Noise and ridged displacement | `surface-displace` | Yes | Yes | Seeded; detail limited to existing vertices |
-| Masked smoothing and relaxing | `surface-displace` with `smooth` | Yes | Yes | Shrinks thin parts as it smooths |
+| Masked smoothing and relaxing | `surface-displace` with `smooth` | Yes | Yes | Shrinks thin and curved parts unless `preserve_volume` is set; large moves are reported in `warnings` |
 | Voxel remesh | `voxel-remesh` | Yes | Yes | Loses UVs, weights and edge flow; face budget |
 | Template fitting onto a surface | `shrinkwrap-fit` | Yes | Yes | Keeps the template's loops, UVs and weights |
 | Decimation for LODs | `generate-lods` | Yes | Yes | Collapse; distance-based quality report |

@@ -2551,7 +2551,7 @@
             "additionalProperties": {
               "type": "number"
             },
-            "description": "Factors 0.5-2 multiplying the preset: head_size, neck_length, shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness, hand_size, foot_size, jaw_width; brow_depth and ear_size 0-3"
+            "description": "Factors multiplying the preset: head_size, neck_length, shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness, hand_size, foot_size, jaw_width (give 0.5-2); brow_depth, ear_size (give 0-3). The product with the preset must also stay in 0.35-2.5 (features 0-3): brute accepts brow_depth up to 1.66"
           },
           "pose": {
             "type": "string",
@@ -2678,7 +2678,7 @@
             "items": {
               "type": "object"
             },
-            "description": "Each {region, scale (number or [x,y,z]), translate [x,y,z], inflate}; a region without .L/.R changes both sides"
+            "description": "Each {region, scale (number or [x,y,z]), translate [x,y,z], inflate}. Regions: head, neck, chest, belly, hips, jaw, brow, and shoulder, upper_arm, forearm, hand, thigh, shin, foot, shoulder_joint, elbow_joint, wrist_joint, hip_joint, knee_joint, ankle_joint; a name without .L/.R changes both sides"
           },
           "mode": {
             "type": "string",
@@ -2713,7 +2713,9 @@
           "symmetry_error",
           "shape_key",
           "landmarks_updated",
-          "regions"
+          "regions",
+          "symmetry_error_before",
+          "warnings"
         ],
         "properties": {
           "name": {},
@@ -2723,7 +2725,9 @@
           "symmetry_error": {},
           "shape_key": {},
           "landmarks_updated": {},
-          "regions": {}
+          "regions": {},
+          "symmetry_error_before": {},
+          "warnings": {}
         }
       },
       "side_effects": [
@@ -3862,7 +3866,7 @@
           },
           "smooth": {
             "type": "object",
-            "description": "{iterations, factor}"
+            "description": "{iterations, factor, preserve_volume}; preserve_volume keeps thickness (factor up to 0.6)"
           },
           "mode": {
             "type": "string",
@@ -3902,7 +3906,8 @@
           "max_displacement",
           "mean_displacement",
           "shape_key",
-          "seconds"
+          "seconds",
+          "warnings"
         ],
         "properties": {
           "name": {},
@@ -3911,7 +3916,8 @@
           "max_displacement": {},
           "mean_displacement": {},
           "shape_key": {},
-          "seconds": {}
+          "seconds": {},
+          "warnings": {}
         }
       },
       "side_effects": [
@@ -4344,7 +4350,7 @@
           },
           "attach": {
             "type": "boolean",
-            "description": "Parent to the rig bone; default when fit_to is rigged"
+            "description": "Parent to the rig bone; default when fit_to is rigged. Unrigged figures are parented directly unless false"
           }
         },
         "required": [
@@ -4361,7 +4367,9 @@
           "faces",
           "closed",
           "attached_to",
-          "notes"
+          "notes",
+          "parent",
+          "centers"
         ],
         "properties": {
           "objects": {},
@@ -4370,11 +4378,13 @@
           "faces": {},
           "closed": {},
           "attached_to": {},
-          "notes": {}
+          "notes": {},
+          "parent": {},
+          "centers": {}
         }
       },
       "side_effects": [
-        "Adds one or two mesh objects, parented to bones when attached"
+        "Adds one or two mesh objects, parented to bones, or to an unrigged figure"
       ],
       "prerequisites": [
         "fit_to from humanoid-base-mesh; rig it first to attach"

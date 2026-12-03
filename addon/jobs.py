@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 import bpy
 
-from .execution import DEFAULT_ASYNC_TIMEOUT, MAX_ASYNC_TIMEOUT, truncate
+from .execution import DEFAULT_ASYNC_TIMEOUT, MAX_ASYNC_TIMEOUT, push_undo_step, truncate
 from .protocol import BridgeError, MissingResourceError
 
 if TYPE_CHECKING:
@@ -112,6 +112,7 @@ class JobManager:
             job_id,
             cancel_event=cancel_event,
         )
+        push_undo_step("python.execute_async")
 
         with self._lock:
             job["result"] = result.get("result")

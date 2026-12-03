@@ -22,6 +22,21 @@ HEADLESS_JOB_MANAGER = HeadlessJobManager()
 Transport = Literal["bridge", "headless"]
 
 
+def reject_unknown_arguments(tool: str, schema: dict[str, Any], arguments: dict[str, Any]) -> None:
+    """FastMCP drops extra arguments, so a misspelled name would silently run the tool with defaults."""
+    valid = list(schema.get("properties", {}))
+    unknown = sorted(set(arguments) - set(valid))
+    if not unknown:
+        return
+    names = ", ".join(repr(name[:60]) for name in unknown[:5])
+    message = f"{tool} has no parameter named {names}. Valid parameters: {', '.join(valid) or 'none'}. Nothing was run."
+    if tool == "blender_recipe_run":
+        message += " Put the recipe's own inputs inside 'arguments'."
+    raise protocol.BridgeError(
+        "invalid_arguments", message, command=tool, details={"unknown": unknown[:5], "valid": valid}
+    )
+
+
 class BlenderMCP(FastMCP):
     # Replaced once at startup from the command line and environment.
     exposure = Exposure()
@@ -36,6 +51,8 @@ class BlenderMCP(FastMCP):
             if name in TOOL_GROUPS or name in SUPPORT_TOOLS:
                 self.exposure.require_advertised(name)
                 self.exposure.require_arguments(name, arguments)
+            if (tool := self._tool_manager.get_tool(name)) is not None:
+                reject_unknown_arguments(name, tool.parameters, arguments)
             result = await super().call_tool(name, arguments)
             if not self.exposure.compact_output:
                 return result

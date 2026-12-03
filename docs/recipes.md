@@ -43,7 +43,7 @@ A recipe is Python running in Blender, so it **needs the same permission as Pyth
 - Arguments are checked against the recipe's schema before anything is sent to Blender. Unknown names and non-finite numbers are rejected.
 - IDs are looked up in the packaged manifest. No part of a request becomes a file path, and no recipe takes a path argument.
 - Recipes are normally sent as inline code. If the policy or Blender preferences forbid inline code, the server sends the installed script's path instead, and Blender runs it only if its folder is in the approved script roots. `blender_recipe_get` reports that folder as `script_root_to_approve` when the shared policy forbids inline code. Approving it requires Blender and the server to see the same files.
-- A [mesh modeling recipe](mesh-recipes.md) that rejects its input fails with `invalid_arguments` and the reason, and has changed nothing. Any other failure may have left part of the changes. Scripts add no undo step, so inspect the scene before retrying.
+- A [mesh modeling recipe](mesh-recipes.md) that rejects its input fails with `invalid_arguments` and the reason, and has changed nothing. Any other failure may have left part of the changes. Each run is one undo step, also when it fails part way, so inspect the scene and use `blender_history_undo` to roll it back.
 
 To let a client run recipes but not arbitrary scripts through this server, use `--allow-groups` with `recipes` and without `scripting`. The shared policy must still allow Python execution.
 

@@ -7,7 +7,7 @@ from mcp.server.fastmcp import Context
 from mcp.server.fastmcp.exceptions import ToolError
 from pydantic import Field, ValidationError
 
-from blender_mcp_server.app import get_connection, mcp
+from blender_mcp_server.app import get_connection, mcp, reject_unknown_arguments
 from blender_mcp_server.capabilities import GROUPS, KEYWORDS, TOOL_GROUPS, action_examples
 from blender_mcp_server.recipes import catalog
 from blender_mcp_server.search import rank
@@ -217,13 +217,7 @@ async def capability_invoke(ctx: Context, action: str, arguments: dict[str, Any]
             details={"action": action, "parameters": parameters},
         )
     arguments = arguments or {}
-    if unknown := sorted(set(arguments) - set(tool.parameters.get("properties", {}))):
-        # Direct calls ignore extra arguments; here a misspelled name would silently run with defaults.
-        raise protocol.BridgeError(
-            "invalid_arguments",
-            f"{action} has no parameter named {', '.join(map(repr, unknown[:5]))}",
-            details={"action": action},
-        )
+    reject_unknown_arguments(action, tool.parameters, arguments)
     mcp.exposure.require_arguments(action, arguments)
     try:
         result = await tool.run(arguments, context=ctx, convert_result=True)

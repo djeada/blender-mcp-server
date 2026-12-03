@@ -9,7 +9,7 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 | `humanoid-rig` | Armature from the landmarks, distance weights, optional IK | New armature; groups, modifier and parent on the mesh |
 | `rig-inspect` | Armature binding, bone and group references, weights | Nothing |
 | `rig-pose-test` | Test poses with collapse, stretch, fold and volume measures | Nothing, or an action |
-| `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones |
+| `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
 
 The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-made starting points built by these recipes; see [game readiness](game-readiness.md#asset-catalog).
 
@@ -23,15 +23,15 @@ The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-mad
 - **Units and axes.** Meters, Z up, facing -Y. +X is the figure's left, so `.L` names sit at positive X. The soles touch the object origin's XY plane and the mesh is mirror-symmetric across X = 0 (`symmetry_error` reports the largest mismatch).
 - **Topology.** One closed, outward-facing quad mesh, with edge loops around each limb and joint: about 1,100 faces at `detail="low"`, 1,300 at `medium` and 5,000 at `high`, depending on the preset. Hands are mittens with a thumb. Ears and the brow ridge are pushed out of the head. There is no mouth, eye socket or separate finger, because skinned branches that close together intersect. Add them as separate parts or model them by hand.
 - **UVs.** Smart UV Project, when the operator can run (it can in background Blender and through the bridge). Seams are automatic, not artist-placed.
-- **Presets.** `neutral`, `stylized` (large head, short legs), `heroic`, `stocky` (dwarf-like), `slender` (elf-like, pointed ears) and `brute` (orc or troll: broad, long arms, wide jaw). `proportions` multiplies a preset's factors, each from 0.5 to 2; `brow_depth` and `ear_size` take 0 to 3, where 0 removes the feature. A combined factor outside 0.35 to 2.5 is refused, and so are extremes that would make a non-closed surface.
+- **Presets.** `neutral`, `stylized` (large head, short legs), `heroic`, `stocky` (dwarf-like), `slender` (elf-like, pointed ears) and `brute` (orc or troll: broad, long arms, wide jaw). `proportions` multiplies a preset's factors. The value you give is from 0.5 to 2, or 0 to 3 for `brow_depth` and `ear_size`, where 0 removes the feature. The product with the preset must also stay within 0.35 to 2.5 (0 to 3 for those two), so `brute`, with `brow_depth` 1.8, accepts at most 1.66. A refusal names the product and the values the preset accepts, and so are extremes that would make a non-closed surface.
 - **Landmarks.** Joint centres plus `brow`, `chin`, `eye.L/R`, `ear.L/R` and `sole`, in object space, are stored on the object as `humanoid_landmarks`. Joint radii are stored as `humanoid_radii` and the factors as `humanoid_proportions`. The result lists the landmark names.
-- **Regions.** Vertex groups named `region.<part>` with smooth weights: `head`, `jaw`, `brow`, `neck`, `chest`, `belly`, `hips`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, plus `<joint>_joint` falloffs around shoulders, elbows, wrists, hips, knees and ankles.
+- **Regions.** Vertex groups named `region.<part>` with smooth weights: `head`, `jaw`, `brow`, `neck`, `chest`, `belly`, `hips`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, plus `<joint>_joint` falloffs around shoulders, elbows, wrists, hips, knees and ankles. Every listed region has weighted vertices: where neighbours cover a short part such as the neck, belly or hips, its region takes the surface closest to it and overlaps them. `humanoid-proportions` accepts these names with or without `region.`.
 
 This is **blockout geometry**. It deforms and bakes, and it is a sound start for sculpting or retopology, but it is not production topology: there are no face loops for expressions, and the shoulder and hip junctions come from the Skin modifier, not from an artist's edge flow.
 
 ## Proportions
 
-`humanoid-proportions` moves vertices by region weights. A region without a side suffix changes both sides, mirrored, so a symmetric mesh stays symmetric; `upper_arm.L` changes one side. Each edit's `scale` works about the region's weighted centre. Topology, UVs and every vertex group are kept. In `apply` mode the stored landmarks move with their nearest vertices, so rig after applying. `shape_key` mode keeps the base shape and leaves the landmarks alone.
+`humanoid-proportions` moves vertices by region weights. A region without a side suffix changes both sides, mirrored, and on a symmetric mesh the edit stays exactly symmetric; `upper_arm.L` changes one side. `warnings` reports a one-sided edit, an X translation of a centre region, and a mesh that was already asymmetric (`symmetry_error_before`). Each edit's `scale` works about the region's weighted centre. Topology, UVs and every vertex group are kept. In `apply` mode the stored landmarks move with their nearest vertices, so rig after applying. `shape_key` mode keeps the base shape and leaves the landmarks alone.
 
 ```json
 {"object": "Orc", "mode": "apply",
@@ -55,7 +55,7 @@ The thresholds flag likely problems. They do not judge the look, so render the p
 
 ## Armor
 
-`armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
+`armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
 
 ## Export
 

@@ -142,7 +142,7 @@ async def object_unparent(ctx: Context, name: str, keep_transform: bool | None =
 
 @mcp.tool(
     name="blender_history_undo",
-    description="Undo the last operation in Blender.",
+    description="Undo the last edit and report what changed.",
 )
 async def history_undo(ctx: Context) -> str:
     return await bridge(ctx, "history.undo")
@@ -150,7 +150,7 @@ async def history_undo(ctx: Context) -> str:
 
 @mcp.tool(
     name="blender_history_redo",
-    description="Redo the last undone operation in Blender.",
+    description="Redo the last undone edit and report what changed.",
 )
 async def history_redo(ctx: Context) -> str:
     return await bridge(ctx, "history.redo")

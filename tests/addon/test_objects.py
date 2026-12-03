@@ -168,3 +168,39 @@ class TestRenameAndParentCommands:
         mock_bpy.data.objects.get = lambda n: obj
         with pytest.raises(ValueError, match="has no parent"):
             handler.handle("object.unparent", {"name": "Root"})
+
+
+class TestUnknownParameters:
+    @pytest.mark.parametrize(
+        "command, params, message",
+        [
+            ("object.create_mesh", {"mesh_type": "sphere"}, "'mesh_type'. Valid parameters: type"),
+            ("history.undo", {"steps": 2}, "Valid parameters: none"),
+        ],
+    )
+    def test_misspelled_names_are_rejected(self, handler, command, params, message):
+        with pytest.raises(ValueError, match=message):
+            handler.handle(command, params)
+
+
+class TestHistory:
+    def test_script_runs_are_undo_steps(self, handler, mock_bpy):
+        mock_bpy.ops.ed.undo_push.poll.return_value = True
+        assert "python.execute" in handler.mutation_commands
+        handler.dispatch("python.execute", {"code": "__result__ = 1"})
+        mock_bpy.ops.ed.undo_push.assert_called_once_with(message="MCP: python.execute")
+
+    def test_async_jobs_are_undo_steps(self, handler, mock_bpy):
+        mock_bpy.ops.ed.undo_push.poll.return_value = True
+        job_id = handler.handle("python.execute_async", {"code": "__result__ = 1"})["job_id"]
+        mock_bpy.ops.ed.undo_push.assert_not_called()
+        handler.jobs._execute_job(job_id)
+        mock_bpy.ops.ed.undo_push.assert_called_once_with(message="MCP: python.execute_async")
+
+    def test_undo_reports_what_changed(self, addon_module):
+        before = {"objects": {"Orc": 1, "Cube": 1}, "materials": {}, "collections": {}}
+        after = {"objects": {"Cube": 2, "Lamp": 1}, "materials": {}, "collections": {}}
+        assert addon_module.history.difference(before, after) == {
+            "objects": {"removed": ["Orc"], "added": ["Lamp"], "changed": ["Cube"]}
+        }
+        assert addon_module.history.difference(before, before) == {}

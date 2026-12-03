@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
-
-import bpy
 
 from . import (
     animation,
@@ -16,6 +13,7 @@ from . import (
     capture,
     collections,
     color_management,
+    history,
     lighting,
     lighting_report,
     material_diagnostics,
@@ -34,7 +32,7 @@ from . import (
     shader_graph,
     world,
 )
-from .execution import ScriptExecutor
+from .execution import ScriptExecutor, push_undo_step
 from .jobs import JobManager
 from .paths import PathPolicy
 from .protocol import InvalidArgumentsError
@@ -42,8 +40,6 @@ from .settings import RuntimeSettings
 
 if TYPE_CHECKING:
     from collections.abc import Callable
-
-logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -140,9 +136,10 @@ class CommandHandler:
             "export.gltf": Command(partial(rendering.export_gltf, policy=self.policy), models.ExportFileParams),
             "export.obj": Command(partial(rendering.export_obj, policy=self.policy), models.ExportFileParams),
             "export.fbx": Command(partial(rendering.export_fbx, policy=self.policy), models.ExportFileParams),
-            "history.undo": Command(objects.history_undo),
-            "history.redo": Command(objects.history_redo),
-            "python.execute": Command(self.executor.execute, models.PythonExecuteParams),
+            "history.undo": Command(history.undo),
+            "history.redo": Command(history.redo),
+            # Scripts may change anything, so each run is its own undo step, also when it fails part way.
+            "python.execute": Command(self.executor.execute, models.PythonExecuteParams, mutates=True),
             "python.execute_async": Command(self.jobs.execute_async, models.PythonExecuteParams),
             "job.status": Command(
                 lambda params: self.jobs.get_status(params["job_id"]), models.JobIdParams, worker_thread=True
@@ -175,6 +172,8 @@ class CommandHandler:
             raise InvalidArgumentsError("Unknown command")
         if command.validator is not None:
             params = command.validator.model_validate(params).model_dump(exclude_none=True)
+        else:
+            models.reject_unknown(params, ())
         return command, params
 
     def handle(self, command: str, params: dict, sync_settings: bool = True) -> Any:
@@ -204,12 +203,5 @@ class CommandHandler:
     def execute_prepared(name: str, specification: Command, values: dict) -> Any:
         result = specification.handler(values)
         if specification.mutates:
-            undo_push = bpy.ops.ed.undo_push
-            poll = getattr(undo_push, "poll", None)
-            try:
-                if not callable(poll) or poll():
-                    # Blender undo restores the previous checkpoint; record the new state.
-                    undo_push(message=f"MCP: {name}")
-            except RuntimeError:
-                logger.debug("Blender undo checkpoint unavailable for %s", name)
+            push_undo_step(name)
         return result

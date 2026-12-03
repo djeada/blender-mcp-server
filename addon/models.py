@@ -15,6 +15,14 @@ from typing import Any
 MISSING = object()
 
 
+def reject_unknown(params: dict, fields) -> None:
+    """A misspelled name must not silently run a command with its defaults."""
+    unknown = sorted(str(name)[:60] for name in set(params) - set(fields))
+    if unknown:
+        valid = ", ".join(fields) or "none"
+        raise ValueError(f"Unknown parameters: {', '.join(map(repr, unknown[:5]))}. Valid parameters: {valid}")
+
+
 class BridgeParams:
     fields: dict[str, dict[str, Any]] = {}
 
@@ -27,6 +35,7 @@ class BridgeParams:
             params = {}
         if not isinstance(params, dict):
             raise ValueError(f"{cls.__name__} parameters must be an object")
+        reject_unknown(params, cls.fields)
 
         values: dict[str, Any] = {}
         for name, spec in cls.fields.items():

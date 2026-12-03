@@ -9,7 +9,7 @@ import pytest
 
 from blender_mcp_server.shared import protocol
 from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
-from tests.integration.test_mesh_recipes import _python, _rejected, _run
+from tests.integration.test_mesh_recipes import _python, _rejected, _run, _volume
 
 _UV_FIXTURES = """
 import bmesh
@@ -75,7 +75,9 @@ def test_humanoid_variants_stay_closed_and_symmetric_and_extremes_are_refused(ca
         assert {"head", "wrist.L", "ankle.R", "brow"} <= set(built["landmarks"])
         assert {"region.head", "region.thigh.L"} <= set(built["regions"])
     _rejected(call, "humanoid-base-mesh", "head_size", name="HVBad", proportions={"head_size": 2.5})
-    _rejected(call, "humanoid-base-mesh", "combined", name="HVBad", preset="stylized", proportions={"head_size": 1.9})
+    _rejected(
+        call, "humanoid-base-mesh", "for the product", name="HVBad", preset="stylized", proportions={"head_size": 1.9}
+    )
     _rejected(call, "humanoid-base-mesh", "Unknown proportions", name="HVBad", proportions={"tail": 1.0})
     with pytest.raises(protocol.BridgeError) as error:
         call("recipe_run", recipe="humanoid-base-mesh", arguments={"name": "HVBad", "height": 9})
@@ -216,3 +218,53 @@ def test_material_and_mask_recipes_reject_bad_masks_sizes_and_paths(call, bridge
     again = _run(call, "layered-material", name="MKSeedB", preset="wood", seed=7)
     names = {"name", "material"}
     assert {k: v for k, v in first.items() if k not in names} == {k: v for k, v in again.items() if k not in names}
+
+
+def test_every_listed_region_works_and_centre_edits_stay_symmetric(call):
+    for index, preset in enumerate(("stylized", "stocky", "brute")):
+        name = f"RG{preset}"
+        built = _run(call, "humanoid-base-mesh", name=name, preset=preset, detail="low", location=[index * 3.0, 100, 0])
+        edits = [{"region": r, "scale": 1.1, "translate": [0, -0.01, 0]} for r in ("neck", "region.belly", "hips")]
+        edited = _run(call, "humanoid-proportions", object=built["name"], edits=edits)
+        assert edited["symmetry_error"] < 1e-4 and edited["warnings"] == [], edited
+    sideways = _run(
+        call, "humanoid-proportions", object="RGbrute", edits=[{"region": "belly", "translate": [0.02, 0, 0]}]
+    )
+    assert sideways["symmetry_error"] > 1e-4 and "along X" in sideways["warnings"][0]
+    _rejected(
+        call,
+        "humanoid-base-mesh",
+        "With preset brute give 0.0 to 1.66",
+        name="RGBad",
+        preset="brute",
+        proportions={"brow_depth": 2.2},
+    )
+
+
+def test_volume_preserving_smoothing_shrinks_less_and_large_moves_warn(call):
+    spread = {}
+    for name, preserve in (("SMPlain", False), ("SMKeep", True)):
+        _run(call, "humanoid-base-mesh", name=name, location=[0, 110 + preserve * 3.0, 0], uv=False)
+        smooth = {"iterations": 20, "factor": 0.5, "preserve_volume": preserve}
+        result = _run(call, "surface-displace", object=name, smooth=smooth, mode="apply")
+        spread[name] = (_volume(call, name), result["warnings"], result["max_displacement"])
+    assert spread["SMKeep"][0] > spread["SMPlain"][0] and spread["SMKeep"][2] < spread["SMPlain"][2], spread
+    assert spread["SMPlain"][1], spread
+    _rejected(call, "surface-displace", "at most 0.6", object="SMKeep", smooth={"factor": 0.9, "preserve_volume": True})
+
+
+def test_armor_on_an_unrigged_figure_follows_it(call):
+    _run(call, "humanoid-base-mesh", name="ABBody", detail="low", location=[4, 120, 0])
+    belt = _run(call, "armor-piece", piece="belt", fit_to="ABBody", name="ABBelt")
+    assert belt["parent"] == "ABBody" and belt["attached_to"] == []
+    x, y, z = belt["centers"][0]
+    assert abs(x - 4) < 0.01 and abs(y - 120) < 0.05 and 0.8 < z < 1.3, belt
+    assert not any("outside" in note for note in belt["notes"])
+    free = _run(call, "armor-piece", piece="belt", fit_to="ABBody", name="ABFree", attach=False)
+    assert free["parent"] is None
+    moved = _python(
+        call,
+        "bpy.data.objects['ABBody'].location.x += 1; bpy.context.view_layer.update()\n"
+        "__result__ = [bpy.data.objects[n].matrix_world.translation.x for n in ('ABBelt', 'ABFree')]",
+    )
+    assert moved == pytest.approx([5, 4])

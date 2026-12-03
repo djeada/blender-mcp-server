@@ -7,7 +7,9 @@ Args:
     proportions (dict): Factors from 0.5 to 2 that multiply the preset's: head_size, neck_length,
         shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness,
         hand_size, foot_size and jaw_width; brow_depth and ear_size take 0 to 3, where 0 removes the
-        feature. The product with the preset must stay within 0.35 to 2.5 (0 to 3 for features).
+        feature. These ranges apply to the value you give. The product with the preset's factor must
+        also stay within 0.35 to 2.5 (0 to 3 for features): brute has brow_depth 1.8, so it accepts at
+        most 1.66.
     pose (str): a_pose (arms 45 degrees down) or t_pose. Default: a_pose
     detail (str): low, medium or high; more edge loops and subdivision. Default: medium
     location (list[float]): Where the point between the feet goes. Default: [0, 0, 0]
@@ -386,7 +388,10 @@ def add_regions(obj, nodes, f, smoothing):
         owners.append(best)
     groups = []
     for region in parts:
-        weights = smooth_weights(mesh, [1.0 if owner == region else 0.0 for owner in owners], smoothing)
+        owned = [1.0 if owner == region else 0.0 for owner in owners]
+        if not any(owned):  # neighbours can outbid a short or buried part; every listed region must work
+            owned = nearest_to(mesh, nodes, parts[region])
+        weights = smooth_weights(mesh, owned, smoothing)
         add_group(obj, f"region.{region}", weights)
         groups.append(f"region.{region}")
 
@@ -409,6 +414,20 @@ def add_regions(obj, nodes, f, smoothing):
         add_group(obj, f"region.{region}", weights)
         groups.append(f"region.{region}")
     return groups
+
+
+def nearest_to(mesh, nodes, segments):
+    """Weight the twentieth of the surface closest to a part. Mirrored vertices score alike."""
+    scores = []
+    for vertex in mesh.vertices:
+        scores.append(
+            min(
+                segment_distance(vertex.co, nodes[a][0], nodes[b][0]) / max((nodes[a][1] + nodes[b][1]) / 2, 1e-6)
+                for a, b in segments
+            )
+        )
+    limit = sorted(scores)[len(scores) // 20] * (1 + 1e-5)
+    return [1.0 if score <= limit else 0.0 for score in scores]
 
 
 def add_group(obj, name, weights):
@@ -476,10 +495,17 @@ def humanoid(params):
     factors.update(PRESETS[preset])
     for key, value in supplied.items():
         feature = key in FEATURES
-        factors[key] = round(factors[key] * number(value, f"proportions.{key}", *((0, 3) if feature else (0.5, 2))), 4)
+        given = (0.0, 3.0) if feature else (0.5, 2.0)
+        base = factors[key]
+        factors[key] = round(base * number(value, f"proportions.{key}", *given), 4)
         low, high = (0.0, 3.0) if feature else (0.35, 2.5)
         if not low <= factors[key] <= high:
-            raise ValueError(f"proportions.{key} combined with preset {preset} leaves the range {low} to {high}")
+            least = max(given[0], math.ceil(low / base * 100) / 100)
+            most = min(given[1], math.floor(high / base * 100) / 100)
+            raise ValueError(
+                f"proportions.{key} {value} times the {preset} preset's {base} is {factors[key]}, outside {low} to "
+                f"{high} for the product. With preset {preset} give {least} to {most}"
+            )
 
     between, levels = DETAIL[detail]
     nodes, edges, aspect = build_graph(factors, pose)
