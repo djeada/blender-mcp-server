@@ -433,3 +433,21 @@ __result__ = True
         assert count > 20 and on_body < 0.01, found
     count, on_head = found["face"]
     assert count > 0 and on_head > 0.85, found
+
+
+def test_pose_test_measures_a_dense_mesh(call):
+    built = _run(
+        call,
+        "humanoid-base-mesh",
+        name="PTDense",
+        body="anatomical",
+        detail="high",
+        uv=False,
+        preset="brute",
+        location=[0, 150, 0],
+    )
+    assert built["vertices"] > 100000
+    _run(call, "humanoid-rig", object="PTDense")
+    posed = _run(call, "rig-pose-test", armature="PTDense_Rig", mesh="PTDense", poses=["elbows_bend", "knees_bend"])
+    assert [pose["name"] for pose in posed["poses"]] == ["elbows_bend", "knees_bend"]
+    assert all(pose["max_displacement"] > 0.1 for pose in posed["poses"]), posed["poses"]

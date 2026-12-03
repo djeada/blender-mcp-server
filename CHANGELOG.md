@@ -12,6 +12,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
 - `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
   chin follow the head instead of the neck.
+- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
+- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
+  timeout on Blender 3.6.
 - `blender_project_save` reports `dirty: false` after a successful save.
 - A failed script reports the exception message and line number to the caller; the status report and add-on panel
   leave the message out.
