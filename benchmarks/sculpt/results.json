@@ -1,0 +1,69 @@
+{
+  "blender": "5.1.1",
+  "passed": true,
+  "cases": {
+    "head": {
+      "metrics": {
+        "vertices": 3756,
+        "layers": [
+          "Brow",
+          "Eyes",
+          "Nose",
+          "Mouth",
+          "Jaw"
+        ],
+        "brow_outward": 0.0876,
+        "eye_outward": -0.0865,
+        "nose_outward": 0.1383,
+        "mouth_outward": -0.0608,
+        "back_of_head_moved": 0.0,
+        "symmetry_error": 2e-07,
+        "flipped_faces": 0,
+        "self_intersections": 0,
+        "max_edge_stretch": 1.991
+      },
+      "checks": {
+        "brow_raised": true,
+        "eye_socket_carved": true,
+        "nose_raised": true,
+        "mouth_creased": true,
+        "back_untouched": true,
+        "symmetric": true,
+        "no_folds": true,
+        "brow_is_not_noise": true
+      }
+    },
+    "horn": {
+      "metrics": {
+        "vertices": 1385,
+        "height_gained": 0.8,
+        "max_edge_stretch": 2.534,
+        "folds": 0
+      },
+      "checks": {
+        "horn_grown": true,
+        "no_folds": true,
+        "edges_bounded": true
+      }
+    },
+    "adjacent_surfaces": {
+      "metrics": {
+        "surface_moved_other_vertices": 0,
+        "straight_moved_other_vertices": 427
+      },
+      "checks": {
+        "surface_isolates": true,
+        "fixture_would_catch_leaks": true
+      }
+    },
+    "smoothing": {
+      "metrics": {
+        "laplacian_volume_kept": 0.2317,
+        "taubin_volume_kept": 1.0397
+      },
+      "checks": {
+        "taubin_changes_volume_less": true
+      }
+    }
+  }
+}

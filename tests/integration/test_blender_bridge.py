@@ -432,6 +432,10 @@ _RECIPE_RUN_ORDER = (
     *((name, get_recipe(name).examples[0]) for name in ("uv-unwrap", "uv-inspect", "mesh-curvature-mask")),
     ("bake-maps", get_recipe("bake-maps").examples[0]),  # the test writes into its own folder
     *((name, get_recipe(name).examples[0]) for name in ("layered-material", "surface-displace", "shrinkwrap-fit")),
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("sculpt-analyze", "sculpt-refine", "sculpt-stroke", "sculpt-layer")
+    ),
     ("generate-lods", get_recipe("generate-lods").examples[0]),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),

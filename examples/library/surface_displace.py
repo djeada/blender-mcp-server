@@ -5,7 +5,9 @@ Args:
     mask (dict): Where to work; weights multiply the effect. One of:
         {"type": "all"}; {"type": "vertex_group", "name"}; {"type": "attribute", "name", "channel"
         r|g|b|a (default r)}; {"type": "sphere", "center" [x, y, z], "radius", "falloff" smooth|linear|
-        sharp|constant}. center and radius are in object space. Default: {"type": "all"}
+        sharp|constant}; {"type": "geodesic", "center", "radius", "falloff"}, which measures along
+        the surface, so unconnected or opposite surfaces stay out. center and radius are in object
+        space. Default: {"type": "all"}
     displace (dict): Optional noise along vertex normals: amount (object units, negative carves),
         size (feature size), detail (1 to 8 octaves), seed, and ridged (true gives sharp creases).
     smooth (dict): Optional relaxation after displacing: iterations (1 to 50), factor (0 to 1) and
@@ -13,6 +15,8 @@ Args:
         that limbs and torsos keep their thickness; it takes factors up to 0.6.
     mode (str): shape_key adds a shape key; apply moves the vertices. Default: shape_key
     key_name (str): Default: Surface
+    source (str): mix edits the shape you see, so the new shape key adds only this edit; basis
+        ignores existing shape keys. Default: mix
     max_vertices (int): Refuse larger meshes, up to 500000. Default: 200000
 
 Result:
@@ -27,11 +31,13 @@ preserve_volume it also shrinks thin and curved parts. apply mode is refused wit
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
+import heapq
 import math
 import time
 
 import bpy
 from mathutils import Vector, noise
+from mathutils.bvhtree import BVHTree
 
 FALLOFFS = {
     "smooth": lambda t: 1 - t * t * (3 - 2 * t),
@@ -52,7 +58,57 @@ def number(value, label, low, high):
     return float(value)
 
 
-def weights_for(obj, spec):
+def shape_positions(obj, source):
+    """The visible mix of shape keys, or the Basis. Blender computes the mix on a temporary key."""
+    keys = obj.data.shape_keys
+    if keys is None:
+        return [v.co.copy() for v in obj.data.vertices]
+    if not keys.use_relative or obj.show_only_shape_key:
+        raise ValueError("Sculpting needs relative shape keys with 'show only active' off")
+    if source == "basis":
+        return [item.co.copy() for item in keys.reference_key.data]
+    active = obj.active_shape_key_index
+    mixed = obj.shape_key_add(name="mcp-mix", from_mix=True)
+    try:
+        return [item.co.copy() for item in mixed.data]
+    finally:
+        obj.shape_key_remove(mixed)
+        obj.active_shape_key_index = active
+
+
+def vertex_normals(faces, positions):
+    normals = [Vector() for _ in positions]
+    for face in faces:
+        total = Vector()
+        for a, b in zip(face, face[1:] + face[:1], strict=True):
+            total += positions[a].cross(positions[b])
+        for index in face:
+            normals[index] += total
+    return [n.normalized() for n in normals]
+
+
+def surface_distances(faces, positions, seeds, limit):
+    """Distance along edges and face diagonals from the seed vertices, up to limit."""
+    near = {}
+    for face in faces:
+        for a in face:
+            near.setdefault(a, set()).update(face)
+    best = dict(seeds)
+    queue = [(distance, index) for index, distance in seeds.items()]
+    heapq.heapify(queue)
+    while queue:
+        distance, index = heapq.heappop(queue)
+        if distance > best.get(index, math.inf) or distance >= limit:
+            continue
+        for other in near.get(index, ()):
+            step = distance + (positions[index] - positions[other]).length
+            if step < best.get(other, math.inf) and step < limit:
+                best[other] = step
+                heapq.heappush(queue, (step, other))
+    return best
+
+
+def weights_for(obj, spec, positions):
     mesh = obj.data
     if not isinstance(spec, dict):
         raise ValueError("mask must be an object with a type")
@@ -81,7 +137,7 @@ def weights_for(obj, spec):
         if attribute.data_type == "FLOAT":
             return [item.value for item in attribute.data]
         raise ValueError("mask attributes must be float or color attributes")
-    if kind == "sphere":
+    if kind in ("sphere", "geodesic"):
         center = spec.get("center")
         if not isinstance(center, list) or len(center) != 3:
             raise ValueError("mask.center must be three numbers")
@@ -90,11 +146,18 @@ def weights_for(obj, spec):
         falloff = spec.get("falloff", "smooth")
         if falloff not in FALLOFFS:
             raise ValueError(f"mask.falloff must be one of {', '.join(FALLOFFS)}")
+        if kind == "sphere":
+            distances = {i: (p - center).length for i, p in enumerate(positions)}
+        else:
+            faces = [list(p.vertices) for p in mesh.polygons]
+            hit = BVHTree.FromPolygons(positions, faces).find_nearest(center, radius) if faces else (None,) * 4
+            seeds = {i: (positions[i] - center).length for i in faces[hit[2]]} if hit[2] is not None else {}
+            distances = surface_distances(faces, positions, seeds, radius)
         return [
-            FALLOFFS[falloff](min(1.0, (v.co - center).length / radius)) if (v.co - center).length < radius else 0.0
-            for v in mesh.vertices
+            FALLOFFS[falloff](distances[i] / radius) if distances.get(i, radius) < radius else 0.0
+            for i in range(len(positions))
         ]
-    raise ValueError("mask.type must be all, vertex_group, attribute or sphere")
+    raise ValueError("mask.type must be all, vertex_group, attribute, sphere or geodesic")
 
 
 def surface_displace(params):
@@ -123,12 +186,19 @@ def surface_displace(params):
     displace, smooth = params.get("displace"), params.get("smooth")
     if displace is None and smooth is None:
         raise ValueError("Give displace, smooth or both")
-    weights = weights_for(obj, params.get("mask") or {"type": "all"})
+    source = params.get("source", "mix")
+    if source not in ("mix", "basis"):
+        raise ValueError("source must be mix or basis")
+    start = shape_positions(obj, source)
+    weights = weights_for(obj, params.get("mask") or {"type": "all"}, start)
     if not any(w > 0 for w in weights):
         raise ValueError("The mask selects no vertex")
+    normals = (
+        vertex_normals([list(p.vertices) for p in mesh.polygons], start)
+        if keys
+        else [v.normal.copy() for v in mesh.vertices]
+    )
 
-    base = keys.reference_key.data if keys else mesh.vertices
-    start = [item.co.copy() for item in base]
     positions = [p.copy() for p in start]
     if displace is not None:
         if not isinstance(displace, dict) or set(displace) - {"amount", "size", "detail", "seed", "ridged"}:
@@ -141,7 +211,7 @@ def surface_displace(params):
             raise ValueError("displace.seed must be an integer")
         offset = Vector(((seed * 37.17) % 997, (seed * 61.39) % 991, (seed * 13.73) % 983))
         ridged = bool(displace.get("ridged", False))
-        for index, vertex in enumerate(mesh.vertices):
+        for index, normal in enumerate(normals):
             weight = weights[index]
             if weight <= 0:
                 continue
@@ -150,7 +220,7 @@ def surface_displace(params):
                 value = 1 - 2 * abs(noise.fractal(point, 0.5, 2.0, detail, noise_basis="PERLIN_ORIGINAL"))
             else:
                 value = noise.fractal(point, 0.5, 2.0, detail, noise_basis="PERLIN_ORIGINAL")
-            positions[index] = positions[index] + vertex.normal * (amount * value * weight)
+            positions[index] = positions[index] + normal * (amount * value * weight)
     warnings = []
     if smooth is not None:
         if not isinstance(smooth, dict) or set(smooth) - {"iterations", "factor", "preserve_volume"}:
@@ -196,7 +266,11 @@ def surface_displace(params):
         if keys is None:
             obj.shape_key_add(name="Basis", from_mix=False)
         key = obj.shape_key_add(name=params.get("key_name") or "Surface", from_mix=False)
-        key.data.foreach_set("co", [c for p in positions for c in p])
+        # The key holds the Basis plus this edit alone, so other keys are not counted twice.
+        basis = mesh.shape_keys.reference_key.data
+        key.data.foreach_set(
+            "co", [c for item, p, s in zip(basis, positions, start, strict=True) for c in item.co + (p - s)]
+        )
         key.value = 1.0
         shape_key = key.name
     mesh.update()

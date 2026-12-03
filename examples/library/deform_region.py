@@ -13,6 +13,10 @@ Args:
     mode (str): shape_key adds a new shape key and leaves the base shape alone; apply moves the
         mesh vertices. Default: shape_key
     key_name (str): Name of the new shape key. Default: Deform
+    source (str): mix measures from the shape you see, so the new shape key adds only this edit;
+        basis ignores existing shape keys. Default: mix
+    distance (str): straight measures reach through space; surface measures it along the mesh, so
+        unconnected or opposite surfaces are not touched. Default: straight
 
 Result:
     name, mode, affected, max_displacement, vertices, and shape_key.
@@ -25,10 +29,12 @@ apply mode is refused when the mesh has shape keys.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
+import heapq
 import math
 
 import bpy
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 MAX_VERTICES = 200000
 FALLOFFS = {
@@ -56,6 +62,65 @@ def editable_mesh(name):
     if obj.data.users - int(obj.data.use_fake_user) > 1:
         raise ValueError(f"'{name}' shares its mesh data with other objects; make it single-user first")
     return obj
+
+
+def shape_positions(obj, source):
+    """The visible mix of shape keys, or the Basis. Blender computes the mix on a temporary key."""
+    keys = obj.data.shape_keys
+    if keys is None:
+        return [v.co.copy() for v in obj.data.vertices]
+    if not keys.use_relative or obj.show_only_shape_key:
+        raise ValueError("Sculpting needs relative shape keys with 'show only active' off")
+    if source == "basis":
+        return [item.co.copy() for item in keys.reference_key.data]
+    active = obj.active_shape_key_index
+    mixed = obj.shape_key_add(name="mcp-mix", from_mix=True)
+    try:
+        return [item.co.copy() for item in mixed.data]
+    finally:
+        obj.shape_key_remove(mixed)
+        obj.active_shape_key_index = active
+
+
+def vertex_normals(faces, positions):
+    normals = [Vector() for _ in positions]
+    for face in faces:
+        total = Vector()
+        for a, b in zip(face, face[1:] + face[:1], strict=True):
+            total += positions[a].cross(positions[b])
+        for index in face:
+            normals[index] += total
+    return [n.normalized() for n in normals]
+
+
+def surface_distances(faces, positions, seeds, limit):
+    """Distance along edges and face diagonals from the seed vertices, up to limit."""
+    near = {}
+    for face in faces:
+        for a in face:
+            near.setdefault(a, set()).update(face)
+    best = dict(seeds)
+    queue = [(distance, index) for index, distance in seeds.items()]
+    heapq.heapify(queue)
+    while queue:
+        distance, index = heapq.heappop(queue)
+        if distance > best.get(index, math.inf) or distance >= limit:
+            continue
+        for other in near.get(index, ()):
+            step = distance + (positions[index] - positions[other]).length
+            if step < best.get(other, math.inf) and step < limit:
+                best[other] = step
+                heapq.heappush(queue, (step, other))
+    return best
+
+
+def distances_from(faces, positions, tree, center, radius):
+    """Distance along the mesh from the surface point nearest to center."""
+    hit = tree.find_nearest(center, radius)
+    if hit[2] is None:
+        return {}
+    seeds = {i: (positions[i] - center).length for i in faces[hit[2]]}
+    return surface_distances(faces, positions, seeds, radius)
 
 
 def deform_region(params):
@@ -98,9 +163,15 @@ def deform_region(params):
         if group is None:
             raise ValueError(f"'{obj.name}' has no vertex group '{params['vertex_group']}'")
 
-    base = keys.reference_key.data if keys else mesh.vertices
-    positions = [item.co.copy() for item in base]
-    normals = [vertex.normal.copy() for vertex in mesh.vertices]
+    source = params.get("source", "mix")
+    if source not in ("mix", "basis"):
+        raise ValueError("source must be mix or basis")
+    reach = params.get("distance", "straight")
+    if reach not in ("straight", "surface"):
+        raise ValueError("distance must be straight or surface")
+    positions = shape_positions(obj, source)
+    faces = [list(p.vertices) for p in mesh.polygons]
+    normals = vertex_normals(faces, positions) if keys else [vertex.normal.copy() for vertex in mesh.vertices]
     brushes = [(center, translate)]
     axis = None if symmetry == "none" else "xyz".index(symmetry)
     if axis is not None:
@@ -112,6 +183,12 @@ def deform_region(params):
             mirrored_translate[axis] = -mirrored_translate[axis]
         brushes.append((mirrored_center, mirrored_translate))
 
+    along = None
+    if reach == "surface":
+        if not faces:
+            raise ValueError("Surface distance needs faces")
+        tree = BVHTree.FromPolygons(positions, faces)
+        along = [distances_from(faces, positions, tree, brush_center, radius) for brush_center, _ in brushes]
     moved = {}
     for index, position in enumerate(positions):
         mask = 1.0
@@ -120,8 +197,8 @@ def deform_region(params):
         if mask <= 0:
             continue
         weighted, total, strongest = Vector(), 0.0, 0.0
-        for brush_center, brush_translate in brushes:
-            distance = (position - brush_center).length
+        for brush, (brush_center, brush_translate) in enumerate(brushes):
+            distance = (position - brush_center).length if along is None else along[brush].get(index, radius)
             if distance >= radius:
                 continue
             weight = FALLOFFS[falloff](distance / radius)
@@ -150,8 +227,11 @@ def deform_region(params):
         if keys is None:
             obj.shape_key_add(name="Basis", from_mix=False)
         key = obj.shape_key_add(name=params.get("key_name") or "Deform", from_mix=False)
-        for index, position in enumerate(positions):
-            key.data[index].co = position + moved[index] if index in moved else position
+        # The key holds the Basis plus this edit alone, so other keys are not counted twice.
+        for item, base in zip(key.data, mesh.shape_keys.reference_key.data, strict=True):
+            item.co = base.co
+        for index, offset in moved.items():
+            key.data[index].co = key.data[index].co + offset
         key.value = 1.0
         shape_key = key.name
     mesh.update()

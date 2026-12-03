@@ -117,6 +117,10 @@ Two findings from building these runs: a uniform bright world made a mirror-like
 
 The other seven briefs have no scripted workflow. They exist for `model` runs, and for comparing models or server versions against the same prompts.
 
+## Sculpting
+
+`scripts/sculpt_benchmark.py` checks organic forms, surface isolation and smoothing shrinkage. See [Sculpting through data](sculpting.md#benchmark).
+
 ## Measurement notes
 
 - The full list grows with every feature; check the current size with `python scripts/context_benchmark.py sizes`.

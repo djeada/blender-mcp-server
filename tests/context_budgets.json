@@ -13,7 +13,7 @@
     "guide_card": 800,
     "guide_section": 2500,
     "workflow_stage": 900,
-    "recipe_card": 2700
+    "recipe_card": 3200
   },
   "compact_trace_server_bytes": {
     "basic-prop": 13500,

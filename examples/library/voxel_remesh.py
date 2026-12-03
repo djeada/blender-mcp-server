@@ -5,14 +5,16 @@ Args:
     voxel_size (float): Edge length of a voxel in object space. Smaller keeps more detail.
     adaptivity (float): 0 to 1; above 0, flat areas use fewer faces and may get triangles. Default: 0
     mode (str): modifier adds a Remesh modifier and keeps the mesh; apply rewrites the mesh. Default: modifier
-    max_faces (int): Refuse when the estimated face count is above this, up to 500000. Default: 100000
+    max_faces (int): Refuse when the estimated or the actual face count is above this, up to 500000.
+        Default: 100000
 
 Result:
     name, mode, modifier, vertices, faces, closed, estimated_faces, lost, and warnings.
 
 This merges overlapping shells into one surface. It is not animation-friendly retopology: edge
 flow is lost, as are UVs, vertex weights and per-face material choices (listed in lost). Parts thinner than a voxel can
-disappear. The estimate is surface area divided by voxel area. apply mode refuses shared mesh
+disappear. The estimate is surface area divided by voxel area; real results are often larger, so
+the remeshed result is counted too and rejected before it is kept. apply mode refuses shared mesh
 data, shape keys and existing modifiers. Open meshes are refused.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
@@ -120,6 +122,12 @@ def voxel_remesh(params):
         result = evaluated_copy(obj)
         if not result.polygons:
             raise ValueError("Nothing survived remeshing; use a smaller voxel_size")
+        if len(result.polygons) > budget:
+            suggestion = size * math.sqrt(len(result.polygons) / budget) * 1.05
+            raise ValueError(
+                f"Remeshing made {len(result.polygons)} faces, over max_faces {budget}; use a voxel_size of at "
+                f"least {suggestion:.4g}"
+            )
         closed = measure(result)[0]
         counts = (len(result.vertices), len(result.polygons))
         if mode == "apply":

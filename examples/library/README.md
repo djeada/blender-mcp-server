@@ -37,6 +37,10 @@ by ID with validated arguments and works from an installed wheel.
 | `voxel_remesh.py` | Voxel remesh a closed mesh within a face budget |
 | `surface_displace.py` | Seeded, masked noise displacement and smoothing |
 | `shrinkwrap_fit.py` | Fit a template mesh onto a dense surface |
+| `sculpt_stroke.py` | Brush along a 3D path: draw, inflate, crease, grab, flatten or smooth |
+| `sculpt_layer.py` | Preview, merge, commit or discard sculpt layers |
+| `sculpt_analyze.py` | Curvature, thickness, connectivity and probes for planning strokes |
+| `sculpt_refine.py` | Local subdivision within a budget, or a dense working copy |
 | `humanoid_base.py` | Closed, symmetric humanoid base mesh with landmarks and region groups |
 | `humanoid_proportions.py` | Scale, move or inflate humanoid regions, mirrored |
 | `humanoid_rig.py` | Armature and deterministic weights from humanoid landmarks |

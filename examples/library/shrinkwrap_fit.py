@@ -12,10 +12,16 @@ Args:
         projected back. Default: 3
     vertex_group (str): Optional group whose weights limit the fit.
     mode (str): shape_key or apply. Default: shape_key
+    source (str): mix fits the shape you see; basis ignores existing shape keys. Default: mix
+    on_failure (str): report returns a failed quality check with the fit; reject refuses it and
+        changes nothing. Default: report
 
 Result:
     name, target, mode, moved, skipped (too far), deviation (mean and max distance to the target
-    surface after fitting), shape_key.
+    surface after fitting), shape_key, and quality: status (ok or failed), collapsed_faces,
+    flipped_faces (facing away from the target surface), stretched_edges (more than three times
+    longer or shorter than the typical change), max_stretch and self_intersections (new ones;
+    null above 50000 faces). quality is about the mesh, deviation about the distance.
 
 Both meshes are compared in world space. The template keeps its vertices, faces, UVs and
 weights, so its edge loops survive: this is template fitting, not automatic retopology. Expect
@@ -31,6 +37,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 MAX_VERTICES = 200000
+MAX_INTERSECTION_FACES = 50000
 
 
 def number(params, key, default, low, high):
@@ -43,6 +50,78 @@ def number(params, key, default, low, high):
     ):
         raise ValueError(f"{key} must be between {low} and {high}")
     return float(value)
+
+
+def shape_positions(obj, source):
+    """The visible mix of shape keys, or the Basis. Blender computes the mix on a temporary key."""
+    keys = obj.data.shape_keys
+    if keys is None:
+        return [v.co.copy() for v in obj.data.vertices]
+    if not keys.use_relative or obj.show_only_shape_key:
+        raise ValueError("Sculpting needs relative shape keys with 'show only active' off")
+    if source == "basis":
+        return [item.co.copy() for item in keys.reference_key.data]
+    active = obj.active_shape_key_index
+    mixed = obj.shape_key_add(name="mcp-mix", from_mix=True)
+    try:
+        return [item.co.copy() for item in mixed.data]
+    finally:
+        obj.shape_key_remove(mixed)
+        obj.active_shape_key_index = active
+
+
+def face_vectors(faces, positions):
+    """Newell normals: direction of each face, with twice its area as length."""
+    result = []
+    for face in faces:
+        total = Vector()
+        for a, b in zip(face, face[1:] + face[:1], strict=True):
+            total += positions[a].cross(positions[b])
+        result.append(total)
+    return result
+
+
+def intersections(faces, positions):
+    """Pairs of faces that cross without sharing a vertex."""
+    tree = BVHTree.FromPolygons(positions, faces)
+    if tree is None:
+        return 0
+    return sum(1 for a, b in tree.overlap(tree) if a < b and not set(faces[a]) & set(faces[b]))
+
+
+def check_quality(faces, edges, before, after, tree):
+    """Faults the fit introduced, judged separately from how close it came."""
+    old = face_vectors(faces, before)
+    new = face_vectors(faces, after)
+    collapsed = sum(1 for a, b in zip(old, new, strict=True) if b.length < 0.01 * a.length)
+    flipped = 0
+    for face, normal in zip(faces, new, strict=True):
+        center = sum((after[i] for i in face), Vector()) / len(face)
+        nearest = tree.find_nearest(center)
+        if nearest[1] is not None and normal.length > 0 and normal.normalized().dot(nearest[1]) < 0:
+            flipped += 1
+    ratios = []
+    for a, b in edges:
+        length = (before[a] - before[b]).length
+        if length > 1e-9:
+            ratios.append((after[a] - after[b]).length / length)
+    stretched, worst = 0, 1.0
+    if ratios:
+        typical = max(sorted(ratios)[len(ratios) // 2], 1e-9)  # a uniform change of size is not distortion
+        relative = [max(r / typical, typical / max(r, 1e-9)) for r in ratios]
+        stretched = sum(1 for r in relative if r > 3)
+        worst = max(relative)
+    crossing = None
+    if len(faces) <= MAX_INTERSECTION_FACES:
+        crossing = max(0, intersections(faces, after) - intersections(faces, before))
+    return {
+        "status": "failed" if collapsed or flipped or stretched or crossing else "ok",
+        "collapsed_faces": collapsed,
+        "flipped_faces": flipped,
+        "stretched_edges": stretched,
+        "max_stretch": round(min(worst, 1e6), 3),
+        "self_intersections": crossing,
+    }
 
 
 def fit(params):
@@ -69,6 +148,12 @@ def fit(params):
         raise ValueError("mode must be shape_key or apply")
     if mode == "apply" and mesh.shape_keys:
         raise ValueError("apply mode cannot change a mesh with shape keys; use shape_key mode")
+    source = params.get("source", "mix")
+    if source not in ("mix", "basis"):
+        raise ValueError("source must be mix or basis")
+    on_failure = params.get("on_failure", "report")
+    if on_failure not in ("report", "reject"):
+        raise ValueError("on_failure must be report or reject")
     offset = number(params, "offset", 0.0, -1e3, 1e3)
     reach = number(params, "max_distance", 0.0, 0, 1e6) or math.inf
     passes = int(number(params, "relax", 3, 0, 50))
@@ -97,9 +182,14 @@ def fit(params):
     world = obj.matrix_world
     back = world.inverted()
     normal_matrix = world.to_3x3().inverted().transposed()
-    base = mesh.shape_keys.reference_key.data if mesh.shape_keys else mesh.vertices
-    start = [world @ item.co for item in base]
-    normals = [(normal_matrix @ v.normal).normalized() for v in mesh.vertices]
+    local_start = shape_positions(obj, source)
+    start = [world @ p for p in local_start]
+    faces = [list(p.vertices) for p in mesh.polygons]
+    local_normals = [Vector() for _ in local_start]
+    for face, normal in zip(faces, face_vectors(faces, local_start), strict=True):
+        for index in face:
+            local_normals[index] += normal
+    normals = [(normal_matrix @ n).normalized() for n in local_normals]
 
     def snap(point, normal):
         hit = None
@@ -150,15 +240,23 @@ def fit(params):
     moved = sum(1 for a, b in zip(start, positions, strict=True) if (a - b).length > 1e-9)
     if not moved:
         raise ValueError("No vertex moved; check max_distance, the vertex group and that the meshes overlap")
-    local = [c for p in positions for c in (back @ p)]
+    quality = check_quality(faces, [tuple(e.vertices) for e in mesh.edges], start, positions, tree)
+    if quality["status"] == "failed" and on_failure == "reject":
+        found = ", ".join(f"{k} {v}" for k, v in quality.items() if k != "status" and v and k != "max_stretch")
+        raise ValueError(f"The fit failed its quality check ({found}); block the template closer or relax more")
+    final = [back @ p for p in positions]
     shape_key = None
     if mode == "apply":
-        mesh.vertices.foreach_set("co", local)
+        mesh.vertices.foreach_set("co", [c for p in final for c in p])
     else:
         if mesh.shape_keys is None:
             obj.shape_key_add(name="Basis", from_mix=False)
         key = obj.shape_key_add(name="Fit", from_mix=False)
-        key.data.foreach_set("co", local)
+        # The key holds the Basis plus the fit alone, so other keys are not counted twice.
+        basis = mesh.shape_keys.reference_key.data
+        key.data.foreach_set(
+            "co", [c for item, p, s in zip(basis, final, local_start, strict=True) for c in item.co + (p - s)]
+        )
         key.value = 1.0
         shape_key = key.name
     mesh.update()
@@ -173,6 +271,7 @@ def fit(params):
             "max": round(max(deviations), 6) if deviations else None,
         },
         "shape_key": shape_key,
+        "quality": quality,
     }
 
 

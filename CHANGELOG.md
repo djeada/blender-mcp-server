@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Sculpting recipes: `sculpt-stroke` (draw, inflate, crease, grab, flatten and smooth along a 3D path, with pressure,
+  symmetry, surface distance and quality checks), `sculpt-layer`, `sculpt-analyze` and `sculpt-refine` (local
+  subdivision or a dense working copy), with `scripts/sculpt_benchmark.py`. See `docs/sculpting.md`.
+- Surface-distance masks: `deform-region` takes `distance="surface"` and `surface-displace` a `geodesic` mask.
+- `shrinkwrap-fit` reports a mesh `quality` check apart from deviation and can reject a failed fit.
 - Character recipes: `humanoid-base-mesh` builds an original, closed, symmetric humanoid from six presets (neutral,
   stylized, heroic, stocky, slender, brute) with proportion factors, UVs, landmarks and region vertex groups.
   `humanoid-proportions` edits regions, mirrored. `humanoid-rig` builds a deforming rig with deterministic weights
@@ -42,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `armor-piece` parents pieces to an unrigged figure and reports their `parent` and `centers`.
 
 ### Fixed
+- `deform-region`, `surface-displace` and `shrinkwrap-fit` measure from the visible shape-key mix by default
+  (`source="basis"` for the old behaviour) and no longer count other shape keys twice.
+- `voxel-remesh` enforces `max_faces` on the real result, not only on its estimate.
 - `humanoid-base-mesh` no longer leaves the `neck`, `belly` or `hips` region without vertices, and a refused
   proportion names the product with the preset and the values that preset accepts.
 - `humanoid-proportions` keeps centre-region edits of a symmetric mesh exactly symmetric and warns about asymmetry.

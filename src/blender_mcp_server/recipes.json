@@ -1946,6 +1946,24 @@
             "maxLength": 63,
             "description": "Name of the new shape key",
             "default": "Deform"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "basis"
+            ],
+            "default": "mix",
+            "description": "mix: the shape you see; basis: ignore shape keys"
+          },
+          "distance": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "surface"
+            ],
+            "default": "straight",
+            "description": "Measure reach through space or along the mesh"
           }
         },
         "required": [
@@ -2004,7 +2022,7 @@
           "inflate": 0.04
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -2429,7 +2447,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 500000,
-            "description": "Largest estimated face count allowed",
+            "description": "Largest estimated and actual face count allowed",
             "default": 100000
           }
         },
@@ -2493,7 +2511,7 @@
           "voxel_size": 0.04
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -2641,7 +2659,7 @@
           }
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -2757,7 +2775,7 @@
           "mode": "apply"
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -3858,7 +3876,7 @@
           },
           "mask": {
             "type": "object",
-            "description": "{type all} or {type vertex_group, name} or {type attribute, name, channel} or {type sphere, center, radius, falloff}"
+            "description": "{type all} or {type vertex_group, name} or {type attribute, name, channel} or {type sphere|geodesic, center, radius, falloff}; geodesic follows the surface"
           },
           "displace": {
             "type": "object",
@@ -3890,6 +3908,15 @@
             "default": 200000,
             "minimum": 1,
             "maximum": 500000
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "basis"
+            ],
+            "default": "mix",
+            "description": "mix: the shape you see; basis: ignore shape keys"
           }
         },
         "required": [
@@ -3939,7 +3966,7 @@
           "mode": "apply"
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -4014,6 +4041,24 @@
             ],
             "description": "Shape key or move vertices",
             "default": "shape_key"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "basis"
+            ],
+            "default": "mix",
+            "description": "mix: the shape you see; basis: ignore shape keys"
+          },
+          "on_failure": {
+            "type": "string",
+            "enum": [
+              "report",
+              "reject"
+            ],
+            "default": "report",
+            "description": "Return or refuse a fit that fails the quality check"
           }
         },
         "required": [
@@ -4031,7 +4076,8 @@
           "moved",
           "skipped",
           "deviation",
-          "shape_key"
+          "shape_key",
+          "quality"
         ],
         "properties": {
           "name": {},
@@ -4040,7 +4086,8 @@
           "moved": {},
           "skipped": {},
           "deviation": {},
-          "shape_key": {}
+          "shape_key": {},
+          "quality": {}
         }
       },
       "side_effects": [
@@ -4056,7 +4103,7 @@
           "relax": 4
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -4395,6 +4442,599 @@
           "fit_to": "Orc",
           "side": "both",
           "name": "OrcPauldron"
+        }
+      ],
+      "version": 2,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sculpt-stroke",
+      "file": "sculpt_stroke.py",
+      "category": "sculpting",
+      "title": "Sculpt a brush stroke",
+      "description": "Brush along a 3D path: draw or carve, inflate, crease ridges and folds, grab, flatten or smooth, into a reversible layer, staying on the connected surface.",
+      "tags": [
+        "sculpt",
+        "brush",
+        "stroke",
+        "draw",
+        "carve",
+        "crease",
+        "fold",
+        "ridge",
+        "grab",
+        "flatten",
+        "layer",
+        "organic",
+        "face",
+        "muscle"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "description": "Mesh object",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "path": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 64,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "Object-space points on the surface; one point is a dab"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Reach from the path",
+            "exclusiveMinimum": 0
+          },
+          "brush": {
+            "type": "string",
+            "enum": [
+              "draw",
+              "inflate",
+              "crease",
+              "grab",
+              "flatten",
+              "smooth"
+            ],
+            "default": "draw",
+            "description": "Brush"
+          },
+          "strength": {
+            "type": "number",
+            "description": "Height for draw, inflate, crease (negative carves); 0-1 for flatten, smooth; multiplier for grab"
+          },
+          "direction": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "grab: offset at full weight"
+          },
+          "pinch": {
+            "type": "number",
+            "description": "crease: pull toward the path",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "falloff": {
+            "type": "string",
+            "enum": [
+              "smooth",
+              "linear",
+              "sharp",
+              "constant"
+            ],
+            "default": "smooth",
+            "description": "Weight curve"
+          },
+          "pressure": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "maxItems": 64,
+            "description": "0-1 values along the path"
+          },
+          "distance": {
+            "type": "string",
+            "enum": [
+              "surface",
+              "straight"
+            ],
+            "default": "surface",
+            "description": "Reach along the surface or through space"
+          },
+          "symmetry": {
+            "type": "string",
+            "enum": [
+              "none",
+              "x",
+              "y",
+              "z"
+            ],
+            "default": "none",
+            "description": "Mirror the stroke"
+          },
+          "vertex_group": {
+            "type": "string",
+            "description": "Also weight by this group",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "iterations": {
+            "type": "integer",
+            "description": "smooth passes",
+            "minimum": 1,
+            "maximum": 50
+          },
+          "preserve_volume": {
+            "type": "boolean",
+            "description": "smooth: keep thickness"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "shape_key",
+              "apply"
+            ],
+            "default": "shape_key",
+            "description": "Write a layer or move vertices"
+          },
+          "layer": {
+            "type": "string",
+            "description": "Shape key to add to",
+            "minLength": 1,
+            "maxLength": 63,
+            "default": "Sculpt"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "mix",
+              "basis"
+            ],
+            "default": "mix",
+            "description": "mix: the shape you see; basis: ignore shape keys"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Report only",
+            "default": false
+          },
+          "max_vertices": {
+            "type": "integer",
+            "description": "Refuse larger meshes",
+            "minimum": 1,
+            "maximum": 500000
+          }
+        },
+        "required": [
+          "object",
+          "path",
+          "radius"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "brush",
+          "mode",
+          "layer",
+          "dry_run",
+          "affected",
+          "max_displacement",
+          "mean_displacement",
+          "vertices",
+          "max_vertices",
+          "symmetry_error",
+          "quality",
+          "warnings",
+          "seconds"
+        ],
+        "properties": {
+          "name": {},
+          "brush": {},
+          "mode": {},
+          "layer": {},
+          "dry_run": {},
+          "affected": {},
+          "max_displacement": {},
+          "mean_displacement": {},
+          "vertices": {},
+          "max_vertices": {},
+          "symmetry_error": {},
+          "quality": {},
+          "warnings": {},
+          "seconds": {}
+        }
+      },
+      "side_effects": [
+        "Adds to a shape key, or moves vertices in apply mode"
+      ],
+      "prerequisites": [
+        "Object Mode",
+        "Vertices several times denser than the radius: see sculpt-refine"
+      ],
+      "examples": [
+        {
+          "object": "HeadSculpt",
+          "path": [
+            [
+              -0.25,
+              -0.55,
+              0.2
+            ],
+            [
+              0,
+              -0.6,
+              0.24
+            ],
+            [
+              0.25,
+              -0.55,
+              0.2
+            ]
+          ],
+          "radius": 0.18,
+          "strength": 0.05,
+          "symmetry": "x"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sculpt-layer",
+      "file": "sculpt_layer.py",
+      "category": "sculpting",
+      "title": "Manage sculpt layers",
+      "description": "List, preview, merge, commit or discard sculpt layers (relative shape keys) without losing the others.",
+      "tags": [
+        "sculpt",
+        "layer",
+        "shape-key",
+        "preview",
+        "commit",
+        "merge",
+        "discard",
+        "revert"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "description": "Mesh object",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "list",
+              "set",
+              "merge",
+              "commit",
+              "discard"
+            ],
+            "default": "list",
+            "description": "What to do"
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Layer name",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxItems": 64,
+            "description": "Layers to act on"
+          },
+          "value": {
+            "type": "number",
+            "description": "set: strength",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "mute": {
+            "type": "boolean",
+            "description": "set: hide or show"
+          },
+          "name": {
+            "type": "string",
+            "description": "merge: new layer name",
+            "minLength": 1,
+            "maxLength": 63,
+            "default": "Merged"
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "action",
+          "layers",
+          "changed",
+          "shape_keys"
+        ],
+        "properties": {
+          "name": {},
+          "action": {},
+          "layers": {},
+          "changed": {},
+          "shape_keys": {}
+        }
+      },
+      "side_effects": [
+        "Changes, adds or removes shape keys; commit moves the Basis. list changes nothing"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "HeadSculpt"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sculpt-analyze",
+      "file": "sculpt_analyze.py",
+      "category": "sculpting",
+      "title": "Analyze a surface for sculpting",
+      "description": "Read-only measurements to plan strokes: density, connected parts, bumps and hollows, thickness, regions, landmarks and probes of chosen points.",
+      "tags": [
+        "sculpt",
+        "analyze",
+        "curvature",
+        "normals",
+        "thickness",
+        "connectivity",
+        "probe",
+        "plan",
+        "landmarks",
+        "inspect"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "description": "Mesh object",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "points": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "description": "Points to probe"
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Vertices sampled for thickness",
+            "minimum": 1,
+            "maximum": 2000,
+            "default": 400
+          },
+          "max_vertices": {
+            "type": "integer",
+            "description": "Refuse larger meshes",
+            "minimum": 1,
+            "maximum": 500000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "bounds",
+          "edge_length",
+          "closed",
+          "components",
+          "symmetry_error",
+          "convex",
+          "concave",
+          "thickness",
+          "regions",
+          "landmarks",
+          "layers",
+          "modifiers",
+          "probes",
+          "warnings"
+        ],
+        "properties": {
+          "name": {},
+          "vertices": {},
+          "faces": {},
+          "bounds": {},
+          "edge_length": {},
+          "closed": {},
+          "components": {},
+          "symmetry_error": {},
+          "convex": {},
+          "concave": {},
+          "thickness": {},
+          "regions": {},
+          "landmarks": {},
+          "layers": {},
+          "modifiers": {},
+          "probes": {},
+          "warnings": {}
+        }
+      },
+      "side_effects": [
+        "None; read-only"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "HeadSculpt",
+          "points": [
+            [
+              0,
+              -0.6,
+              0
+            ]
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sculpt-refine",
+      "file": "sculpt_refine.py",
+      "category": "sculpting",
+      "title": "Refine where detail is needed",
+      "description": "Subdivide a region to a target edge length within a face budget, keeping UVs, weights and shape keys, or make a dense working copy with modifiers applied.",
+      "tags": [
+        "sculpt",
+        "refine",
+        "subdivide",
+        "density",
+        "detail",
+        "adaptive",
+        "working-copy",
+        "resolution"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "description": "Mesh object",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "copy_to": {
+            "type": "string",
+            "description": "Make and refine this working copy",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "edge_length": {
+            "type": "number",
+            "description": "Split longer edges",
+            "exclusiveMinimum": 0
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Region middle"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Region size",
+            "exclusiveMinimum": 0
+          },
+          "max_faces": {
+            "type": "integer",
+            "description": "Face budget",
+            "minimum": 1,
+            "maximum": 500000,
+            "default": 100000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "source",
+          "copied",
+          "vertices_before",
+          "faces_before",
+          "vertices",
+          "faces",
+          "passes",
+          "longest_edge",
+          "non_quads",
+          "kept",
+          "lost",
+          "warnings"
+        ],
+        "properties": {
+          "name": {},
+          "source": {},
+          "copied": {},
+          "vertices_before": {},
+          "faces_before": {},
+          "vertices": {},
+          "faces": {},
+          "passes": {},
+          "longest_edge": {},
+          "non_quads": {},
+          "kept": {},
+          "lost": {},
+          "warnings": {}
+        }
+      },
+      "side_effects": [
+        "Rewrites the mesh topology, or adds a working copy object"
+      ],
+      "prerequisites": [
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "HeadSculpt",
+          "edge_length": 0.08,
+          "center": [
+            0,
+            -0.6,
+            0.2
+          ],
+          "radius": 0.4
         }
       ],
       "version": 1,

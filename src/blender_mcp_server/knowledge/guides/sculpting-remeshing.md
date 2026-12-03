@@ -1,5 +1,5 @@
-<!-- {"version": 1, "domain": "modeling", "title": "Voxel remeshing and procedural surface detail",
-"summary": "Fuse blockout parts into one surface and add programmatic detail; brush sculpting is not available.",
+<!-- {"version": 2, "domain": "modeling", "title": "Sculpting, voxel remeshing and surface detail",
+"summary": "Shape forms with data-driven strokes, fuse blockout parts and add programmatic detail.",
 "tags": ["sculpt", "voxel", "remesh", "high-poly", "detail", "displacement", "noise", "rock", "creature", "realistic", "terrain"],
 "related": ["retopology", "organic-modeling", "game-optimization"]} -->
 # Voxel remeshing and procedural surface detail
@@ -11,7 +11,7 @@ Overlapping blockout parts must become one surface, or a high-poly source needs 
 The mesh must keep its UVs, edge flow or vertex groups (remeshing discards them), the part is hard-surface, or thin parts are smaller than the voxel size.
 
 ## Tradeoffs
-Fast, seamless surfaces with uniform dense triangles or quads that deform poorly and need retopology before rigging. Scripts cannot paint brush strokes; detail comes from booleans, remeshing, displacement and math.
+Fast, seamless surfaces with uniform dense triangles or quads that deform poorly and need retopology before rigging. Viewport brushes are not available. Shape forms with the `sculpt-stroke` recipe along 3D paths: analyze with `sculpt-analyze`, add vertices with `sculpt-refine`, stroke into a layer, look, then keep or discard it with `sculpt-layer`. Detail also comes from booleans, remeshing, displacement and math.
 
 ## Pattern
 Keep it non-destructive: a Remesh modifier leaves the blockout editable.

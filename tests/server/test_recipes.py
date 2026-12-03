@@ -308,6 +308,7 @@ def test_the_new_recipe_families_are_documented():
     pages = {
         "character-recipes.md": "characters",
         "texturing-recipes.md": "texturing",
+        "sculpting.md": "sculpting",
         "game-readiness.md": "optimization",
     }
     for page, category in pages.items():

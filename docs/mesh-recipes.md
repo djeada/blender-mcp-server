@@ -8,7 +8,7 @@ Reusable algorithms for the shapes that stacked primitives cannot make well. The
 | `extrude-profile` | Extrude an outline, with taper, rim, pocket or raised panel | New object |
 | `sweep-profile` | Sweep a circle or outline along a path: horns, tusks, tails, pipes, rings | New object |
 | `loft-loops` | Resample, align and bridge loops: limbs, torsos, vessels, sheets | New object |
-| `deform-region` | Soft move, scale or inflate near a point, with symmetry | Shape key, or vertices |
+| `deform-region` | Soft move, scale or inflate near a point, with symmetry, through space or along the surface | Shape key, or vertices |
 | `symmetrize-mesh` | Copy one side over the other and weld | Rewrites the mesh |
 | `bevel-edges` | Bevel edges sharper than an angle | Modifier, or rewrites |
 | `boolean-mesh` | Difference, union or intersect with closed-surface checks | Modifier, or rewrites |
