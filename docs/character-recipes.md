@@ -70,7 +70,7 @@ The thresholds flag likely problems. They do not judge the look, so render the p
 
 `armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
 
-On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
+On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. For a belt, `level` sets where its middle sits (0 at the pelvis, 1 at the spine landmark) and `width` multiplies the band's height. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
 
 ## Face parts
 

@@ -451,3 +451,19 @@ def test_pose_test_measures_a_dense_mesh(call):
     posed = _run(call, "rig-pose-test", armature="PTDense_Rig", mesh="PTDense", poses=["elbows_bend", "knees_bend"])
     assert [pose["name"] for pose in posed["poses"]] == ["elbows_bend", "knees_bend"]
     assert all(pose["max_displacement"] > 0.1 for pose in posed["poses"]), posed["poses"]
+
+
+def test_belt_level_and_width_move_and_resize_the_band(call):
+    _run(call, "humanoid-base-mesh", name="BLBody", body="anatomical", detail="low", uv=False, location=[0, 160, 0])
+    made = {}
+    for name, arguments in (("BLPlain", {}), ("BLHigh", {"level": 1.0}), ("BLWide", {"width": 2.0})):
+        made[name] = _run(call, "armor-piece", piece="belt", fit_to="BLBody", name=name, **arguments)
+    heights = _python(
+        call,
+        "__result__ = {n: max(v.co.z for v in bpy.data.objects[n].data.vertices) - "
+        "min(v.co.z for v in bpy.data.objects[n].data.vertices) for n in ('BLPlain', 'BLWide')}",
+    )
+    assert made["BLHigh"]["centers"][0][2] > made["BLPlain"]["centers"][0][2] + 0.03, made
+    assert heights["BLWide"] == pytest.approx(2 * heights["BLPlain"], rel=0.1), heights
+    _rejected(call, "armor-piece", "belt only", piece="helmet", fit_to="BLBody", name="BLHat", level=0.7)
+    _rejected(call, "armor-piece", "belt only", piece="greave", fit_to="BLBody", name="BLShin", width=2)

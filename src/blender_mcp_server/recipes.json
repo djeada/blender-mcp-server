@@ -4439,6 +4439,18 @@
             "maximum": 1,
             "description": "bracer, greave: fur roll thickness; 0 for none"
           },
+          "level": {
+            "type": "number",
+            "minimum": -0.5,
+            "maximum": 1.5,
+            "description": "belt: middle between pelvis (0) and spine (1); default 0.5"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 3,
+            "description": "belt: band height multiplier; default 1"
+          },
           "buckle": {
             "type": "boolean",
             "default": false,
@@ -4489,7 +4501,7 @@
           "name": "OrcPauldron"
         }
       ],
-      "version": 3,
+      "version": 4,
       "blender_min": "3.6"
     },
     {
