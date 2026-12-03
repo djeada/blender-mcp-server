@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
+  and rendering, with `muscle` from 0 to 2. It also gains the `relaxed` pose and the `stance` proportion.
+- `armor-piece` wraps belts, bracers and greaves around an anatomical body's surface, and takes `span`, `trim` (fur
+  roll) and `buckle`.
+- `face-parts` recipe: eyes and eyebrows placed from a humanoid's landmarks.
 - Sculpting recipes: `sculpt-stroke` (draw, inflate, crease, grab, flatten and smooth along a 3D path, with pressure,
   symmetry, surface distance and quality checks), `sculpt-layer`, `sculpt-analyze` and `sculpt-refine` (local
   subdivision or a dense working copy), with `scripts/sculpt_benchmark.py`. See `docs/sculpting.md`.

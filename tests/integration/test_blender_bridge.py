@@ -420,7 +420,10 @@ _RECIPE_RUN_ORDER = (
     ("voxel-remesh", get_recipe("voxel-remesh").examples[0]),
     # Characters: each step uses the figure the one before made.
     *((name, get_recipe(name).examples[0]) for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-rig")),
-    *((name, get_recipe(name).examples[0]) for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece")),
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece", "face-parts")
+    ),
     ("game-readiness", get_recipe("game-readiness").examples[0]),
     # Texturing, sculpting and optimization on simple fixtures.
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel", "size": 1.0}),

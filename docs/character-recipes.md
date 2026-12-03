@@ -4,11 +4,12 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 
 | Recipe | Does | Changes |
 |---|---|---|
-| `humanoid-base-mesh` | Closed, symmetric humanoid with UVs, landmarks and region groups | New object |
+| `humanoid-base-mesh` | Closed, symmetric humanoid with UVs, landmarks and region groups; light or anatomical | New object |
 | `humanoid-proportions` | Scale, move or inflate named regions, mirrored | Shape key, or vertices and landmarks |
 | `humanoid-rig` | Armature from the landmarks, distance weights, optional IK | New armature; groups, modifier and parent on the mesh |
 | `rig-inspect` | Armature binding, bone and group references, weights | Nothing |
 | `rig-pose-test` | Test poses with collapse, stretch, fold and volume measures | Nothing, or an action |
+| `face-parts` | Eyes and eyebrows placed on the face | New objects and materials |
 | `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
 
 The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-made starting points built by these recipes; see [game readiness](game-readiness.md#asset-catalog).
@@ -28,6 +29,18 @@ The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-mad
 - **Regions.** Vertex groups named `region.<part>` with smooth weights: `head`, `jaw`, `brow`, `neck`, `chest`, `belly`, `hips`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, plus `<joint>_joint` falloffs around shoulders, elbows, wrists, hips, knees and ankles. Every listed region has weighted vertices: where neighbours cover a short part such as the neck, belly or hips, its region takes the surface closest to it and overlaps them. `humanoid-proportions` accepts these names with or without `region.`.
 
 This is **blockout geometry**. It deforms and bakes, and it is a sound start for sculpting or retopology, but it is not production topology: there are no face loops for expressions, and the shoulder and hip junctions come from the Skin modifier, not from an artist's edge flow.
+
+## Anatomical body
+
+`body="anatomical"` builds the same joint graph as rounded volumes (muscle masses, five fingers and toes, brow, nose, lips and ears), joins them with a voxel remesh, smooths, mirrors and cuts definition lines. Presets, proportions, landmarks and region groups work as for the blockout. `muscle` from 0 to 2 sets bulk and definition, and `ear_size` above 1 makes pointed ears.
+
+- **Use it for** sculpting and renders. It has about 20,000 to 35,000 faces at `detail="low"`, 45,000 to 80,000 at `medium` and 90,000 to 150,000 at `high` for the presets as they are. Larger proportions, or a retry on a finer grid, add faces (a brute with big head, hands and feet reached 123,000 at `medium`).
+- **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` skips its self-intersection check above 50,000 faces, so look at close-up renders.
+- **Order.** Edit proportions with `mode="apply"`, sculpt, commit the layers with `sculpt-layer`, then rig: `humanoid-rig` refuses shape keys.
+- **Welding.** Surfaces that nearly touch can weld in the remesh. The recipe retries on shifted grids, and reports any remaining loops in `notes`. Very fat limbs, or very large hands with a narrow stance, can still weld.
+- It has no eyeballs (`face-parts` adds them), teeth, mouth opening or nails.
+
+Poses are `a_pose`, `t_pose` and `relaxed`, whose arms hang near the sides without touching the hips. The `stance` proportion sets how far apart knees and feet stand.
 
 ## Proportions
 
@@ -56,6 +69,12 @@ The thresholds flag likely problems. They do not judge the look, so render the p
 ## Armor
 
 `armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
+
+On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
+
+## Face parts
+
+`face-parts` adds `eyes` and `brows` from the landmarks, with their own materials and optional `iris_color` and `brow_color`. Run it after shaping. Parts follow the head bone when the figure is rigged.
 
 ## Export
 

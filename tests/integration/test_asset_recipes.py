@@ -268,3 +268,36 @@ def test_armor_on_an_unrigged_figure_follows_it(call):
         "__result__ = [bpy.data.objects[n].matrix_world.translation.x for n in ('ABBelt', 'ABFree')]",
     )
     assert moved == pytest.approx([5, 4])
+
+
+_LOOPS = """
+mesh = bpy.data.objects[args['name']].data
+__result__ = (2 - (len(mesh.vertices) - len(mesh.edges) + len(mesh.polygons))) // 2
+"""
+
+
+@pytest.mark.parametrize(("preset", "pose"), [("neutral", "relaxed"), ("brute", "a_pose"), ("stocky", "t_pose")])
+def test_anatomical_bodies_are_closed_symmetric_and_do_not_weld(call, preset, pose):
+    name = f"AN{preset}"
+    built = _run(call, "humanoid-base-mesh", name=name, preset=preset, pose=pose, body="anatomical", uv=False)
+    assert built["body"] == "anatomical" and built["closed"] and built["symmetric"]
+    assert built["faces"] > 20000 and not built["notes"], built["notes"]
+    assert _python(call, _LOOPS, name=name) == 0
+    assert {"ear.L", "eye.L", "wrist.R"} <= set(built["landmarks"])
+
+
+def test_a_sculpted_anatomical_body_can_be_rigged_dressed_and_given_eyes(call):
+    _run(call, "humanoid-base-mesh", name="ADBody", body="anatomical", detail="low", location=[0, 130, 0], uv=False)
+    edits = [{"region": "upper_arm", "inflate": 0.005}]
+    _run(call, "humanoid-proportions", object="ADBody", edits=edits, mode="apply")
+    rig = _run(call, "humanoid-rig", object="ADBody")
+    assert rig["unweighted_vertices"] == 0
+    face = _run(call, "face-parts", fit_to="ADBody", parts=["eyes", "brows"], iris_color=[0.1, 0.2, 0.4])
+    assert face["attached_to"] == "head" and len(face["objects"]) == 3
+    _rejected(call, "face-parts", "already exist", fit_to="ADBody")
+    belt = _run(call, "armor-piece", piece="belt", fit_to="ADBody", name="ADBelt", buckle=True)
+    assert belt["objects"] == ["ADBelt", "ADBelt_Buckle"] and belt["closed"]
+    cuff = _run(call, "armor-piece", piece="bracer", fit_to="ADBody", name="ADCuff", trim=0.3, span=[0.4, 0.9])
+    assert cuff["objects"] == ["ADCuff", "ADCuff_Trim"] and cuff["closed"]
+    _rejected(call, "armor-piece", "span and trim", piece="helmet", fit_to="ADBody", name="ADHat", trim=0.2)
+    _rejected(call, "armor-piece", "buckle", piece="helmet", fit_to="ADBody", name="ADHat", buckle=True)
