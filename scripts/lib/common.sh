@@ -14,6 +14,11 @@ BRIDGE_HOST="${BLENDER_MCP_HOST:-127.0.0.1}"
 BRIDGE_PORT="${BLENDER_MCP_PORT:-9876}"
 TOKEN_FILE="${BLENDER_MCP_TOKEN_FILE:-${HOME}/.blender-mcp/token}"
 STATE_DIR="${BLENDER_MCP_STATE_DIR:-${HOME}/.blender-mcp}"
+# Each bridge port keeps its own PID, log and client files; the default port keeps the plain names.
+PORT_SUFFIX=""
+[ "${BRIDGE_PORT}" = 9876 ] || PORT_SUFFIX="-${BRIDGE_PORT}"
+BLENDER_PID_FILE="${STATE_DIR}/blender${PORT_SUFFIX}.pid"
+BLENDER_LOG="${STATE_DIR}/blender${PORT_SUFFIX}.log"
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 ok() { printf '\033[1;32m ✓\033[0m %s\n' "$*" >&2; }

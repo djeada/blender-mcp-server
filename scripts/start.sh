@@ -10,6 +10,7 @@
 #
 # Blender is reused if the bridge is already listening; otherwise it is launched in the
 # background (log: ~/.blender-mcp/blender.log) and stopped again with scripts/stop.sh.
+# Set BLENDER_MCP_PORT for a second instance; its files are named after the port.
 # The MCP server is handed to the client on the command line, so no client config
 # is modified. Set BLENDER_ARGS to pass extra arguments (e.g. a .blend file) to Blender.
 
@@ -38,8 +39,6 @@ if [ ! -x "${SERVER_BIN}" ]; then
 fi
 
 mkdir -p "${STATE_DIR}"
-BLENDER_LOG="${STATE_DIR}/blender.log"
-BLENDER_PID_FILE="${STATE_DIR}/blender.pid"
 
 # -- Blender + bridge ------------------------------------------------------------
 if port_open; then
@@ -78,7 +77,7 @@ case "${CLIENT}" in
         log "Blender is running with the bridge. Stop it with scripts/stop.sh"
         ;;
     claude)
-        CONFIG="${STATE_DIR}/claude-mcp.json"
+        CONFIG="${STATE_DIR}/claude-mcp${PORT_SUFFIX}.json"
         load_server_env
         "${VENV_PYTHON}" "${CLIENT_CONFIG}" claude-json "${CONFIG}" "${SERVER_BIN}" "${SERVER_ENV[@]}"
         log "Starting Claude Code with the Blender MCP server"

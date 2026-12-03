@@ -19,6 +19,15 @@ On macOS or Linux, run setup and start your client.
 
 Use `claude` for Claude Code or `none` to launch Blender by itself. Run `./scripts/stop.sh` to stop the launched Blender instance.
 
+For a second Blender window, give it its own port. Each port has its own PID and log files, and `stop.sh` stops only that one:
+
+```bash
+BLENDER_MCP_PORT=9877 ./scripts/start.sh none
+BLENDER_MCP_PORT=9877 ./scripts/stop.sh
+```
+
+Each MCP server process talks to one port, so a client that drives both windows needs one server entry per port.
+
 On Windows, run setup, start, and status from PowerShell.
 
 ```powershell
