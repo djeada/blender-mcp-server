@@ -11,6 +11,11 @@ Args:
         Default: 0.15
     thickness (float): Shell thickness in meters, 0.001 to 0.2. Default: 0.012
     segments (int): Around the piece, 8 to 64. Default: 24
+    span (list[float]): bracer and greave only: start and end as fractions of the limb from elbow or
+        knee, 0 to 1.1. Default: [0.25, 0.92] bracer, [0.12, 0.85] greave
+    trim (float): bracer and greave only: add a fur roll at the upper edge as a second object named
+        <name>_Trim, this thick as a fraction of the limb radius, 0 to 1. Default: 0 (none)
+    buckle (bool): belt only: add a front buckle as <name>_Buckle. Default: false
     attach (bool): Parent to the matching bone of the figure's armature (humanoid-rig), so it
         follows the pose rigidly. Default: true when fit_to is rigged. When fit_to is not rigged the
         piece is parented to the figure itself, so it follows moves but not poses; false leaves it free
@@ -18,6 +23,9 @@ Args:
 Result:
     objects (names), piece, vertices, faces, closed, attached_to (bone names), parent (object name),
     centers (world position of each piece) and notes.
+
+On an anatomical body (humanoid-base-mesh body="anatomical") belts, bracers and greaves wrap the
+measured surface, so muscle does not poke through; elsewhere they follow the joint radii.
 
 Pieces are closed shells (outer and inner surface joined at the rim), with smooth shading and
 no UVs. They are separate objects, not merged into the body: intentional components that
@@ -32,6 +40,7 @@ import math
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
 
 PIECES = {
     # piece: (bone, landmarks, sided)
@@ -41,6 +50,7 @@ PIECES = {
     "greave": ("shin", ("knee", "ankle"), True),
     "belt": ("hips", ("pelvis", "spine"), False),
 }
+SPANS = {"bracer": (0.25, 0.92), "greave": (0.12, 0.85)}
 STANDALONE = {
     "head": ((0, 0, 1.69), 0.085),
     "crown_top": ((0, 0.01, 1.8), 0.03),
@@ -79,14 +89,42 @@ def frame(axis):
     return Matrix((x, y, z)).transposed()
 
 
+def surface(obj):
+    """A BVH of the figure as its shape keys show it, in object space."""
+    mesh = obj.data
+    points = [v.co.copy() for v in mesh.vertices]
+    keys = mesh.shape_keys
+    if keys:
+        basis = keys.reference_key.data
+        points = [item.co.copy() for item in basis]
+        for key in keys.key_blocks:
+            if key != keys.reference_key and key.value and not key.mute:
+                for i, item in enumerate(key.data):
+                    points[i] += (item.co - key.relative_key.data[i].co) * key.value
+    return BVHTree.FromPolygons(points, [tuple(p.vertices) for p in mesh.polygons])
+
+
+def wrapped(tree, center, basis, nominal, segments, gap):
+    """Radius per segment that clears the surface seen from the ring center, smoothed so cloth stays taut."""
+    radii = []
+    for i in range(segments):
+        angle = math.tau * i / segments
+        direction = basis @ Vector((math.cos(angle), math.sin(angle), 0))
+        hit = tree.ray_cast(center, direction, nominal * 2.4)
+        radii.append(hit[3] + gap if hit[0] is not None else nominal + gap)
+    wide = [max(radii[(i + k) % segments] for k in (-1, 0, 1)) for i in range(segments)]
+    return [max(radii[i], (wide[i - 1] + wide[i] + wide[(i + 1) % segments]) / 3) for i in range(segments)]
+
+
 def shell(rings, segments, thickness, cap_top):
-    """Rings of (center, axis frame, radius x, radius y) → closed shell by solidify."""
+    """Rings of (center, axis frame, radius x, radius y) or (center, frame, [radius per segment]) → closed shell."""
     bm = bmesh.new()
     loops = []
-    for center, basis, rx, ry in rings:
+    for center, basis, *radii in rings:
         loop = []
         for i in range(segments):
             angle = math.tau * i / segments
+            rx, ry = (radii[0][i], radii[0][i]) if len(radii) == 1 else radii
             loop.append(bm.verts.new(center + basis @ Vector((rx * math.cos(angle), ry * math.sin(angle), 0))))
         loops.append(loop)
     for a, b in zip(loops, loops[1:], strict=False):
@@ -109,7 +147,94 @@ def shell(rings, segments, thickness, cap_top):
     return bm
 
 
-def build_piece(piece, marks, side, clearance, thickness, segments):
+def tube(bm, points, radii, sides=10):
+    """Append a closed tapered tube along points."""
+    loops = []
+    for i, (point, radius) in enumerate(zip(points, radii, strict=True)):
+        along = points[min(i + 1, len(points) - 1)] - points[max(i - 1, 0)]
+        basis = frame(along)
+        loops.append(
+            [
+                bm.verts.new(
+                    point
+                    + basis
+                    @ Vector((radius * math.cos(math.tau * k / sides), radius * math.sin(math.tau * k / sides), 0))
+                )
+                for k in range(sides)
+            ]
+        )
+    for a, b in zip(loops, loops[1:], strict=False):
+        for k in range(sides):
+            bm.faces.new((a[k], a[(k + 1) % sides], b[(k + 1) % sides], b[k]))
+    bm.faces.new(loops[0][::-1])
+    bm.faces.new(loops[-1])
+
+
+def solid(build):
+    bm = bmesh.new()
+    build(bm)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return bm
+
+
+def fur_roll(center, basis, radii, minor):
+    """A bumpy ring: a torus around the limb whose tube swells deterministically."""
+    major, around = 96, 14
+
+    def build(bm):
+        loops = []
+        for i in range(major):
+            angle = math.tau * i / major
+            at = i * len(radii) / major
+            low = int(at)
+            radius = radii[low] + (radii[(low + 1) % len(radii)] - radii[low]) * (at - low)
+            out = basis @ Vector((math.cos(angle), math.sin(angle), 0))
+            axis = basis.col[2]
+            loop = []
+            for j in range(around):
+                turn = math.tau * j / around
+                bump = 1 + 0.22 * math.sin(13 * angle + 2 * turn) * math.sin(3 * turn + 5 * angle)
+                bump += 0.1 * math.sin(29 * angle - 3 * turn)
+                loop.append(
+                    bm.verts.new(
+                        center
+                        + out * (radius + minor * bump * math.cos(turn))
+                        + axis * (minor * 1.2 * bump * math.sin(turn))
+                    )
+                )
+            loops.append(loop)
+        for i in range(major):
+            a, b = loops[i], loops[(i + 1) % major]
+            for j in range(around):
+                bm.faces.new((a[j], a[(j + 1) % around], b[(j + 1) % around], b[j]))
+
+    return solid(build)
+
+
+def front_y(tree, x, z, fallback):
+    hit = tree.ray_cast(Vector((x, -10.0, z)), Vector((0, 1, 0)))
+    return hit[0].y if hit[0] is not None else fallback
+
+
+def buckle(tree, center, size, thickness):
+    y = front_y(tree, 0.0, center.z, center.y) if tree else center.y - size * 4
+    y -= thickness * 2.2
+
+    def build(bm):
+        w, h = size * 1.25, size
+        corners = [(-w, -h), (w, -h), (w, h), (-w, h)]
+        radius = size * 0.2
+        for (ax, az), (bx, bz) in zip(corners, corners[1:] + corners[:1], strict=True):
+            a, b = Vector((ax, y, center.z + az)), Vector((bx, y, center.z + bz))
+            tube(bm, [a, a.lerp(b, 0.5), b], [radius] * 3, 8)
+        tube(bm, [Vector((-w, y - radius, center.z)), Vector((w * 0.45, y - radius, center.z))], [radius * 0.7] * 2, 8)
+
+    return solid(build)
+
+
+def build_piece(piece, marks, side, clearance, thickness, segments, options):
+    """Return [(name suffix, bmesh)]."""
+    tree, fitted = options["tree"], options["fitted"]
     grow = 1 + clearance
     if piece == "helmet":
         head, radius = marks["head"]
@@ -126,7 +251,7 @@ def build_piece(piece, marks, side, clearance, thickness, segments):
             fraction = max(0.0, 1 - (max(0.0, z) / height) ** 2)
             r = radius * grow * 1.08 * math.sqrt(fraction) if step < 8 else radius * 0.05
             rings.append((head + up * z, basis, max(r, radius * 0.05), max(r, radius * 0.05) * 1.15))
-        return shell(rings, segments, thickness, cap_top=True)
+        return [("", shell(rings, segments, thickness, cap_top=True))]
     if piece == "belt":
         pelvis, radius = marks["pelvis"]
         spine, _sr = marks["spine"]
@@ -135,8 +260,21 @@ def build_piece(piece, marks, side, clearance, thickness, segments):
         middle = pelvis + (spine - pelvis) * 0.5
         width = (spine - pelvis).length * 0.35
         r = radius * grow * 1.15
-        rings = [(middle + axis * (width * t - width / 2), basis, r, r * 0.95) for t in (0, 0.5, 1)]
-        return shell(rings, segments, thickness, cap_top=False)
+        if fitted:
+            width *= 1.7
+        centers = [middle + axis * (width * t - width / 2) for t in (0, 0.5, 1)]
+        if fitted:
+            gap = thickness * (1 + clearance)
+            rings = [(c, basis, wrapped(tree, c, basis, radius, segments, gap)) for c in centers]
+        else:
+            rings = [(c, basis, r, r * 0.95) for c in centers]
+        parts = [("", shell(rings, segments, thickness, cap_top=False))]
+        if options["buckle"]:
+            front = middle.copy()
+            if not fitted:
+                front.y -= r * 0.95
+            parts.append(("_Buckle", buckle(tree if fitted else None, front, width * 0.45, thickness)))
+        return parts
     first, last = {"pauldron": ("shoulder", "elbow"), "bracer": ("elbow", "wrist"), "greave": ("knee", "ankle")}[piece]
     a, ra = marks[f"{first}.{side}"]
     b, rb = marks[f"{last}.{side}"]
@@ -160,14 +298,26 @@ def build_piece(piece, marks, side, clearance, thickness, segments):
                     max(r, radius * 0.05) * 0.95,
                 )
             )
-        return shell(rings, segments, thickness, cap_top=True)
-    span = (0.25, 0.92) if piece == "bracer" else (0.12, 0.85)
+        return [("", shell(rings, segments, thickness, cap_top=True))]
+    span = options["span"] or SPANS[piece]
     rings = []
-    for step in range(5):
-        t = span[0] + (span[1] - span[0]) * step / 4
-        r = (ra * (1 - t) + rb * t) * grow * 1.15
-        rings.append((a + axis * t, basis, r, r))
-    return shell(rings, segments, thickness, cap_top=False)
+    steps = 8 if fitted else 4
+    for step in range(steps + 1):
+        t = span[0] + (span[1] - span[0]) * step / steps
+        nominal = ra * (1 - t) + rb * t
+        center = a + axis * t
+        if fitted:
+            gap = thickness + nominal * clearance * 0.5
+            rings.append((center, basis, wrapped(tree, center, basis, nominal, segments, gap)))
+        else:
+            r = nominal * grow * 1.15
+            rings.append((center, basis, r, r))
+    parts = [("", shell(rings, segments, thickness, cap_top=False))]
+    if options["trim"]:
+        center, _basis, *radii = rings[0]
+        outer = radii[0] if len(radii) == 1 else [radii[0]] * segments
+        parts.append(("_Trim", fur_roll(center, basis, outer, ra * options["trim"])))
+    return parts
 
 
 def outside(point, obj):
@@ -201,12 +351,30 @@ def armor(params):
             raise ValueError(f"{label} must be between {low} and {high}")
     if isinstance(segments, bool) or not isinstance(segments, int) or not 8 <= segments <= 64:
         raise ValueError("segments must be an integer from 8 to 64")
+    span, trim, with_buckle = params.get("span"), params.get("trim", 0), params.get("buckle", False)
+    if (span is not None or trim) and piece not in SPANS:
+        raise ValueError("span and trim apply to bracer and greave only")
+    if with_buckle and piece != "belt":
+        raise ValueError("buckle applies to belt only")
+    if span is not None and not (len(span) == 2 and 0 <= span[0] < span[1] <= 1.1):
+        raise ValueError("span must be [start, end] with 0 <= start < end <= 1.1")
+    if isinstance(trim, bool) or not isinstance(trim, (int, float)) or not 0 <= trim <= 1:
+        raise ValueError("trim must be between 0 and 1")
     fit_to = None
     if params.get("fit_to"):
         fit_to = bpy.data.objects.get(params["fit_to"])
         if fit_to is None or fit_to.type != "MESH":
             raise ValueError(f"'{params['fit_to']}' is not a mesh object")
     marks = landmarks(fit_to)
+    shape = fit_to.get("humanoid_proportions") if fit_to is not None else None
+    fitted = shape is not None and shape.to_dict().get("body") == "anatomical"
+    options = {
+        "tree": surface(fit_to) if fit_to is not None else None,
+        "fitted": fitted,
+        "span": span,
+        "trim": trim,
+        "buckle": with_buckle,
+    }
     for key in PIECES[piece][1]:
         for s in sides:
             name = key if s is None else f"{key}.{s}"
@@ -224,7 +392,10 @@ def armor(params):
     if not isinstance(base_name, str) or len(base_name) > 60:
         raise ValueError("name must be at most 60 characters")
     names = [base_name if s is None or side != "both" else f"{base_name}.{s}" for s in sides]
-    taken = [n for n in names if bpy.data.objects.get(n)]
+    suffixes = [""]
+    suffixes += ["_Trim"] if trim else []
+    suffixes += ["_Buckle"] if with_buckle else []
+    taken = [n + x for n in names for x in suffixes if bpy.data.objects.get(n + x)]
     if taken:
         raise ValueError(f"Objects already exist: {', '.join(taken)}")
     bone_names = [bone if s is None else f"{bone}.{s}" for s in sides]
@@ -235,8 +406,11 @@ def armor(params):
     world = fit_to.matrix_world.copy() if fit_to is not None else Matrix.Identity(4)
     made, attached, total_v, total_f, closed = [], [], 0, 0, True
     centers, stray = [], []
+    built = []
     for name, s, bone_name in zip(names, sides, bone_names, strict=True):
-        bm = build_piece(piece, marks, s, clearance, thickness, segments)
+        for suffix, bm in build_piece(piece, marks, s, clearance, thickness, segments, options):
+            built.append((name + suffix, bone_name, bm))
+    for name, bone_name, bm in built:
         try:
             closed = closed and all(e.is_manifold for e in bm.edges)
             mesh = bpy.data.meshes.new(name)

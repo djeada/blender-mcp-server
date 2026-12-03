@@ -2519,7 +2519,7 @@
       "file": "humanoid_base.py",
       "category": "characters",
       "title": "Procedural humanoid base mesh",
-      "description": "Build an original closed, symmetric humanoid blockout with presets (neutral, stylized, heroic, stocky, slender, brute), proportion factors, landmarks and region groups.",
+      "description": "Build an original closed, symmetric humanoid with presets (neutral, stylized, heroic, stocky, slender, brute), proportion factors, landmarks and region groups, as a light blockout or a dense anatomical body.",
       "tags": [
         "humanoid",
         "character",
@@ -2532,7 +2532,10 @@
         "troll",
         "proportions",
         "landmarks",
-        "blockout"
+        "blockout",
+        "anatomical",
+        "muscle",
+        "sculpting"
       ],
       "input_schema": {
         "type": "object",
@@ -2569,15 +2572,16 @@
             "additionalProperties": {
               "type": "number"
             },
-            "description": "Factors multiplying the preset: head_size, neck_length, shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness, hand_size, foot_size, jaw_width (give 0.5-2); brow_depth, ear_size (give 0-3). The product with the preset must also stay in 0.35-2.5 (features 0-3): brute accepts brow_depth up to 1.66"
+            "description": "Factors multiplying the preset: head_size, neck_length, shoulder_width, chest, belly, hip_width, torso_length, arm_length, leg_length, limb_thickness, hand_size, foot_size, jaw_width, stance (give 0.5-2); brow_depth, ear_size (give 0-3). The product with the preset must also stay in 0.35-2.5 (features 0-3): brute accepts brow_depth up to 1.66"
           },
           "pose": {
             "type": "string",
             "enum": [
               "a_pose",
-              "t_pose"
+              "t_pose",
+              "relaxed"
             ],
-            "description": "Arm pose",
+            "description": "Arm pose; relaxed hangs near the sides",
             "default": "a_pose"
           },
           "detail": {
@@ -2589,6 +2593,22 @@
             ],
             "description": "Edge loops and subdivision",
             "default": "medium"
+          },
+          "body": {
+            "type": "string",
+            "enum": [
+              "blockout",
+              "anatomical"
+            ],
+            "default": "blockout",
+            "description": "blockout: light quad mesh. anatomical: dense muscled body with fingers, toes and a face"
+          },
+          "muscle": {
+            "type": "number",
+            "default": 1.0,
+            "minimum": 0,
+            "maximum": 2,
+            "description": "anatomical only: muscle bulk and definition"
           },
           "location": {
             "type": "array",
@@ -2617,6 +2637,7 @@
         "type": "object",
         "required": [
           "name",
+          "body",
           "preset",
           "height",
           "vertices",
@@ -2643,7 +2664,8 @@
           "landmarks": {},
           "regions": {},
           "proportions": {},
-          "notes": {}
+          "notes": {},
+          "body": {}
         }
       },
       "side_effects": [
@@ -2659,7 +2681,7 @@
           }
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {
@@ -4398,6 +4420,29 @@
           "attach": {
             "type": "boolean",
             "description": "Parent to the rig bone; default when fit_to is rigged. Unrigged figures are parented directly unless false"
+          },
+          "span": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1.1
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "bracer, greave: start and end along the limb"
+          },
+          "trim": {
+            "type": "number",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1,
+            "description": "bracer, greave: fur roll thickness; 0 for none"
+          },
+          "buckle": {
+            "type": "boolean",
+            "default": false,
+            "description": "belt: add a front buckle"
           }
         },
         "required": [
@@ -4431,7 +4476,7 @@
         }
       },
       "side_effects": [
-        "Adds one or two mesh objects, parented to bones, or to an unrigged figure"
+        "Adds one or two mesh objects, plus trim or buckle objects when asked, parented to bones, or to an unrigged figure"
       ],
       "prerequisites": [
         "fit_to from humanoid-base-mesh; rig it first to attach"
@@ -4444,7 +4489,112 @@
           "name": "OrcPauldron"
         }
       ],
-      "version": 2,
+      "version": 3,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "face-parts",
+      "file": "face_parts.py",
+      "category": "characters",
+      "title": "Eyes and eyebrows",
+      "description": "Add separate eyes and eyebrows to a humanoid from its landmarks, parented to the head bone when rigged.",
+      "tags": [
+        "face",
+        "eyes",
+        "brows",
+        "character",
+        "humanoid"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Humanoid mesh to fit"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "eyes",
+                "brows"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 2,
+            "default": [
+              "eyes"
+            ],
+            "description": "Which parts to add"
+          },
+          "iris_color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB"
+          },
+          "brow_color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB"
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 55,
+            "description": "Object name prefix; default fit_to"
+          }
+        },
+        "required": [
+          "fit_to"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "objects",
+          "materials",
+          "attached_to",
+          "notes"
+        ],
+        "properties": {
+          "objects": {},
+          "materials": {},
+          "attached_to": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds mesh objects and materials, parented to the head bone or to the figure"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh, best with body anatomical; finish shaping it first"
+      ],
+      "examples": [
+        {
+          "fit_to": "Orc",
+          "parts": [
+            "eyes",
+            "brows"
+          ]
+        }
+      ],
+      "version": 1,
       "blender_min": "3.6"
     },
     {
