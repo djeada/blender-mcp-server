@@ -6,6 +6,19 @@ from unittest.mock import MagicMock
 import pytest
 
 
+def test_project_save_reports_clean_before_blender_clears_the_flag(handler, mock_bpy, tmp_path):
+    path = tmp_path / "scene.blend"
+    mock_bpy.data.filepath = ""
+    mock_bpy.data.is_dirty = True  # Blender only clears this in its event loop
+
+    def write(**kwargs):
+        path.write_bytes(b"BLENDER")
+        return {"FINISHED"}
+
+    mock_bpy.ops.wm.save_as_mainfile.side_effect = write
+    assert handler.handle("project.save", {"filepath": str(path)})["dirty"] is False
+
+
 def test_project_validates_extension_overwrite_and_dirty_state(handler, mock_bpy, tmp_path):
     path = tmp_path / "scene.blend"
     path.touch()

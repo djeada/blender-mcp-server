@@ -65,7 +65,8 @@ def save(params: dict, *, policy: "PathPolicy", protect_source: bool = False) ->
     result = bpy.ops.wm.save_as_mainfile(filepath=str(target), check_existing=False)
     if "FINISHED" not in result or not target.is_file():
         raise BridgeError("command_failed", "Blender did not finish saving the project")
-    return get_info({})
+    # Blender clears is_dirty in its event loop, after this handler returns. The file was just written.
+    return {**get_info({}), "dirty": False}
 
 
 def open_project(params: dict, *, policy: "PathPolicy") -> dict:
