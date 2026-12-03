@@ -66,12 +66,15 @@ neither is provided, the request is rejected.
 {
   "id": "req-001",
   "success": false,
-  "error": "NameError: name 'foo' is not defined\n  File \"<mcp-script>\", line 1"
+  "error": "NameError: Blender script failed (script line 1)"
 }
 ```
 
-Errors include the exception type, message, and a condensed traceback that
-omits the bridge internals.
+Errors include the exception type and, when it is known, the failing line of the
+script. The exception message and traceback are withheld, so they cannot leak
+file paths or scene data. Changes made before the failing line are not rolled
+back. To see a message, catch the exception in the script and return it in
+`__result__`.
 
 ---
 

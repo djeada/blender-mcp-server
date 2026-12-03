@@ -9,6 +9,7 @@ import logging
 import math
 import sys
 import time
+import traceback
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+SCRIPT_NAME = "<mcp-script>"
 DEFAULT_SYNC_TIMEOUT = 30
 DEFAULT_ASYNC_TIMEOUT = 300
 MAX_SYNC_TIMEOUT = 300
@@ -103,6 +105,14 @@ def safe_json(value: Any) -> Any:
         return value
     except (TypeError, ValueError):
         return repr(value)
+
+
+def script_line(exc: BaseException) -> int | None:
+    """Return the line of the user's script that failed, without exposing the exception message or paths."""
+    if isinstance(exc, SyntaxError) and exc.filename == SCRIPT_NAME:
+        return exc.lineno
+    lines = [frame.lineno for frame in traceback.extract_tb(exc.__traceback__) if frame.filename == SCRIPT_NAME]
+    return lines[-1] if lines else None
 
 
 class ScriptExecutor:
@@ -190,13 +200,15 @@ class ScriptExecutor:
         sys.settrace(trace_calls)
         try:
             with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
-                exec(compile(code, "<mcp-script>", "exec"), namespace)
+                exec(compile(code, SCRIPT_NAME, "exec"), namespace)
         except BaseException as exc:  # Includes SystemExit/KeyboardInterrupt, which must not reach Blender
             elapsed = time.monotonic() - start
             if isinstance(exc, (ScriptExecutionTimeout, ScriptExecutionCancelled)):
                 error_str = str(exc)
             else:
-                error_str = f"{type(exc).__name__}: Blender script failed"
+                line = script_line(exc)
+                where = f" (script line {line})" if line else ""
+                error_str = f"{type(exc).__name__}: Blender script failed{where}"
             logger.warning("Script execution failed [%s] after %.3fs", request_id or "?", elapsed)
             return {
                 "result": None,

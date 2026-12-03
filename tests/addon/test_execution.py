@@ -58,6 +58,18 @@ class TestPythonExecute:
         assert result["error"] is not None
         assert "ValueError" in result["error"]
         assert "boom" not in result["error"]
+
+    @pytest.mark.parametrize(
+        ("code", "kind", "line"),
+        [
+            ("x = 1\nraise ValueError('boom')", "ValueError", 2),
+            ("def f():\n    raise KeyError('boom')\n\nf()", "KeyError", 2),
+            ("x = 1\ny = 2\nboom boom", "SyntaxError", 3),
+        ],
+    )
+    def test_error_names_the_failing_script_line_only(self, handler, code, kind, line):
+        result = handler.handle("python.execute", {"code": code})
+        assert result["error"] == f"{kind}: Blender script failed (script line {line})"
         assert result["result"] is None
 
     def test_args_passed_to_namespace(self, handler):
