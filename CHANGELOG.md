@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `humanoid-rig` with `ik=true` no longer twists both legs 180 degrees in the rest pose.
+- `blender_project_save` reports `dirty: false` after a successful save.
+- A failed script names its line number; the exception message stays withheld.
+- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
+
 ### Added
 - `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
   and rendering, with `muscle` from 0 to 2. It also gains the `relaxed` pose and the `stance` proportion.

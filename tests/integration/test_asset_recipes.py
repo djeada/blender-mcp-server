@@ -301,3 +301,35 @@ def test_a_sculpted_anatomical_body_can_be_rigged_dressed_and_given_eyes(call):
     assert cuff["objects"] == ["ADCuff", "ADCuff_Trim"] and cuff["closed"]
     _rejected(call, "armor-piece", "span and trim", piece="helmet", fit_to="ADBody", name="ADHat", trim=0.2)
     _rejected(call, "armor-piece", "buckle", piece="helmet", fit_to="ADBody", name="ADHat", buckle=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("IKBlockout", {"preset": "neutral"}),
+        ("IKTPose", {"preset": "brute", "pose": "t_pose"}),
+        ("IKRelaxed", {"preset": "slender", "pose": "relaxed"}),
+        ("IKAnatomical", {"preset": "neutral", "body": "anatomical", "detail": "low"}),
+    ],
+)
+def test_ik_controls_leave_the_rest_pose_unchanged(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 90, 0], **arguments)
+    _run(call, "humanoid-rig", object=name, ik=True)
+    moved = _python(
+        call,
+        f"""
+mesh = bpy.data.objects[{name!r}]
+posed = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+__result__ = max((a.co - b.co).length for a, b in zip(posed.vertices, mesh.data.vertices, strict=True))
+""",
+    )
+    # A leg twisted by a wrong pole angle moves vertices by tens of centimeters.
+    assert moved < 0.005, f"{name}: IK moves the rest pose by {moved:.3f} m"
+
+
+def test_save_reports_clean_and_failed_scripts_name_their_line(call, bridge):
+    _python(call, "bpy.data.objects.new('DirtyMarker', None)\nbpy.ops.ed.undo_push(message='edit')")
+    saved = call("project_save", filepath=str(bridge["tmp"] / "clean-after-save.blend"), overwrite=True)
+    assert saved["dirty"] is False, saved
+    failed = call("python_exec", code="x = 1\nraise RuntimeError('private detail')")
+    assert failed["error"] == "RuntimeError: Blender script failed (script line 2)"

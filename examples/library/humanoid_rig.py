@@ -149,7 +149,8 @@ def make_armature(name, obj, table, marks, ik):
                     constraint.subtarget = f"{limb}_ik.{side}"
                     constraint.pole_target = rig
                     constraint.pole_subtarget = f"{middle}_pole.{side}"
-                    constraint.pole_angle = math.radians(-90)
+                    # Elbow poles sit behind the figure and knee poles in front, so legs need the opposite angle.
+                    constraint.pole_angle = math.radians(-90 if limb == "hand" else 90)
                     constraint.chain_count = 2
     except Exception:
         bpy.data.objects.remove(rig)
