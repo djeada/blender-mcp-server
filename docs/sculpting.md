@@ -62,7 +62,7 @@ Distance through space reaches the other lip, the next finger or the far side of
 
 ## Quality checks
 
-- `sculpt-stroke` reports `affected`, displacement, `symmetry_error` and `quality`: flipped and collapsed faces, the largest edge stretch and new self-intersections (checked up to 50,000 faces).
+- `sculpt-stroke` reports `affected`, displacement, `symmetry_error` and `quality`: flipped and collapsed faces, the largest edge stretch and new self-intersections (checked when the stroke moves at most 200,000 faces, whatever the size of the mesh; `null` otherwise).
 - `shrinkwrap-fit` reports `quality` apart from `deviation`: a close fit can still be folded. `on_failure="reject"` refuses a failed fit and changes nothing.
 - `surface-displace` warns when smoothing moves a vertex more than 2% of the object's diagonal. Use `preserve_volume`.
 - These are geometric checks. They do not say whether a form looks right: capture it.

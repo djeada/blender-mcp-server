@@ -35,7 +35,7 @@ This is **blockout geometry**. It deforms and bakes, and it is a sound start for
 `body="anatomical"` builds the same joint graph as rounded volumes (muscle masses, five fingers and toes, brow, nose, lips and ears), joins them with a voxel remesh, smooths, mirrors and cuts definition lines. Presets, proportions, landmarks and region groups work as for the blockout. `muscle` from 0 to 2 sets bulk and definition, and `ear_size` above 1 makes pointed ears.
 
 - **Use it for** sculpting and renders. It has about 20,000 to 35,000 faces at `detail="low"`, 45,000 to 80,000 at `medium` and 90,000 to 150,000 at `high` for the presets as they are. Larger proportions, or a retry on a finer grid, add faces (a brute with big head, hands and feet reached 123,000 at `medium`).
-- **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` skips its self-intersection check above 50,000 faces, so look at close-up renders.
+- **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` counts new self-intersections, but not ones the mesh already had, so also look at close-up renders (`blender_view_capture` with `focus`).
 - **Order.** Edit proportions with `mode="apply"`, sculpt, commit the layers with `sculpt-layer`, then rig: `humanoid-rig` refuses shape keys.
 - **Welding.** Surfaces that nearly touch can weld in the remesh. The recipe retries on shifted grids, and reports any remaining loops in `notes`. Very fat limbs, or very large hands with a narrow stance, can still weld.
 - It has no eyeballs (`face-parts` adds them), teeth, mouth opening or nails.

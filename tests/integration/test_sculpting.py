@@ -310,3 +310,20 @@ def test_sculpting_works_headlessly(headless_policy):
         )
     )
     assert result["error"] is None and result["result"]["affected"] > 10, result
+
+
+def test_new_self_intersections_are_counted_on_dense_meshes(call):
+    _grid(call, "SXDense", 100, heights=(0.0, 0.2))
+    _python(
+        call,
+        "import bmesh\nmesh = bpy.data.objects['SXDense'].data\nbm = bmesh.new(); bm.from_mesh(mesh)\n"
+        "bmesh.ops.subdivide_edges(bm, edges=bm.edges[:], cuts=4, use_grid_fill=True)\nbm.to_mesh(mesh); bm.free()\n",
+    )
+    pull = {"object": "SXDense", "brush": "grab", "radius": 0.5, "distance": "straight", "dry_run": True}
+    through = _run(call, "sculpt-stroke", path=[[0, 0, 0]], direction=[0, 0, 0.6], **pull)
+    assert through["vertices"] > 50000  # the whole mesh used to be too large to check
+    # The lower sheet is within reach too, so it moves along: only what ends up crossing counts.
+    away = _run(call, "sculpt-stroke", path=[[0, 0, 0.2]], direction=[0, 0, 0.1], **{**pull, "radius": 0.15})
+    assert away["quality"]["self_intersections"] == 0, away["quality"]
+    crossing = _run(call, "sculpt-stroke", path=[[0, 0, 0]], direction=[0, 0, 0.6], **{**pull, "radius": 0.19})
+    assert crossing["quality"]["self_intersections"] > 0, crossing["quality"]
