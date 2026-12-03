@@ -362,3 +362,74 @@ __result__ = {bone.name: bone.matrix.to_quaternion().rotation_difference(
     )
     worst = max(moved, key=lambda name: min(moved[name], 6.2831853 - moved[name]))
     assert min(moved[worst], 6.2831853 - moved[worst]) < 0.02, f"{worst} turns {moved[worst]:.3f} rad with IK on"
+
+
+_WEIGHT_STRAYS = """
+from mathutils import Vector
+mesh = bpy.data.objects[args['name']]
+marks = {key: Vector(value) for key, value in mesh['humanoid_landmarks'].to_dict().items()}
+names = {group.index: group.name for group in mesh.vertex_groups if not group.name.startswith('region.')}
+verts = mesh.data.vertices
+near = [[] for _ in verts]
+for edge in mesh.data.edges:
+    a, b = edge.vertices
+    near[a].append(b)
+    near[b].append(a)
+def weight(i, wanted):
+    return sum(g.weight for g in verts[i].groups if names.get(g.group) in wanted)
+out = {}
+for side in 'LR':
+    wrist, tip = marks['wrist.' + side], marks['fingers_tip.' + side]
+    along = (tip - wrist).normalized()
+    length = (tip - wrist).length
+    # The hand is whatever the surface connects to the fingertips beyond the wrist, however close the thigh is.
+    seen = {min(range(len(verts)), key=lambda i: (verts[i].co - tip).length)}
+    stack = list(seen)
+    while stack:
+        for j in near[stack.pop()]:
+            offset = verts[j].co - wrist
+            if j not in seen and offset.dot(along) > 0.2 * length and offset.length < 1.6 * length:
+                seen.add(j)
+                stack.append(j)
+    body = {f'{bone}.{s}' for bone in ('thigh', 'shin') for s in 'LR'} | {'hips', 'spine'}
+    out['hand.' + side] = [len(seen), max(weight(i, body) for i in seen)]
+chin, brow = marks['chin'], marks['brow']
+height = brow.z - chin.z
+face = [v.index for v in verts
+        if chin.z + 0.1 * height < v.co.z < brow.z and abs(v.co.x) < 0.3 * height and v.co.y < brow.y + 0.3 * height]
+out['face'] = [len(face), min(weight(i, {'head'}) for i in face)]
+__result__ = out
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("WSRelaxed", {"pose": "relaxed", "body": "anatomical"}),
+        ("WSBrute", {"preset": "brute", "pose": "relaxed", "body": "anatomical"}),
+        ("WSBlockout", {"pose": "relaxed"}),
+    ],
+)
+def test_distance_weights_follow_the_surface_at_the_hands_and_face(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 140, 0], uv=False, **arguments)
+    # Thick thighs next to the hands, as on a re-proportioned figure: by distance alone the fingers belong to the legs.
+    _python(
+        call,
+        """
+mesh = bpy.data.objects[args['name']]
+radii = mesh['humanoid_radii'].to_dict()
+for key in radii:
+    if key.split('.')[0] in ('hip', 'knee'):
+        radii[key] *= 2.6
+mesh['humanoid_radii'] = radii
+__result__ = True
+""",
+        name=name,
+    )
+    _run(call, "humanoid-rig", object=name)
+    found = _python(call, _WEIGHT_STRAYS, name=name)
+    for hand in ("hand.L", "hand.R"):
+        count, on_body = found[hand]
+        assert count > 20 and on_body < 0.01, found
+    count, on_head = found["face"]
+    assert count > 0 and on_head > 0.85, found

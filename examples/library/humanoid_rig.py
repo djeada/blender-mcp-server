@@ -19,8 +19,10 @@ suffixes. Every bone's Z axis points forward (-Y), or up for the feet and toes, 
 rotate symmetrically. The rest pose is the mesh's own pose. The mesh is parented to the armature
 with an Armature modifier first in its stack; vertex groups are named after the bones.
 
-Distance weights are deterministic but not production quality: armpits, groin, the neck and
-the thumb usually need manual cleanup, and nothing prevents candy-wrapper twisting at the wrist.
+Distance weights follow the surface, so a hand resting beside a thigh stays with the arm, and a vertex
+only blends bones at most two joints apart. They are deterministic but not production quality: armpits,
+groin, the neck and the thumb usually need manual cleanup, and nothing prevents candy-wrapper twisting at
+the wrist.
 Refused when the mesh already has an Armature modifier, a parent, or shape keys.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
@@ -28,6 +30,7 @@ Invalid input returns {"recipe_error": reason} and changes nothing.
 import math
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 MAX_VERTICES = 200000
@@ -66,27 +69,107 @@ def bone_table(marks, radii):
     return table
 
 
-def segment_distance(point, a, b):
+def segment_distances(points, a, b):
+    """Distance from every row of points to the segment from a to b."""
+    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
     ab = b - a
-    t = 0.0 if ab.length_squared == 0 else max(0.0, min(1.0, (point - a).dot(ab) / ab.length_squared))
-    return (point - (a + ab * t)).length
+    length = float(ab @ ab)
+    t = np.clip((points - a) @ ab / length, 0.0, 1.0) if length else np.zeros(len(points))
+    return np.linalg.norm(points - a - t[:, None] * ab, axis=1)
+
+
+def bone_scores(points, table, marks, radii):
+    """Distance over thickness from every vertex (row) to every bone (column)."""
+    columns = []
+    for bone, head, tail, _parent in table:
+        score = segment_distances(points, marks[head], marks[tail]) / max(1e-4, (radii[head] + radii[tail]) / 2)
+        if bone == "head":  # the face and jaw hang forward of the skull's axis, close to the neck
+            for start, end, radius in (("jaw", "chin", "jaw"), ("brow", "chin", "head")):
+                if start in marks and end in marks and radius in radii:
+                    reach = max(1e-4, radii[radius] * 0.8)
+                    np.minimum(score, segment_distances(points, marks[start], marks[end]) / reach, out=score)
+        columns.append(score)
+    return np.stack(columns, axis=1)
+
+
+def related_bones(table):
+    """Which bones may share a vertex: those at most two joints apart in the skeleton."""
+    index = {bone: i for i, (bone, *_rest) in enumerate(table)}
+    near = np.eye(len(table), dtype=bool)
+    for bone, _head, _tail, parent in table:
+        if parent:
+            near[index[bone], index[parent]] = near[index[parent], index[bone]] = True
+    return (near.astype(int) @ near.astype(int)) > 0
+
+
+def connected_labels(labels, a, b):
+    """Name each run of connected vertices with the same label by its smallest vertex index."""
+    same = labels[a] == labels[b]
+    a, b = a[same], b[same]
+    part = np.arange(len(labels))
+    while True:
+        before = part.copy()
+        np.minimum.at(part, part[a], part[b])
+        np.minimum.at(part, part[b], part[a])
+        while not np.array_equal(part, part[part]):
+            part = part[part]
+        if np.array_equal(part, before):
+            return part
+
+
+def follow_surface(owners, scores, related, a, b):
+    """Relabel patches that the surface does not connect to their bone's part of the skeleton.
+
+    Straight-line distance gives fingers resting beside a thigh to the leg. Such a patch is not the bone's
+    largest one and borders only unrelated bones, so it takes the bones of its neighbours instead.
+    """
+    part = connected_labels(owners, a, b)
+    size = np.bincount(part, minlength=len(owners))
+    largest = np.zeros(scores.shape[1], dtype=int)
+    np.maximum.at(largest, owners, size[part])
+    border = owners[a] != owners[b]
+    ends = np.concatenate([a[border], b[border]]), np.concatenate([b[border], a[border]])
+    bordering = np.bincount(part[ends[0]], minlength=len(owners))
+    friendly = np.bincount(part[ends[0]], weights=related[owners[ends[0]], owners[ends[1]]], minlength=len(owners))
+    stray = (size[part] < largest[owners]) & (bordering[part] > 0) & (friendly[part] < 0.05 * bordering[part])
+    owners = owners.copy()
+    both = np.concatenate([a, b]), np.concatenate([b, a])
+    while stray.any():
+        edge = stray[both[0]] & ~stray[both[1]]
+        if not edge.any():
+            break
+        vertex, label = both[0][edge], owners[both[1][edge]]
+        order = np.lexsort((scores[vertex, label], vertex))  # the nearest of the neighbouring bones
+        vertex, label = vertex[order], label[order]
+        first = np.concatenate([[True], vertex[1:] != vertex[:-1]])
+        owners[vertex[first]] = label[first]
+        stray[vertex[first]] = False
+    return owners
 
 
 def distance_weights(mesh, table, marks, radii, limit):
     """Soft-min of distance over thickness: one bone inside a limb, blended across joints."""
-    bones = [
-        (bone, Vector(marks[head]), Vector(marks[tail]), max(1e-4, (radii[head] + radii[tail]) / 2))
-        for bone, head, tail, _parent in table
+    points = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3).astype(float)
+    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
+    mesh.edges.foreach_get("vertices", edges)
+    a, b = edges.reshape(-1, 2).T.astype(int)
+    table = sorted(table)  # ties between equally near bones go to the first name
+    scores = bone_scores(points, table, marks, radii)
+    related = related_bones(table)
+    owners = follow_surface(np.argmin(scores, axis=1), scores, related, a, b)
+    allowed = np.where(related[owners], scores, np.inf)
+    nearest = np.argsort(allowed, axis=1, kind="stable")[:, :limit]
+    chosen = np.take_along_axis(allowed, nearest, axis=1)
+    raw = np.exp(-SHARPNESS * (chosen - chosen[:, :1]))
+    raw[raw <= 0.01] = 0.0
+    raw /= raw.sum(axis=1, keepdims=True)
+    names = [bone for bone, *_rest in table]
+    return [
+        [(names[bone], weight) for bone, weight in zip(bones, weights, strict=True) if weight > 0]
+        for bones, weights in zip(nearest.tolist(), raw.tolist(), strict=True)
     ]
-    result = []
-    for vertex in mesh.vertices:
-        scores = sorted((segment_distance(vertex.co, a, b) / r, bone) for bone, a, b, r in bones)[:limit]
-        best = scores[0][0]
-        raw = [(bone, math.exp(-SHARPNESS * (score - best))) for score, bone in scores]
-        raw = [(bone, w) for bone, w in raw if w > 0.01]
-        total = sum(w for _b, w in raw)
-        result.append([(bone, w / total) for bone, w in raw])
-    return result
 
 
 def _rest_pole_angle(upper, lower, pole):
