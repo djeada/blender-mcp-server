@@ -28,6 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 SCRIPT_NAME = "<mcp-script>"
+MAX_ERROR_MESSAGE = 500
 DEFAULT_SYNC_TIMEOUT = 30
 DEFAULT_ASYNC_TIMEOUT = 300
 MAX_SYNC_TIMEOUT = 300
@@ -108,11 +109,28 @@ def safe_json(value: Any) -> Any:
 
 
 def script_line(exc: BaseException) -> int | None:
-    """Return the line of the user's script that failed, without exposing the exception message or paths."""
+    """Return the line of the user's script that failed."""
     if isinstance(exc, SyntaxError) and exc.filename == SCRIPT_NAME:
         return exc.lineno
     lines = [frame.lineno for frame in traceback.extract_tb(exc.__traceback__) if frame.filename == SCRIPT_NAME]
     return lines[-1] if lines else None
+
+
+def describe_failure(exc: BaseException) -> tuple[str, str]:
+    """Return the caller's error text, with the exception message, and a summary without it.
+
+    The summary goes to the status report and the add-on panel, which others can see, so it carries no script data.
+    """
+    kind = type(exc).__name__
+    line = script_line(exc)
+    where = f" (script line {line})" if line else ""
+    try:
+        message = exc.msg if isinstance(exc, SyntaxError) else str(exc)
+        message = truncate(" ".join(str(message).split()), MAX_ERROR_MESSAGE)
+    except BaseException:  # a script's own exception type may fail to print
+        message = ""
+    summary = f"{kind}: Blender script failed{where}"
+    return (f"{kind}: {message}{where}" if message else summary), summary
 
 
 class ScriptExecutor:
@@ -204,17 +222,17 @@ class ScriptExecutor:
         except BaseException as exc:  # Includes SystemExit/KeyboardInterrupt, which must not reach Blender
             elapsed = time.monotonic() - start
             if isinstance(exc, (ScriptExecutionTimeout, ScriptExecutionCancelled)):
-                error_str = str(exc)
+                error_str = summary = str(exc)
             else:
-                line = script_line(exc)
-                where = f" (script line {line})" if line else ""
-                error_str = f"{type(exc).__name__}: Blender script failed{where}"
+                sys.settrace(previous_trace)  # formatting the message must not hit the timeout again
+                error_str, summary = describe_failure(exc)
             logger.warning("Script execution failed [%s] after %.3fs", request_id or "?", elapsed)
             return {
                 "result": None,
                 "stdout": stdout_buf.getvalue(),
                 "stderr": stderr_buf.getvalue(),
                 "error": error_str,
+                "error_summary": summary,
                 "duration_seconds": round(elapsed, 4),
                 "timed_out": isinstance(exc, ScriptExecutionTimeout),
                 "cancelled": isinstance(exc, ScriptExecutionCancelled),
@@ -254,12 +272,13 @@ class ScriptExecutor:
 
         namespace = self.make_namespace(args)
         result = self.run_code(code, namespace, timeout_seconds, request_id, cancel_event=None)
+        summary = result.pop("error_summary", None)
 
         self.last_execution = {
             "request_id": request_id,
             "source": source_label,
             "status": "error" if result.get("error") else "ok",
             "duration_seconds": result.get("duration_seconds"),
-            "error_summary": (truncate(result["error"], 200) if result.get("error") else None),
+            "error_summary": truncate(summary, 200) if summary else None,
         }
         return result

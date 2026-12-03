@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
   fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
 - `blender_project_save` reports `dirty: false` after a successful save.
-- A failed script names its line number; the exception message stays withheld.
+- A failed script reports the exception message and line number to the caller; the status report and add-on panel
+  leave the message out.
 - `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
 
 ### Added

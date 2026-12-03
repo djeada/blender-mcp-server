@@ -327,12 +327,12 @@ __result__ = max((a.co - b.co).length for a, b in zip(posed.vertices, mesh.data.
     assert moved < 0.005, f"{name}: IK moves the rest pose by {moved:.3f} m"
 
 
-def test_save_reports_clean_and_failed_scripts_name_their_line(call, bridge):
+def test_save_reports_clean_and_failed_scripts_say_why(call, bridge):
     _python(call, "bpy.data.objects.new('DirtyMarker', None)\nbpy.ops.ed.undo_push(message='edit')")
     saved = call("project_save", filepath=str(bridge["tmp"] / "clean-after-save.blend"), overwrite=True)
     assert saved["dirty"] is False, saved
     failed = call("python_exec", code="x = 1\nraise RuntimeError('private detail')")
-    assert failed["error"] == "RuntimeError: Blender script failed (script line 2)"
+    assert failed["error"] == "RuntimeError: private detail (script line 2)"
 
 
 def test_ik_keeps_the_rest_pose_when_elbows_and_knees_bend_off_axis(call):

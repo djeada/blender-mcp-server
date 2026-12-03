@@ -66,15 +66,15 @@ neither is provided, the request is rejected.
 {
   "id": "req-001",
   "success": false,
-  "error": "NameError: Blender script failed (script line 1)"
+  "error": "NameError: name 'foo' is not defined (script line 1)"
 }
 ```
 
-Errors include the exception type and, when it is known, the failing line of the
-script. The exception message and traceback are withheld, so they cannot leak
-file paths or scene data. Changes made before the failing line are not rolled
-back. To see a message, catch the exception in the script and return it in
-`__result__`.
+Errors include the exception type, its message as one line of at most 500
+characters and, when it is known, the failing line of the script. There is no
+traceback. The status report and the add-on panel keep the type and line but not
+the message, which may hold file paths or scene data. Changes made before the
+failing line are not rolled back.
 
 ---
 

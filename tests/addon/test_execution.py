@@ -56,20 +56,31 @@ class TestPythonExecute:
             },
         )
         assert result["error"] is not None
-        assert "ValueError" in result["error"]
-        assert "boom" not in result["error"]
+        assert result["error"] == "ValueError: boom (script line 1)"
+        assert "error_summary" not in result
+
+    def test_status_summary_leaves_out_the_exception_message(self, handler):
+        handler.handle("python.execute", {"code": "raise ValueError('private detail')"})
+        summary = handler.executor.last_execution["error_summary"]
+        assert summary == "ValueError: Blender script failed (script line 1)"
+
+    def test_error_message_is_one_bounded_line(self, handler):
+        result = handler.handle("python.execute", {"code": "raise RuntimeError('a\\nb' + 'x' * 2000)"})
+        assert result["error"].startswith("RuntimeError: a bxxx") and "\n" not in result["error"]
+        assert len(result["error"]) < 600
 
     @pytest.mark.parametrize(
         ("code", "kind", "line"),
         [
-            ("x = 1\nraise ValueError('boom')", "ValueError", 2),
-            ("def f():\n    raise KeyError('boom')\n\nf()", "KeyError", 2),
-            ("x = 1\ny = 2\nboom boom", "SyntaxError", 3),
+            ("x = 1\nraise ValueError('boom')", "ValueError: boom", 2),
+            ("def f():\n    raise KeyError('boom')\n\nf()", "KeyError: 'boom'", 2),
+            ("x = 1\ny = 2\nboom boom", "SyntaxError: invalid syntax", 3),
+            ("raise ValueError", "ValueError: Blender script failed", 1),
         ],
     )
-    def test_error_names_the_failing_script_line_only(self, handler, code, kind, line):
+    def test_error_names_the_failing_script_line(self, handler, code, kind, line):
         result = handler.handle("python.execute", {"code": code})
-        assert result["error"] == f"{kind}: Blender script failed (script line {line})"
+        assert result["error"] == f"{kind} (script line {line})"
         assert result["result"] is None
 
     def test_args_passed_to_namespace(self, handler):
