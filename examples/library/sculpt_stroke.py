@@ -46,15 +46,17 @@ Invalid input returns {"recipe_error": reason} and changes nothing.
 import heapq
 import math
 import time
+from itertools import chain
 
 import bpy
+import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.kdtree import KDTree
 
 MAX_PATH = 64
 MAX_SAMPLES = 512
-MAX_INTERSECTION_FACES = 50000
+MAX_INTERSECTION_FACES = 200000  # moved faces, not faces in the mesh
 BRUSHES = ("draw", "inflate", "crease", "grab", "flatten", "smooth")
 FALLOFFS = {
     "smooth": lambda t: 1 - t * t * (3 - 2 * t),
@@ -342,15 +344,41 @@ def stroke_offsets(brush, path, radius, positions, faces, normals, weights, valu
     return {i: current[i] - positions[i] for i in weights}
 
 
-def intersections(faces, positions):
-    """Pairs of faces that cross without sharing a vertex."""
-    tree = BVHTree.FromPolygons(positions, faces)
-    if tree is None:
+def corner_table(mesh):
+    """Each face's vertex indices as one row, padded with -1."""
+    count = len(mesh.polygons)
+    starts, sides = np.empty(count, dtype=np.int32), np.empty(count, dtype=np.int32)
+    mesh.polygons.foreach_get("loop_start", starts)
+    mesh.polygons.foreach_get("loop_total", sides)
+    corners = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("vertex_index", corners)
+    table = np.full((count, int(sides.max(initial=1))), -1, dtype=np.int32)
+    column = np.arange(int(sides.sum())) - np.repeat(np.cumsum(sides) - sides, sides)
+    table[np.repeat(np.arange(count), sides), column] = corners[np.repeat(starts, sides) + column]
+    return table
+
+
+def intersections(faces, table, positions, changed):
+    """Pairs of faces that cross without sharing a vertex, at least one of them in changed."""
+    moved = BVHTree.FromPolygons(positions, [faces[n] for n in changed])
+    whole = BVHTree.FromPolygons(positions, faces)
+    if moved is None or whole is None:
         return 0
-    return sum(1 for a, b in tree.overlap(tree) if a < b and not set(faces[a]) & set(faces[b]))
+    found = moved.overlap(whole)
+    pairs = np.fromiter(chain.from_iterable(found), np.int64, 2 * len(found)).reshape(-1, 2)
+    first, second = np.asarray(changed, dtype=np.int64)[pairs[:, 0]], pairs[:, 1]
+    inside = np.zeros(len(faces), dtype=bool)
+    inside[changed] = True
+    # A pair of two changed faces is found from both sides; count it once.
+    once = (first != second) & (~inside[second] | (first < second))
+    ours, theirs = table[first[once]], table[second[once]]
+    shared = np.zeros(len(ours), dtype=bool)
+    for column in range(table.shape[1]):
+        shared |= ((ours == theirs[:, column : column + 1]) & (ours >= 0)).any(axis=1)
+    return int(np.count_nonzero(~shared))
 
 
-def quality(faces, edges, before, after, touched):
+def quality(faces, table, edges, before, after, touched):
     """What the edit did to the faces and edges it moved."""
     changed = [n for n, face in enumerate(faces) if any(i in touched for i in face)]
     old = face_vectors([faces[n] for n in changed], before)
@@ -363,9 +391,10 @@ def quality(faces, edges, before, after, touched):
             length = (before[a] - before[b]).length
             if length > 1e-9:
                 stretch = max(stretch, (after[a] - after[b]).length / length)
+    # Only a face that moved can start crossing another, so the check is limited by the edit, not the mesh.
     crossing = None
-    if len(faces) <= MAX_INTERSECTION_FACES:
-        crossing = max(0, intersections(faces, after) - intersections(faces, before))
+    if len(changed) <= MAX_INTERSECTION_FACES:
+        crossing = max(0, intersections(faces, table, after, changed) - intersections(faces, table, before, changed))
     return {
         "flipped_faces": flipped,
         "collapsed_faces": collapsed,
@@ -493,7 +522,7 @@ def stroke(params):
     after = list(positions)
     for i, offset in offsets.items():
         after[i] = positions[i] + offset
-    report = quality(faces, edges, positions, after, set(offsets))
+    report = quality(faces, corner_table(mesh), edges, positions, after, set(offsets))
 
     if len(offsets) < 12:
         warnings.append(f"Only {len(offsets)} vertices are in reach; refine this area with sculpt-refine for detail")

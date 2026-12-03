@@ -66,12 +66,15 @@ neither is provided, the request is rejected.
 {
   "id": "req-001",
   "success": false,
-  "error": "NameError: name 'foo' is not defined\n  File \"<mcp-script>\", line 1"
+  "error": "NameError: name 'foo' is not defined (script line 1)"
 }
 ```
 
-Errors include the exception type, message, and a condensed traceback that
-omits the bridge internals.
+Errors include the exception type, its message as one line of at most 500
+characters and, when it is known, the failing line of the script. There is no
+traceback. The status report and the add-on panel keep the type and line but not
+the message, which may hold file paths or scene data. Changes made before the
+failing line are not rolled back.
 
 ---
 

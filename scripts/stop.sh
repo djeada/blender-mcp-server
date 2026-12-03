@@ -5,7 +5,7 @@ set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
-PID_FILE="${STATE_DIR}/blender.pid"
+PID_FILE="${BLENDER_PID_FILE}"
 if [ ! -f "${PID_FILE}" ]; then
     log "No Blender started by start.sh is recorded"
     exit 0

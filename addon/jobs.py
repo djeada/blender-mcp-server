@@ -112,6 +112,7 @@ class JobManager:
             job_id,
             cancel_event=cancel_event,
         )
+        summary = result.pop("error_summary", None)
         push_undo_step("python.execute_async")
 
         with self._lock:
@@ -134,7 +135,7 @@ class JobManager:
             "source": "async job",
             "status": job["status"],
             "duration_seconds": round(elapsed, 4),
-            "error_summary": truncate(job["error"], 200) if job.get("error") else None,
+            "error_summary": truncate(summary, 200) if summary else None,
         }
 
     def invalidate_queued(self, reason: str) -> None:

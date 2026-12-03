@@ -6,6 +6,7 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 |---|---|---|
 | `humanoid-base-mesh` | Closed, symmetric humanoid with UVs, landmarks and region groups; light or anatomical | New object |
 | `humanoid-proportions` | Scale, move or inflate named regions, mirrored | Shape key, or vertices and landmarks |
+| `humanoid-joints` | Place joints at given positions, for example to match a reference | Vertices and landmarks |
 | `humanoid-rig` | Armature from the landmarks, distance weights, optional IK | New armature; groups, modifier and parent on the mesh |
 | `rig-inspect` | Armature binding, bone and group references, weights | Nothing |
 | `rig-pose-test` | Test poses with collapse, stretch, fold and volume measures | Nothing, or an action |
@@ -35,7 +36,7 @@ This is **blockout geometry**. It deforms and bakes, and it is a sound start for
 `body="anatomical"` builds the same joint graph as rounded volumes (muscle masses, five fingers and toes, brow, nose, lips and ears), joins them with a voxel remesh, smooths, mirrors and cuts definition lines. Presets, proportions, landmarks and region groups work as for the blockout. `muscle` from 0 to 2 sets bulk and definition, and `ear_size` above 1 makes pointed ears.
 
 - **Use it for** sculpting and renders. It has about 20,000 to 35,000 faces at `detail="low"`, 45,000 to 80,000 at `medium` and 90,000 to 150,000 at `high` for the presets as they are. Larger proportions, or a retry on a finer grid, add faces (a brute with big head, hands and feet reached 123,000 at `medium`).
-- **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` skips its self-intersection check above 50,000 faces, so look at close-up renders.
+- **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` counts new self-intersections, but not ones the mesh already had, so also look at close-up renders (`blender_view_capture` with `focus`).
 - **Order.** Edit proportions with `mode="apply"`, sculpt, commit the layers with `sculpt-layer`, then rig: `humanoid-rig` refuses shape keys.
 - **Welding.** Surfaces that nearly touch can weld in the remesh. The recipe retries on shifted grids, and reports any remaining loops in `notes`. Very fat limbs, or very large hands with a narrow stance, can still weld.
 - It has no eyeballs (`face-parts` adds them), teeth, mouth opening or nails.
@@ -51,6 +52,17 @@ Poses are `a_pose`, `t_pose` and `relaxed`, whose arms hang near the sides witho
  "edits": [{"region": "jaw", "scale": [1.3, 1.1, 1]}, {"region": "upper_arm", "inflate": 0.01},
            {"region": "hand", "scale": 1.2}]}
 ```
+
+## Placing joints
+
+`humanoid-joints` takes positions for joints and bends the mesh so they land there, for example to match a drawing. Positions are in object space; `humanoid-rig`'s bones run between the same names. A paired name such as `elbow` gives the left (+X) joint and mirrors it, and `elbow.R` sets one side. Joints you leave out move along with the joint before them, so place every joint you care about.
+
+```text
+blender_view_capture                {"object": "Orc", "views": ["front"], "reference": {"filepath": "//reference.png"}}
+blender_recipe_run humanoid-joints  {"object": "Orc", "joints": {"shoulder": [0.24, 0, 1.46], "elbow": [0.44, 0, 1.2], "wrist": [0.52, -0.05, 0.93]}}
+```
+
+Bones turn and change length, while cross-sections keep their thickness; use `humanoid-proportions` for bulk. Run it before `humanoid-rig`, armor and shape keys.
 
 ## Rig and weights
 
@@ -70,7 +82,7 @@ The thresholds flag likely problems. They do not judge the look, so render the p
 
 `armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
 
-On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
+On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. For a belt, `level` sets where its middle sits (0 at the pelvis, 1 at the spine landmark) and `width` multiplies the band's height. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
 
 ## Face parts
 

@@ -45,7 +45,8 @@ def image_content(report: dict[str, Any]) -> list[types.TextContent | types.Imag
         "shows materials, 'wireframe' shows topology. For material views, lighting='world' or 'scene' previews the "
         "project's own environment and lights. include_images=false returns framing data, or file paths with save_directory, for "
         "clients that cannot view images. In material mode, statistics adds luminance "
-        "data and variants adds A/B renders made on copies."
+        "data and variants adds A/B renders made on copies. focus={center, radius} frames that world region; "
+        "reference={filepath, opacity, scale, offset} blends a picture over each view."
     ),
     structured_output=False,
 )
@@ -64,6 +65,8 @@ async def view_capture(
     max_bytes: int | None = None,
     statistics: bool = False,
     variants: Annotated[list[Variant] | None, Field(max_length=4)] = None,
+    focus: dict[str, Any] | None = None,
+    reference: dict[str, Any] | None = None,
     transport: Transport = "bridge",
     blend_file: str | None = None,
     factory_startup: bool | None = None,
@@ -86,6 +89,10 @@ async def view_capture(
         params["statistics"] = True
     if variants:
         params["variants"] = [Variant.model_validate(variant).model_dump(exclude_none=True) for variant in variants]
+    if focus:
+        params["focus"] = focus
+    if reference:
+        params["reference"] = reference
     if transport == "headless":
         executor = await headless_executor(ctx, "view.capture")
         report = await executor.execute_command(

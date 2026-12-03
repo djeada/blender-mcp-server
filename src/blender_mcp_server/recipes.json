@@ -2681,7 +2681,7 @@
           }
         }
       ],
-      "version": 3,
+      "version": 4,
       "blender_min": "3.6"
     },
     {
@@ -2801,6 +2801,97 @@
       "blender_min": "3.6"
     },
     {
+      "id": "humanoid-joints",
+      "file": "humanoid_joints.py",
+      "category": "characters",
+      "title": "Place humanoid joints",
+      "description": "Move a humanoid's joints to given positions, for example to match a reference, and bend the mesh and landmarks to follow.",
+      "tags": [
+        "humanoid",
+        "joint",
+        "pose",
+        "reference",
+        "landmark",
+        "proportions",
+        "limbs",
+        "deform"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Unrigged mesh with humanoid landmarks"
+          },
+          "joints": {
+            "type": "object",
+            "description": "Joint to [x,y,z], object space: pelvis, spine, chest, upper_chest, neck_top, crown_top, clavicle, shoulder, elbow, wrist, thumb, thumb_tip, fingers_tip, hip, knee, ankle, ball, toe. Paired names: left (+X) position, mirrored; or add .L/.R"
+          }
+        },
+        "required": [
+          "object",
+          "joints"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "moved",
+          "joints",
+          "affected",
+          "max_displacement",
+          "max_edge_stretch",
+          "symmetry_error",
+          "warnings"
+        ],
+        "properties": {
+          "name": {},
+          "moved": {},
+          "joints": {},
+          "affected": {},
+          "max_displacement": {},
+          "max_edge_stretch": {},
+          "symmetry_error": {},
+          "warnings": {}
+        }
+      },
+      "side_effects": [
+        "Moves the mesh's vertices and stored landmarks"
+      ],
+      "prerequisites": [
+        "A mesh from humanoid-base-mesh without shape keys or armature",
+        "Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Orc",
+          "joints": {
+            "shoulder": [
+              0.24,
+              0.0,
+              1.46
+            ],
+            "elbow": [
+              0.44,
+              0.0,
+              1.2
+            ],
+            "wrist": [
+              0.52,
+              -0.05,
+              0.93
+            ]
+          }
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
       "id": "humanoid-rig",
       "file": "humanoid_rig.py",
       "category": "characters",
@@ -2896,7 +2987,7 @@
           "ik": true
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -3101,7 +3192,7 @@
           ]
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -4439,6 +4530,18 @@
             "maximum": 1,
             "description": "bracer, greave: fur roll thickness; 0 for none"
           },
+          "level": {
+            "type": "number",
+            "minimum": -0.5,
+            "maximum": 1.5,
+            "description": "belt: middle between pelvis (0) and spine (1); default 0.5"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 0.25,
+            "maximum": 3,
+            "description": "belt: band height multiplier; default 1"
+          },
           "buckle": {
             "type": "boolean",
             "default": false,
@@ -4489,7 +4592,7 @@
           "name": "OrcPauldron"
         }
       ],
-      "version": 3,
+      "version": 4,
       "blender_min": "3.6"
     },
     {
@@ -4847,7 +4950,7 @@
           "symmetry": "x"
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {

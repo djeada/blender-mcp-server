@@ -20,18 +20,18 @@ does not matter. Each measure compares the posed mesh with the rest pose: collap
 over 75% of their area, stretched edges grew over 60%, folded faces turned against their
 neighbours, and volume_ratio is the closed volume after / before. Status is warning when any of
 these crosses its threshold; it does not judge the look, so render the poses too.
-Bone constraints (IK) are muted while measuring and restored after. Refused over 100000 vertices.
+Bone constraints (IK) are muted while measuring and restored after. Refused over 500000 vertices.
 Without keyframes the bones' transforms are restored, also on failure.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
 import math
 
-import bmesh
 import bpy
+import numpy as np
 from mathutils import Quaternion, Vector
 
-MAX_VERTICES = 100000
+MAX_VERTICES = 500000
 FORWARD, BACK, UP = Vector((0, -1, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 # pose: [(bone without side, motion of the bone's tail, degrees)]; "twist" turns about the bone itself.
 POSES = {
@@ -76,26 +76,44 @@ def rotation(rig, pose_bone, motion, degrees):
     return Quaternion(local, angle)
 
 
+def pulled(collection, attribute, kind, width=1):
+    values = np.empty(len(collection) * width, dtype=kind)
+    collection.foreach_get(attribute, values)
+    return values.reshape(-1, width) if width > 1 else values
+
+
 def measure(mesh):
-    bm = bmesh.new()
-    try:
-        bm.from_mesh(mesh)
-        bm.normal_update()
-        closed = all(edge.is_manifold for edge in bm.edges)
-        volume = bm.calc_volume(signed=True) if closed else None
-        areas = [face.calc_area() for face in bm.faces]
-        lengths = [edge.calc_length() for edge in bm.edges]
-        folded = set()
-        for face in bm.faces:
-            near = {other for edge in face.edges for other in edge.link_faces if other is not face}
-            if near:
-                average = sum((other.normal for other in near), Vector())
-                if average.length > 1e-9 and face.normal.dot(average) < 0:
-                    folded.add(face.index)
-        positions = [vertex.co.copy() for vertex in bm.verts]
-        return {"areas": areas, "lengths": lengths, "folded": folded, "volume": volume, "positions": positions}
-    finally:
-        bm.free()
+    """Measure whole arrays at a time: scripts run traced, which makes Python loops over a dense mesh too slow."""
+    positions = pulled(mesh.vertices, "co", np.float32, 3).astype(float)
+    ends = pulled(mesh.edges, "vertices", np.int32, 2)
+    areas = pulled(mesh.polygons, "area", np.float32).astype(float)
+    normals = pulled(mesh.polygons, "normal", np.float32, 3).astype(float)
+    sides = pulled(mesh.polygons, "loop_total", np.int32)
+    edge_of_loop = pulled(mesh.loops, "edge_index", np.int32)
+    face_of_loop = np.repeat(np.arange(len(sides)), sides)
+    uses = np.bincount(edge_of_loop, minlength=len(ends))
+    # Pairs of faces that share an edge: neighbours in a list of loops sorted by edge.
+    order = np.argsort(edge_of_loop, kind="stable")
+    edge, face = edge_of_loop[order], face_of_loop[order]
+    pairs = [np.empty((0, 2), dtype=np.int64)]
+    for step in range(1, int(uses.max(initial=1))):
+        same = edge[step:] == edge[:-step]
+        pairs.append(np.stack([face[:-step][same], face[step:][same]], axis=1))
+    pairs = np.concatenate(pairs)
+    pairs = np.unique(np.concatenate([pairs, pairs[:, ::-1]]), axis=0)
+    pairs = pairs[pairs[:, 0] != pairs[:, 1]]
+    around = np.zeros_like(normals)
+    np.add.at(around, pairs[:, 0], normals[pairs[:, 1]])
+    count = np.maximum(np.bincount(pairs[:, 0], minlength=len(sides)), 1)
+    average = around / count[:, None]
+    folded = (np.linalg.norm(average, axis=1) > 1e-9) & (np.einsum("ij,ij->i", normals, average) < 0)
+    volume = None
+    if np.all(uses == 2):
+        mesh.calc_loop_triangles()
+        corners = positions[pulled(mesh.loop_triangles, "vertices", np.int32, 3)]
+        volume = float(np.einsum("ij,ij->i", corners[:, 0], np.cross(corners[:, 1], corners[:, 2])).sum() / 6)
+    lengths = np.linalg.norm(positions[ends[:, 0]] - positions[ends[:, 1]], axis=1)
+    return {"areas": areas, "lengths": lengths, "folded": folded, "volume": volume, "positions": positions}
 
 
 def evaluated(obj):
@@ -110,20 +128,20 @@ def evaluated(obj):
 
 
 def compare(rest, posed):
-    ratios = [p / r for r, p in zip(rest["areas"], posed["areas"], strict=True) if r > 1e-12]
-    stretched = sum(1 for r, p in zip(rest["lengths"], posed["lengths"], strict=True) if r > 1e-9 and p / r > 1.6)
-    collapsed = sum(1 for ratio in ratios if ratio < 0.25)
-    folded = len(posed["folded"] - rest["folded"])
+    sized = rest["areas"] > 1e-12
+    ratios = posed["areas"][sized] / rest["areas"][sized]
+    real = rest["lengths"] > 1e-9
+    stretched = int(np.count_nonzero(posed["lengths"][real] / rest["lengths"][real] > 1.6))
+    collapsed = int(np.count_nonzero(ratios < 0.25))
+    folded = int(np.count_nonzero(posed["folded"] & ~rest["folded"]))
     volume_ratio = None
     if rest["volume"] and posed["volume"] is not None:
         volume_ratio = round(posed["volume"] / rest["volume"], 4)
-    displacement = max(
-        ((p - r).length for r, p in zip(rest["positions"], posed["positions"], strict=True)), default=0.0
-    )
+    displacement = float(np.linalg.norm(posed["positions"] - rest["positions"], axis=1).max(initial=0.0))
     flagged = collapsed or stretched or folded or (volume_ratio is not None and not 0.85 <= volume_ratio <= 1.15)
     return {
         "max_displacement": round(displacement, 5),
-        "area_ratio_min": round(min(ratios), 4) if ratios else None,
+        "area_ratio_min": round(float(ratios.min()), 4) if len(ratios) else None,
         "collapsed_faces": collapsed,
         "stretched_edges": stretched,
         "folded_faces": folded,

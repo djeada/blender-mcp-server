@@ -240,7 +240,7 @@ Every script execution is logged with:
 - **Source** — `inline` or the script file path (truncated in logs)
 - **Duration** — wall-clock seconds
 - **Status** — `ok`, `error`, `succeeded`, `failed`, `cancelled`
-- **Error summary** — first line of traceback on failure
+- **Error summary** — exception type and failing script line, without the message the caller receives
 
 The add-on's UI panel shows the last execution status, making it visible inside
 Blender for debugging.

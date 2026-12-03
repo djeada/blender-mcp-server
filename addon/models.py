@@ -503,6 +503,8 @@ class ViewCaptureParams(BridgeParams):
         "max_bytes": field("int", 4_000_000, ge=10_000, le=5_000_000),
         "statistics": field("bool", False),
         "variants": field("list", allow_none=True),
+        "focus": field("dict", allow_none=True),
+        "reference": field("dict", allow_none=True),
     }
 
 

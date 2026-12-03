@@ -7,7 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- `humanoid-rig` distance weights keep the back of the skull on the head bone.
+- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
+  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
+  The same arguments therefore give a different shape than before.
+- `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
+  checked too (up to 200,000 moved faces).
+- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
+  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
+- `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
+- `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
+  fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
+- `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
+  chin follow the head instead of the neck.
+- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
+- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
+  timeout on Blender 3.6.
+- `blender_project_save` reports `dirty: false` after a successful save.
+- A failed script reports the exception message and line number to the caller; the status report and add-on panel
+  leave the message out.
+- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
+
 ### Added
+- `humanoid-joints` recipe: places joints at given positions, for example to match a reference, and bends
+  the mesh and landmarks to follow.
 - `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
   and rendering, with `muscle` from 0 to 2. It also gains the `relaxed` pose and the `stance` proportion.
 - `armor-piece` wraps belts, bracers and greaves around an anatomical body's surface, and takes `span`, `trim` (fur

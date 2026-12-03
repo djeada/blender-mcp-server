@@ -47,6 +47,13 @@ Coordinates and sizes are in the object's local space. Ridges and folds are `cre
 - `humanoid-proportions` always measures from the Basis, so its keys are independent of one another.
 - **Modifiers are not part of the source.** Edits move base vertices, and a Subdivision, Mirror or Remesh modifier then changes what you see. To sculpt the evaluated surface, make a dense working copy: `sculpt-refine` with `copy_to` (and `edge_length` to subdivide it further). The original is untouched; shape keys and modifiers are baked into the copy.
 
+## Smoothing dense meshes
+
+`preserve_volume=true` (Taubin) removes fine noise and keeps thickness, so forms much wider than the vertex spacing,
+such as ring-shaped bulges on a dense limb, barely change even after many passes. To flatten those, use
+`preserve_volume=false` (Laplacian) in a few short passes, check the result, and restore lost volume with `inflate`.
+The effect goes into a layer, so it can be discarded.
+
 ## Staying on the intended surface
 
 Distance through space reaches the other lip, the next finger or the far side of a thin shell. `sculpt-stroke` therefore measures along the mesh by default (`distance="straight"` turns this off). `deform-region` takes `distance="surface"`, and `surface-displace` a `{"type": "geodesic", ...}` mask. The distance follows edges and face diagonals, so it is approximate, and a point between two surfaces starts on the nearer one.
@@ -55,7 +62,7 @@ Distance through space reaches the other lip, the next finger or the far side of
 
 ## Quality checks
 
-- `sculpt-stroke` reports `affected`, displacement, `symmetry_error` and `quality`: flipped and collapsed faces, the largest edge stretch and new self-intersections (checked up to 50,000 faces).
+- `sculpt-stroke` reports `affected`, displacement, `symmetry_error` and `quality`: flipped and collapsed faces, the largest edge stretch and new self-intersections (checked when the stroke moves at most 200,000 faces, whatever the size of the mesh; `null` otherwise).
 - `shrinkwrap-fit` reports `quality` apart from `deviation`: a close fit can still be folded. `on_failure="reject"` refuses a failed fit and changes nothing.
 - `surface-displace` warns when smoothing moves a vertex more than 2% of the object's diagonal. Use `preserve_volume`.
 - These are geometric checks. They do not say whether a form looks right: capture it.

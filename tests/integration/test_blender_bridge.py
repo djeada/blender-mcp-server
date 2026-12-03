@@ -419,7 +419,10 @@ _RECIPE_RUN_ORDER = (
     ("boolean-mesh", get_recipe("boolean-mesh").examples[0]),
     ("voxel-remesh", get_recipe("voxel-remesh").examples[0]),
     # Characters: each step uses the figure the one before made.
-    *((name, get_recipe(name).examples[0]) for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-rig")),
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-joints", "humanoid-rig")
+    ),
     *(
         (name, get_recipe(name).examples[0])
         for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece", "face-parts")
@@ -799,6 +802,55 @@ def test_view_capture_returns_images_and_leaves_the_project_unchanged(bridge, ca
         loop.close()
 
     assert run_python(_SNAPSHOT_CAPTURE) == before
+
+
+def test_view_capture_frames_a_region_and_overlays_a_reference(bridge, call):
+    if not _python(call, _USE_FAST_CYCLES):
+        pytest.skip("Cycles is not available in this Blender build")
+    path = bridge["tmp"] / "reference.png"
+    _python(
+        call,
+        "bpy.ops.mesh.primitive_cube_add(location=(0, 200, 0)); bpy.context.object.name = 'FocusCube'\n"
+        "image = bpy.data.images.new('ref', 8, 8, alpha=True)\n"
+        "image.pixels = [1.0, 0.0, 0.0, 1.0] * 64\n"
+        f"image.filepath_raw = {str(path)!r}; image.file_format = 'PNG'; image.save()\n"
+        "bpy.data.images.remove(image)",
+    )
+
+    def capture(**arguments):
+        loop = asyncio.new_event_loop()
+        connection = BlenderConnection(port=bridge["port"])
+        context = MagicMock()
+        context.request_context.lifespan_context = connection
+        try:
+            blocks = loop.run_until_complete(server.view_capture(context, **arguments))
+        finally:
+            loop.run_until_complete(connection.disconnect())
+            loop.close()
+        return json.loads(blocks[0].text), [base64.b64decode(b.data) for b in blocks if b.type == "image"]
+
+    pictures = "__result__ = len(bpy.data.images)"
+    before = _python(call, pictures)
+    shot = {"object": "FocusCube", "resolution": 64, "views": ["front"]}
+    plain, plain_images = capture(**shot)
+    close, close_images = capture(**shot, focus={"center": [1, 199, 1], "radius": 0.25})
+    _, covered = capture(**shot, reference={"filepath": str(path), "opacity": 1, "scale": 0.5})
+    assert close["views"][0]["ortho_scale"] == pytest.approx(0.56) and plain["views"][0]["ortho_scale"] > 2
+    assert close_images != plain_images
+    saved = bridge["tmp"] / "covered.png"
+    saved.write_bytes(covered[0])
+    middle, corner = _python(
+        call,
+        f"image = bpy.data.images.load({str(saved)!r})\n"
+        "pixels = list(image.pixels); width = image.size[0]\n"
+        "__result__ = [pixels[(width * 32 + 32) * 4:][:3], pixels[:3]]\n"
+        "bpy.data.images.remove(image)",
+    )
+    assert middle == pytest.approx([1, 0, 0], abs=0.02) and corner != pytest.approx([1, 0, 0], abs=0.02)
+    with pytest.raises(protocol.BridgeError) as failure:
+        capture(**shot, reference={"filepath": str(path) + ".missing"})
+    assert failure.value.code == "not_found"
+    assert _python(call, pictures) == before
 
 
 def test_headless_view_capture_of_a_saved_project(call, bridge, headless_policy):

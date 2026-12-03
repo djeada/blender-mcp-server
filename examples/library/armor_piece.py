@@ -16,6 +16,9 @@ Args:
     trim (float): bracer and greave only: add a fur roll at the upper edge as a second object named
         <name>_Trim, this thick as a fraction of the limb radius, 0 to 1. Default: 0 (none)
     buckle (bool): belt only: add a front buckle as <name>_Buckle. Default: false
+    level (float): belt only: where its middle sits, 0 at the pelvis landmark and 1 at the spine
+        landmark, -0.5 to 1.5. Default: 0.5
+    width (float): belt only: multiplies the band's height, 0.25 to 3. Default: 1
     attach (bool): Parent to the matching bone of the figure's armature (humanoid-rig), so it
         follows the pose rigidly. Default: true when fit_to is rigged. When fit_to is not rigged the
         piece is parented to the figure itself, so it follows moves but not poses; false leaves it free
@@ -257,11 +260,12 @@ def build_piece(piece, marks, side, clearance, thickness, segments, options):
         spine, _sr = marks["spine"]
         axis = (spine - pelvis).normalized()
         basis = frame(axis)
-        middle = pelvis + (spine - pelvis) * 0.5
+        middle = pelvis + (spine - pelvis) * options["level"]
         width = (spine - pelvis).length * 0.35
         r = radius * grow * 1.15
         if fitted:
             width *= 1.7
+        width *= options["width"]
         centers = [middle + axis * (width * t - width / 2) for t in (0, 0.5, 1)]
         if fitted:
             gap = thickness * (1 + clearance)
@@ -356,6 +360,14 @@ def armor(params):
         raise ValueError("span and trim apply to bracer and greave only")
     if with_buckle and piece != "belt":
         raise ValueError("buckle applies to belt only")
+    level, width = params.get("level"), params.get("width")
+    for label, value, low, high in (("level", level, -0.5, 1.5), ("width", width, 0.25, 3)):
+        if value is None:
+            continue
+        if piece != "belt":
+            raise ValueError("level and width apply to belt only")
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+            raise ValueError(f"{label} must be between {low} and {high}")
     if span is not None and not (len(span) == 2 and 0 <= span[0] < span[1] <= 1.1):
         raise ValueError("span must be [start, end] with 0 <= start < end <= 1.1")
     if isinstance(trim, bool) or not isinstance(trim, (int, float)) or not 0 <= trim <= 1:
@@ -374,6 +386,8 @@ def armor(params):
         "span": span,
         "trim": trim,
         "buckle": with_buckle,
+        "level": 0.5 if level is None else level,
+        "width": 1.0 if width is None else width,
     }
     for key in PIECES[piece][1]:
         for s in sides:

@@ -17,6 +17,7 @@ from typing import TYPE_CHECKING
 
 import bpy
 
+from .policy import resolve_path
 from .protocol import BridgeError, MissingResourceError, UnsupportedError
 
 if TYPE_CHECKING:
@@ -30,6 +31,7 @@ MAX_PREVIEW_LIGHTS = 256
 MAX_VARIANTS = 4
 MAX_RENDERS = 8
 VARIANT_KEYS = {"name", "exposure", "light_scale", "world_strength", "override"}
+REFERENCE_KEYS = {"filepath", "opacity", "scale", "offset"}
 MARGIN = 1.12
 PERSPECTIVE_LENS = 70.0
 SENSOR_WIDTH = 36.0
@@ -105,6 +107,26 @@ def frame_points(points: list, view: str, projection: str) -> dict:
         "location": location,
         "clip_start": max(min(depths) * 0.5, radius * 1e-3),
         "clip_end": max(depths) + radius * 4,
+        **framing,
+    }
+
+
+def frame_region(points: list, view: str, projection: str, center, radius: float) -> dict:
+    """Frame a sphere in world space. Everything of the subject stays inside the clipping range."""
+    _right, _up, forward = camera_axes(view)
+    depths = [_dot(tuple(point[i] - center[i] for i in range(3)), forward) for point in points]
+    reach = max(math.dist(point, center) for point in points)
+    if projection == "orthographic":
+        distance = max(0.0, -min(depths)) + radius * 3
+        framing = {"ortho_scale": 2 * radius * MARGIN}
+    else:
+        distance = radius * MARGIN * 2 * PERSPECTIVE_LENS / SENSOR_WIDTH
+        framing = {"lens": PERSPECTIVE_LENS}
+    return {
+        "location": tuple(center[i] - forward[i] * distance for i in range(3)),
+        # In perspective, whatever is nearer than the camera is simply not seen.
+        "clip_start": radius * 1e-2,
+        "clip_end": distance + max(max(depths), 0.0) + reach + radius * 4,
         **framing,
     }
 
@@ -445,6 +467,117 @@ def _validate(params: dict, policy: PathPolicy) -> list[str]:
     return views
 
 
+def _number(value, label: str, low: float, high: float) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+        raise ValueError(f"{label} must be a number from {low:g} to {high:g}")
+    return float(value)
+
+
+def _focus(params: dict) -> tuple[tuple, float] | None:
+    given = params.get("focus")
+    if given is None:
+        return None
+    if not isinstance(given, dict) or set(given) != {"center", "radius"}:
+        raise ValueError("'focus' takes 'center' and 'radius'")
+    center = given["center"]
+    if not isinstance(center, (list, tuple)) or len(center) != 3:
+        raise ValueError("focus.center must be three numbers")
+    return (
+        tuple(_number(value, "focus.center", -1e6, 1e6) for value in center),
+        _number(given["radius"], "focus.radius", 1e-4, 1e6),
+    )
+
+
+def _reference(params: dict, policy: PathPolicy) -> dict | None:
+    """A picture to blend over every view, read only from where textures may be read."""
+    given = params.get("reference")
+    if given is None:
+        return None
+    if not isinstance(given, dict) or "filepath" not in given or set(given) - REFERENCE_KEYS:
+        raise ValueError(f"'reference' needs 'filepath' and takes only: {', '.join(sorted(REFERENCE_KEYS))}")
+    if not isinstance(given["filepath"], str) or not given["filepath"]:
+        raise ValueError("reference.filepath must be a path")
+    offset = given.get("offset", [0, 0])
+    if not isinstance(offset, (list, tuple)) or len(offset) != 2:
+        raise ValueError("reference.offset must be two numbers")
+    filepath = policy.validate_filepath(resolve_path(given["filepath"], str(bpy.data.filepath)))
+    if not os.path.isfile(filepath):
+        raise MissingResourceError("Reference image not found")
+    return {
+        "filepath": filepath,
+        "opacity": _number(given.get("opacity", 0.5), "reference.opacity", 0, 1),
+        "scale": _number(given.get("scale", 1), "reference.scale", 0.1, 4),
+        "offset": [_number(value, "reference.offset", -1, 1) for value in offset],
+    }
+
+
+def _load_reference(reference: dict, resolution: int):
+    """Return the picture as an HxWx4 array, fitted inside the square view and then scaled."""
+    import numpy
+
+    try:
+        image = bpy.data.images.load(reference["filepath"], check_existing=False)
+    except RuntimeError as exc:
+        raise BridgeError("command_failed", "Cannot read the reference image") from exc
+    try:
+        width, height = image.size
+        if not width or not height:
+            raise BridgeError("command_failed", "Cannot read the reference image")
+        fit = resolution * reference["scale"] / max(width, height)
+        width, height = max(1, round(width * fit)), max(1, round(height * fit))
+        image.scale(width, height)
+        channels = image.channels  # float pictures can hold fewer than four
+        values = numpy.empty(width * height * channels, dtype=numpy.float32)
+        image.pixels.foreach_get(values)
+        values = values.reshape(height, width, channels)
+        rgba = numpy.ones((height, width, 4), dtype=numpy.float32)
+        rgba[..., :3] = values[..., :3] if channels >= 3 else values[..., :1]
+        if channels == 4:
+            rgba[..., 3] = values[..., 3]
+        return numpy.clip(rgba, 0, 1)
+    finally:
+        bpy.data.images.remove(image)
+
+
+def blend_over(base, picture, opacity: float, offset) -> None:
+    """Blend picture (HxWx4) over base (HxWx4), centred and moved by offset fractions of the view."""
+    size_y, size_x = base.shape[:2]
+    high, wide = picture.shape[:2]
+    left = round((size_x - wide) / 2 + offset[0] * size_x)
+    bottom = round((size_y - high) / 2 + offset[1] * size_y)  # image rows run bottom to top
+    x0, y0 = max(left, 0), max(bottom, 0)
+    x1, y1 = min(left + wide, size_x), min(bottom + high, size_y)
+    if x1 <= x0 or y1 <= y0:
+        return
+    part = picture[y0 - bottom : y1 - bottom, x0 - left : x1 - left]
+    alpha = part[..., 3:] * opacity
+    region = base[y0:y1, x0:x1]
+    region[..., :3] = region[..., :3] * (1 - alpha) + part[..., :3] * alpha
+
+
+def _overlay(filepath: str, picture, reference: dict) -> None:
+    """Rewrite the rendered PNG with the reference blended over it."""
+    import numpy
+
+    render = bpy.data.images.load(filepath, check_existing=False)
+    try:
+        width, height = render.size
+        values = numpy.empty(width * height * 4, dtype=numpy.float32)
+        render.pixels.foreach_get(values)
+        base = values.reshape(height, width, 4)
+        blend_over(base, picture, reference["opacity"], reference["offset"])
+        output = bpy.data.images.new("mcp-capture-overlay", width, height, alpha=True)
+        try:
+            output.pixels.foreach_set(base.ravel())
+            output.filepath_raw = filepath
+            output.file_format = "PNG"
+            output.save()
+        finally:
+            bpy.data.images.remove(output)
+    finally:
+        bpy.data.images.remove(render)
+
+
 def _variants(params: dict) -> list[dict]:
     """A/B settings applied to temporary copies only: exposure, light energy, world strength, clay override."""
     given = params.get("variants") or []
@@ -588,6 +721,7 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
     from . import rendering
 
     views = _validate(params, policy)
+    focus, reference = _focus(params), _reference(params, policy)
     target, members, excluded = _targets(params)
     variants = _variants(params)
     choices: list[dict | None] = [*variants] or [None]
@@ -607,6 +741,7 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
     resolution, mode, projection = params["resolution"], params["mode"], params["projection"]
     source = bpy.context.scene
     engine = _engine(mode)
+    picture = _load_reference(reference, resolution) if reference and renders else None
 
     lighting_choice = params["lighting"]
     preview_notes: list[str] = []
@@ -653,7 +788,10 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
         try:
             total = 0
             for view in views:
-                framing = frame_points(points, view, projection)
+                if focus:
+                    framing = frame_region(points, view, projection, *focus)
+                else:
+                    framing = frame_points(points, view, projection)
                 right, up, forward = camera_axes(view)
                 base_entry = {
                     "view": view,
@@ -686,6 +824,8 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
                     _render(scene, filepath)
                     if mask is not None:
                         entry["statistics"] = _statistics(scene, filepath, directory_path, label, mask)
+                    if picture is not None and reference is not None:
+                        _overlay(filepath, picture, reference)
                     size = os.path.getsize(filepath)
                     entry["bytes"] = size
                     if include_images:
@@ -729,5 +869,7 @@ def capture(params: dict, *, policy: PathPolicy) -> dict:
             "truncated": len(excluded) > MAX_LISTED_EXCLUSIONS,
         },
         "views": results,
+        **({"focus": {"center": _rounded(focus[0]), "radius": focus[1]}} if focus else {}),
+        **({"reference": {k: v for k, v in reference.items() if k != "filepath"}} if reference else {}),
         "notes": preview_notes + _notes(members, cleanup_failures),
     }

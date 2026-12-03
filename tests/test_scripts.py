@@ -2,6 +2,8 @@
 
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -127,3 +129,14 @@ class TestDemoRecord:
         with pytest.raises(SystemExit):
             demo_record.update(demo, transcript, "claude", "1.0")
         assert demo.read_text() == DEMO
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize(("port", "suffix"), [(None, ""), ("9876", ""), ("9877", "-9877")])
+def test_each_bridge_port_keeps_its_own_pid_and_log(tmp_path, port, suffix):
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "BLENDER_MCP_STATE_DIR": str(tmp_path)}
+    if port:
+        env["BLENDER_MCP_PORT"] = port
+    script = f'source "{LIB / "common.sh"}"; echo "$BLENDER_PID_FILE"; echo "$BLENDER_LOG"'
+    out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
+    assert out.split() == [str(tmp_path / f"blender{suffix}.pid"), str(tmp_path / f"blender{suffix}.log")]

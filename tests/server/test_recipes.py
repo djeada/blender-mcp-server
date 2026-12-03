@@ -219,7 +219,7 @@ async def test_headless_without_inline_code_needs_the_recipe_folder_approved(tmp
 
 @pytest.mark.asyncio
 async def test_a_rejected_request_reports_the_recipes_reason():
-    """Blender hides script exception messages, so recipes return the reason as a result."""
+    """Recipes return the reason for a rejected request as a result, apart from script failures."""
     reason = "profile crosses or touches itself between edges 0 and 2"
     ctx, _ = _context(
         outcome={"result": {"recipe_error": reason + "x" * 900}, "stdout": "", "stderr": "", "error": None}

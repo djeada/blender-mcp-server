@@ -5,6 +5,8 @@ Opt in like the rest of the integration suite:
     BLENDER_MCP_INTEGRATION=1 pytest tests/integration --no-cov
 """
 
+import math
+
 import pytest
 
 from blender_mcp_server.shared import protocol
@@ -301,3 +303,225 @@ def test_a_sculpted_anatomical_body_can_be_rigged_dressed_and_given_eyes(call):
     assert cuff["objects"] == ["ADCuff", "ADCuff_Trim"] and cuff["closed"]
     _rejected(call, "armor-piece", "span and trim", piece="helmet", fit_to="ADBody", name="ADHat", trim=0.2)
     _rejected(call, "armor-piece", "buckle", piece="helmet", fit_to="ADBody", name="ADHat", buckle=True)
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("IKBlockout", {"preset": "neutral"}),
+        ("IKTPose", {"preset": "brute", "pose": "t_pose"}),
+        ("IKRelaxed", {"preset": "slender", "pose": "relaxed"}),
+        ("IKAnatomical", {"preset": "neutral", "body": "anatomical", "detail": "low"}),
+    ],
+)
+def test_ik_controls_leave_the_rest_pose_unchanged(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 90, 0], **arguments)
+    _run(call, "humanoid-rig", object=name, ik=True)
+    moved = _python(
+        call,
+        f"""
+mesh = bpy.data.objects[{name!r}]
+posed = mesh.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+__result__ = max((a.co - b.co).length for a, b in zip(posed.vertices, mesh.data.vertices, strict=True))
+""",
+    )
+    # A leg twisted by a wrong pole angle moves vertices by tens of centimeters.
+    assert moved < 0.005, f"{name}: IK moves the rest pose by {moved:.3f} m"
+
+
+def test_save_reports_clean_and_failed_scripts_say_why(call, bridge):
+    _python(call, "bpy.data.objects.new('DirtyMarker', None)\nbpy.ops.ed.undo_push(message='edit')")
+    saved = call("project_save", filepath=str(bridge["tmp"] / "clean-after-save.blend"), overwrite=True)
+    assert saved["dirty"] is False, saved
+    failed = call("python_exec", code="x = 1\nraise RuntimeError('private detail')")
+    assert failed["error"] == "RuntimeError: private detail (script line 2)"
+
+
+def test_ik_keeps_the_rest_pose_when_elbows_and_knees_bend_off_axis(call):
+    _run(call, "humanoid-base-mesh", name="IKOffAxis", location=[0, 95, 0])
+    # Move the elbow and knee landmarks sideways, as on a figure whose joints were re-placed by hand.
+    _python(
+        call,
+        """
+mesh = bpy.data.objects['IKOffAxis']
+marks = mesh['humanoid_landmarks'].to_dict()
+for side, sign in (('L', 1), ('R', -1)):
+    marks[f'elbow.{side}'][0] += 0.08 * sign
+    marks[f'knee.{side}'][0] += 0.05 * sign
+mesh['humanoid_landmarks'] = marks
+__result__ = True
+""",
+    )
+    _run(call, "humanoid-rig", object="IKOffAxis", ik=True)
+    moved = _python(
+        call,
+        """
+rig = bpy.data.objects['IKOffAxis_Rig']
+bpy.context.view_layer.update()
+__result__ = {bone.name: bone.matrix.to_quaternion().rotation_difference(
+    bone.bone.matrix_local.to_quaternion()).angle for bone in rig.pose.bones}
+""",
+    )
+    worst = max(moved, key=lambda name: min(moved[name], 6.2831853 - moved[name]))
+    assert min(moved[worst], 6.2831853 - moved[worst]) < 0.02, f"{worst} turns {moved[worst]:.3f} rad with IK on"
+
+
+_WEIGHT_STRAYS = """
+from mathutils import Vector
+mesh = bpy.data.objects[args['name']]
+marks = {key: Vector(value) for key, value in mesh['humanoid_landmarks'].to_dict().items()}
+names = {group.index: group.name for group in mesh.vertex_groups if not group.name.startswith('region.')}
+verts = mesh.data.vertices
+near = [[] for _ in verts]
+for edge in mesh.data.edges:
+    a, b = edge.vertices
+    near[a].append(b)
+    near[b].append(a)
+def weight(i, wanted):
+    return sum(g.weight for g in verts[i].groups if names.get(g.group) in wanted)
+out = {}
+for side in 'LR':
+    wrist, tip = marks['wrist.' + side], marks['fingers_tip.' + side]
+    along = (tip - wrist).normalized()
+    length = (tip - wrist).length
+    # The hand is whatever the surface connects to the fingertips beyond the wrist, however close the thigh is.
+    seen = {min(range(len(verts)), key=lambda i: (verts[i].co - tip).length)}
+    stack = list(seen)
+    while stack:
+        for j in near[stack.pop()]:
+            offset = verts[j].co - wrist
+            if j not in seen and offset.dot(along) > 0.2 * length and offset.length < 1.6 * length:
+                seen.add(j)
+                stack.append(j)
+    body = {f'{bone}.{s}' for bone in ('thigh', 'shin') for s in 'LR'} | {'hips', 'spine'}
+    out['hand.' + side] = [len(seen), max(weight(i, body) for i in seen)]
+chin, brow = marks['chin'], marks['brow']
+height = brow.z - chin.z
+face = [v.index for v in verts
+        if chin.z + 0.1 * height < v.co.z < brow.z and abs(v.co.x) < 0.3 * height and v.co.y < brow.y + 0.3 * height]
+out['face'] = [len(face), min(weight(i, {'head'}) for i in face)]
+skull = [v.index for v in verts if v.co.z > brow.z]
+out['skull'] = [len(skull), min(weight(i, {'head'}) for i in skull)]
+__result__ = out
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [
+        ("WSRelaxed", {"pose": "relaxed", "body": "anatomical"}),
+        ("WSBrute", {"preset": "brute", "pose": "relaxed", "body": "anatomical"}),
+        ("WSBlockout", {"pose": "relaxed"}),
+    ],
+)
+def test_distance_weights_follow_the_surface_at_the_hands_and_face(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 140, 0], uv=False, **arguments)
+    # Thick thighs next to the hands, as on a re-proportioned figure: by distance alone the fingers belong to the legs.
+    _python(
+        call,
+        """
+mesh = bpy.data.objects[args['name']]
+radii = mesh['humanoid_radii'].to_dict()
+for key in radii:
+    if key.split('.')[0] in ('hip', 'knee'):
+        radii[key] *= 2.6
+mesh['humanoid_radii'] = radii
+__result__ = True
+""",
+        name=name,
+    )
+    _run(call, "humanoid-rig", object=name)
+    found = _python(call, _WEIGHT_STRAYS, name=name)
+    assert found["skull"][0] > 0 and found["skull"][1] > 0.85, found
+    for hand in ("hand.L", "hand.R"):
+        count, on_body = found[hand]
+        assert count > 20 and on_body < 0.01, found
+    count, on_head = found["face"]
+    assert count > 0 and on_head > 0.85, found
+
+
+def test_pose_test_measures_a_dense_mesh(call):
+    built = _run(
+        call,
+        "humanoid-base-mesh",
+        name="PTDense",
+        body="anatomical",
+        detail="high",
+        uv=False,
+        preset="brute",
+        location=[0, 150, 0],
+    )
+    assert built["vertices"] > 100000
+    _run(call, "humanoid-rig", object="PTDense")
+    posed = _run(call, "rig-pose-test", armature="PTDense_Rig", mesh="PTDense", poses=["elbows_bend", "knees_bend"])
+    assert [pose["name"] for pose in posed["poses"]] == ["elbows_bend", "knees_bend"]
+    assert all(pose["max_displacement"] > 0.1 for pose in posed["poses"]), posed["poses"]
+
+
+def test_belt_level_and_width_move_and_resize_the_band(call):
+    _run(call, "humanoid-base-mesh", name="BLBody", body="anatomical", detail="low", uv=False, location=[0, 160, 0])
+    made = {}
+    for name, arguments in (("BLPlain", {}), ("BLHigh", {"level": 1.0}), ("BLWide", {"width": 2.0})):
+        made[name] = _run(call, "armor-piece", piece="belt", fit_to="BLBody", name=name, **arguments)
+    heights = _python(
+        call,
+        "__result__ = {n: max(v.co.z for v in bpy.data.objects[n].data.vertices) - "
+        "min(v.co.z for v in bpy.data.objects[n].data.vertices) for n in ('BLPlain', 'BLWide')}",
+    )
+    assert made["BLHigh"]["centers"][0][2] > made["BLPlain"]["centers"][0][2] + 0.03, made
+    assert heights["BLWide"] == pytest.approx(2 * heights["BLPlain"], rel=0.1), heights
+    _rejected(call, "armor-piece", "belt only", piece="helmet", fit_to="BLBody", name="BLHat", level=0.7)
+    _rejected(call, "armor-piece", "belt only", piece="greave", fit_to="BLBody", name="BLShin", width=2)
+
+
+_JOINT_REACH = """
+from mathutils import Vector
+mesh = bpy.data.objects[args['name']]
+marks = {key: Vector(value) for key, value in mesh['humanoid_landmarks'].to_dict().items()}
+def around(point):
+    near = sorted(mesh.data.vertices, key=lambda v: (v.co - point).length)[:60]
+    return (sum((v.co for v in near), Vector()) / len(near) - point).length
+__result__ = {'marks': {k: list(v) for k, v in marks.items()},
+              'offcentre': {k: around(marks[k]) for k in ('elbow.L', 'elbow.R', 'knee.L', 'wrist.L')}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("JPAnatomical", {"body": "anatomical", "detail": "low"}), ("JPBlockout", {})],
+)
+def test_joints_land_where_they_are_placed_and_the_mesh_follows(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 170, 0], uv=False, **arguments)
+    before = _python(call, _JOINT_REACH, name=name)
+    target = {"elbow": [0.5, 0.0, 1.38], "wrist": [0.56, -0.2, 1.16], "knee": [0.16, -0.06, 0.52]}
+    placed = _run(call, "humanoid-joints", object=name, joints=target)
+    after = _python(call, _JOINT_REACH, name=name)
+    for joint, position in target.items():
+        assert after["marks"][f"{joint}.L"] == pytest.approx(position, abs=1e-4)
+        assert after["marks"][f"{joint}.R"] == pytest.approx([-position[0], *position[1:]], abs=1e-4)
+    # The surface still surrounds each moved joint, and the hand went along with the wrist.
+    assert all(value < 0.045 for value in after["offcentre"].values()), after["offcentre"]
+    wrist, tip = (after["marks"][key] for key in ("wrist.L", "fingers_tip.L"))
+    old_wrist, old_tip = (before["marks"][key] for key in ("wrist.L", "fingers_tip.L"))
+    assert math.dist(wrist, tip) == pytest.approx(math.dist(old_wrist, old_tip), rel=1e-3)
+    assert after["marks"]["brow"] == pytest.approx(before["marks"]["brow"], abs=1e-5)
+    assert placed["symmetry_error"] < 1e-5 and placed["max_displacement"] > 0.05
+    assert {"elbow.L", "wrist.R", "knee.L", "fingers_tip.L"} <= set(placed["moved"])
+    rigged = _run(call, "humanoid-rig", object=name)
+    assert rigged["unweighted_vertices"] == 0
+    _rejected(call, "humanoid-joints", "already rigged", object=name, joints=target)
+
+
+def test_joint_placement_is_checked_before_anything_changes(call):
+    _run(call, "humanoid-base-mesh", name="JPCheck", location=[0, 180, 0], uv=False)
+    before = _python(call, _JOINT_REACH, name="JPCheck")
+    for message, joints in (
+        ("Unknown joint", {"tail": [0, 0, 1]}),
+        ("cannot be negative", {"elbow": [-0.4, 0, 1.2]}),
+        ("three finite numbers", {"pelvis": [0, 1]}),
+        ("no length", {"elbow.L": before["marks"]["shoulder.L"]}),
+    ):
+        _rejected(call, "humanoid-joints", message, object="JPCheck", joints=joints)
+    assert _python(call, _JOINT_REACH, name="JPCheck") == before
+    one_side = _run(call, "humanoid-joints", object="JPCheck", joints={"elbow.R": [-0.5, 0.0, 1.4]})
+    assert one_side["symmetry_error"] is None and any("symmetric" in note for note in one_side["warnings"])

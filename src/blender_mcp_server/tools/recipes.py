@@ -196,7 +196,7 @@ async def recipe_run(
             command="python.execute",
         )
     value = outcome.get("result")
-    # Blender hides exception messages from scripts, so reviewed recipes report rejected input as a result.
+    # Reviewed recipes report rejected input as a result, apart from failures, which arrive as script errors.
     if isinstance(value, dict) and "recipe_error" in value:
         raise protocol.InvalidArgumentsError(
             f"Recipe {found.id} rejected the request and changed nothing: {str(value['recipe_error'])[:500]}"

@@ -19,6 +19,15 @@ On macOS or Linux, run setup and start your client.
 
 Use `claude` for Claude Code or `none` to launch Blender by itself. Run `./scripts/stop.sh` to stop the launched Blender instance.
 
+For a second Blender window, give it its own port. Each port has its own PID and log files, and `stop.sh` stops only that one:
+
+```bash
+BLENDER_MCP_PORT=9877 ./scripts/start.sh none
+BLENDER_MCP_PORT=9877 ./scripts/stop.sh
+```
+
+Each MCP server process talks to one port, so a client that drives both windows needs one server entry per port.
+
 On Windows, run setup, start, and status from PowerShell.
 
 ```powershell
@@ -53,7 +62,7 @@ For shapes that stacked primitives cannot make well, [mesh modeling recipes](doc
 
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 66.4 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 66.8 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
 
 ## Policy and recovery
 
