@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- `humanoid-rig` distance weights keep the back of the skull on the head bone.
 - `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
   limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
   The same arguments therefore give a different shape than before.

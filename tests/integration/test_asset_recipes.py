@@ -398,6 +398,8 @@ height = brow.z - chin.z
 face = [v.index for v in verts
         if chin.z + 0.1 * height < v.co.z < brow.z and abs(v.co.x) < 0.3 * height and v.co.y < brow.y + 0.3 * height]
 out['face'] = [len(face), min(weight(i, {'head'}) for i in face)]
+skull = [v.index for v in verts if v.co.z > brow.z]
+out['skull'] = [len(skull), min(weight(i, {'head'}) for i in skull)]
 __result__ = out
 """
 
@@ -428,6 +430,7 @@ __result__ = True
     )
     _run(call, "humanoid-rig", object=name)
     found = _python(call, _WEIGHT_STRAYS, name=name)
+    assert found["skull"][0] > 0 and found["skull"][1] > 0.85, found
     for hand in ("hand.L", "hand.R"):
         count, on_body = found[hand]
         assert count > 20 and on_body < 0.01, found

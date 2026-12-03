@@ -83,10 +83,11 @@ def bone_scores(points, table, marks, radii):
     columns = []
     for bone, head, tail, _parent in table:
         score = segment_distances(points, marks[head], marks[tail]) / max(1e-4, (radii[head] + radii[tail]) / 2)
-        if bone == "head":  # the face and jaw hang forward of the skull's axis, close to the neck
-            for start, end, radius in (("jaw", "chin", "jaw"), ("brow", "chin", "head")):
+        if bone == "head":  # face, jaw and skull lie far from the bone, near the neck
+            for start, end, radius in (("jaw", "chin", "jaw"), ("brow", "chin", "head"), ("head", "crown", "head")):
                 if start in marks and end in marks and radius in radii:
-                    reach = max(1e-4, radii[radius] * 0.95)
+                    # The skull itself reaches further from its axis than the face from the chin.
+                    reach = max(1e-4, radii[radius] * (1.2 if end == "crown" else 0.95))
                     np.minimum(score, segment_distances(points, marks[start], marks[end]) / reach, out=score)
         columns.append(score)
     return np.stack(columns, axis=1)
