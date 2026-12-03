@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
+  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
+  The same arguments therefore give a different shape than before.
 - `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
   checked too (up to 200,000 moved faces).
 - `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
