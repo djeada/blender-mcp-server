@@ -747,6 +747,15 @@ def segment_distance(point, a, b):
     return (point - (a + ab * t)).length
 
 
+def segment_distances(points, a, b):
+    """Distance from every row of points to the segment from a to b."""
+    a, b = np.array(a, dtype=float), np.array(b, dtype=float)
+    ab = b - a
+    length = float(ab @ ab)
+    t = np.clip((points - a) @ ab / length, 0.0, 1.0) if length else np.zeros(len(points))
+    return np.linalg.norm(points - a - t[:, None] * ab, axis=1)
+
+
 def mirrored(nodes):
     """Add the right-side copy of every left-side node."""
     result = dict(nodes)
@@ -848,26 +857,20 @@ def smooth_weights(mesh, weights, iterations):
 
 
 def add_regions(obj, nodes, f, smoothing, smoother=None):
+    """Weight the region groups. Whole arrays at a time: scripts run traced, which makes Python loops slow."""
     mesh = obj.data
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", co)
+    co = co.reshape(-1, 3).astype(float)
     parts = region_parts(nodes, f)
-    owners = []
-    for vertex in mesh.vertices:
-        best, best_score = None, math.inf
-        for region, segments in parts.items():
-            for a, b in segments:
-                if a not in nodes or b not in nodes:
-                    continue
-                radius = (nodes[a][1] + nodes[b][1]) / 2
-                score = segment_distance(vertex.co, nodes[a][0], nodes[b][0]) / max(radius, 1e-6)
-                if score < best_score:
-                    best, best_score = region, score
-        owners.append(best)
+    scores = np.stack([part_scores(co, nodes, segments) for segments in parts.values()])
+    owners = np.argmin(scores, axis=0)  # the first listed region wins a tie
     groups = []
-    for region in parts:
-        owned = [1.0 if owner == region else 0.0 for owner in owners]
-        if not any(owned):  # neighbours can outbid a short or buried part; every listed region must work
-            owned = nearest_to(mesh, nodes, parts[region])
-        weights = (smoother or smooth_weights)(mesh, owned, smoothing)
+    for index, region in enumerate(parts):
+        owned = (owners == index).astype(float)
+        if not owned.any():  # neighbours can outbid a short or buried part; every listed region must work
+            owned = nearest_to(scores[index])
+        weights = (smoother or smooth_weights)(mesh, owned.tolist(), smoothing)
         add_group(obj, f"region.{region}", weights)
         groups.append(f"region.{region}")
 
@@ -883,34 +886,34 @@ def add_regions(obj, nodes, f, smoothing, smoother=None):
             position, radius = nodes[f"{joint}.{side}"]
             spots[f"{joint}_joint.{side}"] = (position, radius * 1.9)
     for region, (center, radius) in spots.items():
-        weights = []
-        for vertex in mesh.vertices:
-            t = min(1.0, (vertex.co - center).length / radius)
-            weights.append(1 - t * t * (3 - 2 * t))
-        add_group(obj, f"region.{region}", weights)
+        t = np.minimum(1.0, np.linalg.norm(co - np.array(center, dtype=float), axis=1) / radius)
+        add_group(obj, f"region.{region}", (1 - t * t * (3 - 2 * t)).tolist())
         groups.append(f"region.{region}")
     return groups
 
 
-def nearest_to(mesh, nodes, segments):
+def part_scores(points, nodes, segments):
+    """Distance from each point to a part, in units of the part's radius."""
+    best = np.full(len(points), np.inf)
+    for a, b in segments:
+        if a in nodes and b in nodes:
+            radius = (nodes[a][1] + nodes[b][1]) / 2
+            np.minimum(best, segment_distances(points, nodes[a][0], nodes[b][0]) / max(radius, 1e-6), out=best)
+    return best
+
+
+def nearest_to(scores):
     """Weight the twentieth of the surface closest to a part. Mirrored vertices score alike."""
-    scores = []
-    for vertex in mesh.vertices:
-        scores.append(
-            min(
-                segment_distance(vertex.co, nodes[a][0], nodes[b][0]) / max((nodes[a][1] + nodes[b][1]) / 2, 1e-6)
-                for a, b in segments
-            )
-        )
-    limit = sorted(scores)[len(scores) // 20] * (1 + 1e-5)
-    return [1.0 if score <= limit else 0.0 for score in scores]
+    limit = np.sort(scores)[len(scores) // 20] * (1 + 1e-5)
+    return (scores <= limit).astype(float)
 
 
 def add_group(obj, name, weights):
     group = obj.vertex_groups.new(name=name)
-    for index, weight in enumerate(weights):
-        if weight > 1e-3:
-            group.add([index], min(1.0, weight), "REPLACE")
+    values = np.array(weights)
+    chosen = np.flatnonzero(values > 1e-3)
+    for index, weight in zip(chosen.tolist(), np.minimum(values[chosen], 1.0).tolist(), strict=True):
+        group.add([index], weight, "REPLACE")
 
 
 def smart_uv(obj):
