@@ -5,6 +5,8 @@ Opt in like the rest of the integration suite:
     BLENDER_MCP_INTEGRATION=1 pytest tests/integration --no-cov
 """
 
+import math
+
 import pytest
 
 from blender_mcp_server.shared import protocol
@@ -470,3 +472,56 @@ def test_belt_level_and_width_move_and_resize_the_band(call):
     assert heights["BLWide"] == pytest.approx(2 * heights["BLPlain"], rel=0.1), heights
     _rejected(call, "armor-piece", "belt only", piece="helmet", fit_to="BLBody", name="BLHat", level=0.7)
     _rejected(call, "armor-piece", "belt only", piece="greave", fit_to="BLBody", name="BLShin", width=2)
+
+
+_JOINT_REACH = """
+from mathutils import Vector
+mesh = bpy.data.objects[args['name']]
+marks = {key: Vector(value) for key, value in mesh['humanoid_landmarks'].to_dict().items()}
+def around(point):
+    near = sorted(mesh.data.vertices, key=lambda v: (v.co - point).length)[:60]
+    return (sum((v.co for v in near), Vector()) / len(near) - point).length
+__result__ = {'marks': {k: list(v) for k, v in marks.items()},
+              'offcentre': {k: around(marks[k]) for k in ('elbow.L', 'elbow.R', 'knee.L', 'wrist.L')}}
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "arguments"),
+    [("JPAnatomical", {"body": "anatomical", "detail": "low"}), ("JPBlockout", {})],
+)
+def test_joints_land_where_they_are_placed_and_the_mesh_follows(call, name, arguments):
+    _run(call, "humanoid-base-mesh", name=name, location=[0, 170, 0], uv=False, **arguments)
+    before = _python(call, _JOINT_REACH, name=name)
+    target = {"elbow": [0.5, 0.0, 1.38], "wrist": [0.56, -0.2, 1.16], "knee": [0.16, -0.06, 0.52]}
+    placed = _run(call, "humanoid-joints", object=name, joints=target)
+    after = _python(call, _JOINT_REACH, name=name)
+    for joint, position in target.items():
+        assert after["marks"][f"{joint}.L"] == pytest.approx(position, abs=1e-4)
+        assert after["marks"][f"{joint}.R"] == pytest.approx([-position[0], *position[1:]], abs=1e-4)
+    # The surface still surrounds each moved joint, and the hand went along with the wrist.
+    assert all(value < 0.045 for value in after["offcentre"].values()), after["offcentre"]
+    wrist, tip = (after["marks"][key] for key in ("wrist.L", "fingers_tip.L"))
+    old_wrist, old_tip = (before["marks"][key] for key in ("wrist.L", "fingers_tip.L"))
+    assert math.dist(wrist, tip) == pytest.approx(math.dist(old_wrist, old_tip), rel=1e-3)
+    assert after["marks"]["brow"] == pytest.approx(before["marks"]["brow"], abs=1e-5)
+    assert placed["symmetry_error"] < 1e-5 and placed["max_displacement"] > 0.05
+    assert {"elbow.L", "wrist.R", "knee.L", "fingers_tip.L"} <= set(placed["moved"])
+    rigged = _run(call, "humanoid-rig", object=name)
+    assert rigged["unweighted_vertices"] == 0
+    _rejected(call, "humanoid-joints", "already rigged", object=name, joints=target)
+
+
+def test_joint_placement_is_checked_before_anything_changes(call):
+    _run(call, "humanoid-base-mesh", name="JPCheck", location=[0, 180, 0], uv=False)
+    before = _python(call, _JOINT_REACH, name="JPCheck")
+    for message, joints in (
+        ("Unknown joint", {"tail": [0, 0, 1]}),
+        ("cannot be negative", {"elbow": [-0.4, 0, 1.2]}),
+        ("three finite numbers", {"pelvis": [0, 1]}),
+        ("no length", {"elbow.L": before["marks"]["shoulder.L"]}),
+    ):
+        _rejected(call, "humanoid-joints", message, object="JPCheck", joints=joints)
+    assert _python(call, _JOINT_REACH, name="JPCheck") == before
+    one_side = _run(call, "humanoid-joints", object="JPCheck", joints={"elbow.R": [-0.5, 0.0, 1.4]})
+    assert one_side["symmetry_error"] is None and any("symmetric" in note for note in one_side["warnings"])

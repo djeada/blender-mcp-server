@@ -419,7 +419,10 @@ _RECIPE_RUN_ORDER = (
     ("boolean-mesh", get_recipe("boolean-mesh").examples[0]),
     ("voxel-remesh", get_recipe("voxel-remesh").examples[0]),
     # Characters: each step uses the figure the one before made.
-    *((name, get_recipe(name).examples[0]) for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-rig")),
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("humanoid-base-mesh", "humanoid-proportions", "humanoid-joints", "humanoid-rig")
+    ),
     *(
         (name, get_recipe(name).examples[0])
         for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece", "face-parts")

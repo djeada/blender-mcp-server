@@ -6,6 +6,7 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 |---|---|---|
 | `humanoid-base-mesh` | Closed, symmetric humanoid with UVs, landmarks and region groups; light or anatomical | New object |
 | `humanoid-proportions` | Scale, move or inflate named regions, mirrored | Shape key, or vertices and landmarks |
+| `humanoid-joints` | Place joints at given positions, for example to match a reference | Vertices and landmarks |
 | `humanoid-rig` | Armature from the landmarks, distance weights, optional IK | New armature; groups, modifier and parent on the mesh |
 | `rig-inspect` | Armature binding, bone and group references, weights | Nothing |
 | `rig-pose-test` | Test poses with collapse, stretch, fold and volume measures | Nothing, or an action |
@@ -51,6 +52,17 @@ Poses are `a_pose`, `t_pose` and `relaxed`, whose arms hang near the sides witho
  "edits": [{"region": "jaw", "scale": [1.3, 1.1, 1]}, {"region": "upper_arm", "inflate": 0.01},
            {"region": "hand", "scale": 1.2}]}
 ```
+
+## Placing joints
+
+`humanoid-joints` takes positions for joints and bends the mesh so they land there, for example to match a drawing. Positions are in object space; `humanoid-rig`'s bones run between the same names. A paired name such as `elbow` gives the left (+X) joint and mirrors it, and `elbow.R` sets one side. Joints you leave out move along with the joint before them, so place every joint you care about.
+
+```text
+blender_view_capture                {"object": "Orc", "views": ["front"], "reference": {"filepath": "//reference.png"}}
+blender_recipe_run humanoid-joints  {"object": "Orc", "joints": {"shoulder": [0.24, 0, 1.46], "elbow": [0.44, 0, 1.2], "wrist": [0.52, -0.05, 0.93]}}
+```
+
+Bones turn and change length, while cross-sections keep their thickness; use `humanoid-proportions` for bulk. Run it before `humanoid-rig`, armor and shape keys.
 
 ## Rig and weights
 

@@ -43,6 +43,7 @@ by ID with validated arguments and works from an installed wheel.
 | `sculpt_refine.py` | Local subdivision within a budget, or a dense working copy |
 | `humanoid_base.py` | Closed, symmetric humanoid base mesh with landmarks and region groups |
 | `humanoid_proportions.py` | Scale, move or inflate humanoid regions, mirrored |
+| `humanoid_joints.py` | Place humanoid joints at given positions |
 | `humanoid_rig.py` | Armature and deterministic weights from humanoid landmarks |
 | `rig_inspect.py` | Check an armature binding and its weights |
 | `rig_pose_test.py` | Measure deformation in test poses |

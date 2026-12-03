@@ -68,6 +68,7 @@ only-include = [
     "examples/library/generate_lods.py",
     "examples/library/humanoid_base.py",
     "examples/library/humanoid_proportions.py",
+    "examples/library/humanoid_joints.py",
     "examples/library/humanoid_rig.py",
     "examples/library/indexed_mesh.py",
     "examples/library/layered_material.py",

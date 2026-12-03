@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
 
 ### Added
+- `humanoid-joints` recipe: places joints at given positions, for example to match a reference, and bends
+  the mesh and landmarks to follow.
 - `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
   and rendering, with `muscle` from 0 to 2. It also gains the `relaxed` pose and the `stance` proportion.
 - `armor-piece` wraps belts, bracers and greaves around an anatomical body's surface, and takes `span`, `trim` (fur
