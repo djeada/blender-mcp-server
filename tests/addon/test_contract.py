@@ -13,6 +13,8 @@ class TestServerAddonContract:
         ("project_save", {"filepath": "/tmp/file.blend", "overwrite": True}),
         ("project_open", {"filepath": "/tmp/file.blend", "discard_changes": True}),
         ("project_revert", {"confirm": True}),
+        ("view_capture", {"object": "Cube", "focus": {"center": [0, 0, 1], "radius": 0.5}}),
+        ("view_capture", {"object": "Cube", "reference": {"filepath": "/tmp/ref.png", "opacity": 0.4}}),
         ("object_list_modifiers", {"name": "Cube"}),
         ("object_add_modifier", {"name": "Cube", "modifier_type": "BEVEL", "properties": {"segments": 2}}),
         ("object_update_modifier", {"name": "Cube", "modifier_name": "Edge", "properties": {"width": 0.1}}),

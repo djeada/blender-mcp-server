@@ -387,6 +387,10 @@ The metadata lists the engine, world bounds, each camera's direction and positio
 
 Background captures use Cycles so that they do not need a GPU. If a build lacks Cycles, they fail with `unsupported`. By default lighting is a fixed rig that follows the camera, so material views compare shape and color. To judge your own lighting, use `lighting="world"` or `"scene"`, or `blender_render_still`.
 
+**Close-ups.** `focus={"center": [x, y, z], "radius": r}` frames that world-space region from each view instead of the whole subject. In orthographic views nothing in front is cut away, so pick a direction that can see the region.
+
+**Reference overlay.** `reference={"filepath": ..., "opacity": 0.5, "scale": 1, "offset": [0, 0]}` blends a picture over every view, to compare proportions. The picture is first fitted inside the square view, then multiplied by `scale` and moved by `offset` (fractions of the view, x right and y up). It is aligned by those two settings only. The file must be readable under the same path rules as textures, and statistics are measured before the overlay.
+
 Captures follow the [policy](policy.md): the `view.capture` command, the render pixel and frame limits (one frame per view), output roots for `save_directory`, and the long command deadline. They run on Blender's main thread, so the interface is busy while rendering.
 
 ### History

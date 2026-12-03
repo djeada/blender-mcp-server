@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Fixed
+- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
+  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
 - `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
 - `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
   fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.

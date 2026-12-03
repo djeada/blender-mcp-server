@@ -291,3 +291,58 @@ def test_a_scene_without_a_world_previews_with_a_black_one(fake_render, handler,
 
 def test_capture_adds_no_undo_checkpoint(handler):
     assert "view.capture" not in handler.mutation_commands
+
+
+@pytest.mark.parametrize("projection", ["orthographic", "perspective"])
+def test_a_focus_region_fills_the_frame(capture, projection):
+    center, radius = (0.5, -0.5, 0.2), 0.1
+    for view in capture.VIEWS:
+        framing = capture.frame_region(BOXES[0], view, projection, center, radius)
+        right, up, forward = capture.camera_axes(view)
+        to_center = [center[i] - framing["location"][i] for i in range(3)]
+        assert _dot(to_center, right) == pytest.approx(0) and _dot(to_center, up) == pytest.approx(0)
+        depth = _dot(to_center, forward)
+        half = (
+            framing["ortho_scale"] / 2
+            if projection == "orthographic"
+            else depth * capture.SENSOR_WIDTH / (2 * framing["lens"])
+        )
+        assert half == pytest.approx(radius * capture.MARGIN)
+        assert framing["clip_start"] < depth < framing["clip_end"]
+        if projection == "orthographic":  # nothing of the subject is cut away
+            for point in BOXES[0]:
+                relative = [point[i] - framing["location"][i] for i in range(3)]
+                assert framing["clip_start"] < _dot(relative, forward) < framing["clip_end"]
+
+
+@pytest.mark.parametrize(
+    "focus",
+    [{}, {"center": [0, 0, 0]}, {"center": [0, 0], "radius": 1}, {"center": [0, 0, 0], "radius": 0}, [1, 2, 3]],
+)
+def test_bad_focus_is_rejected(capture, focus):
+    with pytest.raises(ValueError):
+        capture._focus({"focus": focus})
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [{}, {"filepath": ""}, {"filepath": "a.png", "opacity": 2}, {"filepath": "a.png", "blur": 1}, "a.png"],
+)
+def test_bad_reference_is_rejected(capture, reference):
+    with pytest.raises(ValueError):
+        capture._reference({"reference": reference}, MagicMock())
+
+
+def test_reference_is_blended_by_opacity_offset_and_its_own_alpha(capture):
+    numpy = pytest.importorskip("numpy")
+    base = numpy.zeros((4, 4, 4))
+    picture = numpy.ones((2, 2, 4))
+    picture[0, 0, 3] = 0  # transparent pixel stays untouched
+    capture.blend_over(base, picture, 0.5, (0, 0))
+    assert base[1, 1, 0] == 0 and base[2, 2, 0] == 0.5 and base[0, 0, 0] == 0
+    moved = numpy.zeros((4, 4, 4))
+    capture.blend_over(moved, numpy.ones((2, 2, 4)), 1, (0.5, 0))  # half a view to the right: one column left on it
+    assert moved[..., 0].sum() == 2 and moved[1, 3, 0] == 1
+    gone = numpy.zeros((4, 4, 4))
+    capture.blend_over(gone, picture, 1, (1, 1))
+    assert not gone.any()
