@@ -333,3 +333,32 @@ def test_save_reports_clean_and_failed_scripts_name_their_line(call, bridge):
     assert saved["dirty"] is False, saved
     failed = call("python_exec", code="x = 1\nraise RuntimeError('private detail')")
     assert failed["error"] == "RuntimeError: Blender script failed (script line 2)"
+
+
+def test_ik_keeps_the_rest_pose_when_elbows_and_knees_bend_off_axis(call):
+    _run(call, "humanoid-base-mesh", name="IKOffAxis", location=[0, 95, 0])
+    # Move the elbow and knee landmarks sideways, as on a figure whose joints were re-placed by hand.
+    _python(
+        call,
+        """
+mesh = bpy.data.objects['IKOffAxis']
+marks = mesh['humanoid_landmarks'].to_dict()
+for side, sign in (('L', 1), ('R', -1)):
+    marks[f'elbow.{side}'][0] += 0.08 * sign
+    marks[f'knee.{side}'][0] += 0.05 * sign
+mesh['humanoid_landmarks'] = marks
+__result__ = True
+""",
+    )
+    _run(call, "humanoid-rig", object="IKOffAxis", ik=True)
+    moved = _python(
+        call,
+        """
+rig = bpy.data.objects['IKOffAxis_Rig']
+bpy.context.view_layer.update()
+__result__ = {bone.name: bone.matrix.to_quaternion().rotation_difference(
+    bone.bone.matrix_local.to_quaternion()).angle for bone in rig.pose.bones}
+""",
+    )
+    worst = max(moved, key=lambda name: min(moved[name], 6.2831853 - moved[name]))
+    assert min(moved[worst], 6.2831853 - moved[worst]) < 0.02, f"{worst} turns {moved[worst]:.3f} rad with IK on"

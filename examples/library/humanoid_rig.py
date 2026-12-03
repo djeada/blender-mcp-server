@@ -89,6 +89,15 @@ def distance_weights(mesh, table, marks, radii, limit):
     return result
 
 
+def _rest_pole_angle(upper, lower, pole):
+    """Return the pole angle at which IK leaves the rest pose unchanged, whatever way the joint bends."""
+    axis = (upper.tail_local - upper.head_local).normalized()
+    plane_normal = (lower.tail_local - upper.head_local).cross(pole - upper.head_local)
+    toward_pole = plane_normal.cross(axis)
+    x_axis = upper.matrix_local.to_3x3().col[0]
+    return -math.atan2(x_axis.cross(toward_pole).dot(axis), x_axis.dot(toward_pole))
+
+
 def make_armature(name, obj, table, marks, ik):
     data = bpy.data.armatures.new(name)
     rig = bpy.data.objects.new(name, data)
@@ -149,8 +158,11 @@ def make_armature(name, obj, table, marks, ik):
                     constraint.subtarget = f"{limb}_ik.{side}"
                     constraint.pole_target = rig
                     constraint.pole_subtarget = f"{middle}_pole.{side}"
-                    # Elbow poles sit behind the figure and knee poles in front, so legs need the opposite angle.
-                    constraint.pole_angle = math.radians(-90 if limb == "hand" else 90)
+                    constraint.pole_angle = _rest_pole_angle(
+                        data.bones[f"{middle}.{side}"],
+                        data.bones[f"{end}.{side}"],
+                        data.bones[f"{middle}_pole.{side}"].head_local,
+                    )
                     constraint.chain_count = 2
     except Exception:
         bpy.data.objects.remove(rig)
