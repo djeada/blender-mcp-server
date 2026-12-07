@@ -59,6 +59,96 @@ def _checked_outputs(filepath: str, policy: PathPolicy):
             os.replace(source, target)
 
 
+MAX_SAMPLES = 100_000
+# Fastest first; a backend this build or machine lacks is skipped.
+GPU_BACKENDS = ("OPTIX", "CUDA", "HIP", "METAL", "ONEAPI")
+
+
+def _apply_quality(scene, params: dict) -> None:
+    """Persist the requested samples and denoising on the scene, for its current engine."""
+    samples, denoise = params.get("samples"), params.get("denoise")
+    cycles = scene.render.engine == "CYCLES"
+    if samples is not None:
+        if cycles:
+            scene.cycles.samples = samples
+        else:
+            scene.eevee.taa_render_samples = samples
+    if denoise is not None:
+        scene.cycles.use_denoising = denoise
+
+
+def _check_quality(scene, params: dict) -> None:
+    """Reject what the engine cannot do before anything changes."""
+    engine = params.get("engine")
+    name = (engine or scene.render.engine).strip().upper()
+    device = params.get("device")
+    if device is not None and device.lower() not in {"cpu", "gpu"}:
+        raise ValueError("'device' must be 'cpu' or 'gpu'")
+    if name != "CYCLES" and (params.get("denoise") is not None or device is not None):
+        raise ValueError("'denoise' and 'device' apply to Cycles; pass engine='CYCLES'")
+    samples = params.get("samples")
+    if samples is not None and "WORKBENCH" in name:
+        raise ValueError("'samples' applies to Cycles and EEVEE")
+    if samples is not None and not 1 <= samples <= MAX_SAMPLES:
+        raise ValueError(f"'samples' must be from 1 to {MAX_SAMPLES}")
+
+
+@contextmanager
+def _compute_device(scene, device: str | None):
+    """Render this once on the CPU or GPU; the scene and Blender's preferences are restored afterwards."""
+    if device is None:
+        yield None
+        return
+    previous_device = scene.cycles.device
+    if device.lower() == "cpu":
+        scene.cycles.device = "CPU"
+        try:
+            yield {"device": "CPU"}
+        finally:
+            scene.cycles.device = previous_device
+        return
+    addon = bpy.context.preferences.addons.get("cycles")
+    if addon is None:
+        raise UnsupportedError("Cycles preferences are unavailable, so no GPU can be selected")
+    preferences = addon.preferences
+    was_dirty = bpy.context.preferences.is_dirty
+    previous_type = preferences.compute_device_type
+    previous_use = {item.id: item.use for item in preferences.devices}
+    try:
+        chosen: list = []
+        backends = (previous_type,) if previous_type != "NONE" else GPU_BACKENDS
+        for backend in (*backends, *GPU_BACKENDS):
+            try:
+                preferences.compute_device_type = backend
+            except TypeError:
+                continue
+            preferences.get_devices()
+            chosen = [item for item in preferences.devices if item.type == backend]
+            if chosen:
+                break
+        if not chosen:
+            raise UnsupportedError("No GPU that Cycles can use was found; use device='cpu'")
+        for item in preferences.devices:
+            item.use = item in chosen
+        scene.cycles.device = "GPU"
+        yield {"device": "GPU", "backend": preferences.compute_device_type, "gpus": [item.name for item in chosen][:4]}
+    finally:
+        scene.cycles.device = previous_device
+        preferences.compute_device_type = previous_type
+        for item in preferences.devices:
+            if item.id in previous_use:
+                item.use = previous_use[item.id]
+        bpy.context.preferences.is_dirty = was_dirty
+
+
+def _quality_result(scene) -> dict:
+    if scene.render.engine == "CYCLES":
+        return {"samples": scene.cycles.samples, "denoise": bool(scene.cycles.use_denoising)}
+    if "EEVEE" in scene.render.engine:
+        return {"samples": getattr(scene.eevee, "taa_render_samples", None)}
+    return {}
+
+
 def _check_pixels(scene, width: int, height: int, policy: PathPolicy) -> None:
     percentage = int(scene.render.resolution_percentage)
     pixels = max(1, width * percentage // 100) * max(1, height * percentage // 100)
@@ -102,15 +192,21 @@ def render_still(params: dict, *, policy: PathPolicy) -> dict:
     width = params.get("resolution_x", scene.render.resolution_x)
     height = params.get("resolution_y", scene.render.resolution_y)
     _check_pixels(scene, width, height, policy)
+    _check_quality(scene, params)
     filepath = policy.prepare_output_path(params.get("output_path", "//render.png"))
     if params.get("engine"):
         _set_render_engine(scene, params["engine"])
+    _apply_quality(scene, params)
     scene.render.resolution_x = width
     scene.render.resolution_y = height
+    with _compute_device(scene, params.get("device")) as device:
+        output = _render(scene, filepath, policy)
     return {
-        "output_path": _render(scene, filepath, policy),
+        "output_path": output,
         "engine": scene.render.engine,
         "resolution": [scene.render.resolution_x, scene.render.resolution_y],
+        **_quality_result(scene),
+        **(device or {}),
     }
 
 
@@ -121,15 +217,21 @@ def render_animation(params: dict, *, policy: PathPolicy) -> dict:
     if end < start or end - start + 1 > policy.settings.policy.max_render_frames:
         raise ValueError("Animation frame range is invalid or exceeds the configured frame limit")
     _check_pixels(scene, scene.render.resolution_x, scene.render.resolution_y, policy)
+    _check_quality(scene, params)
     filepath = policy.prepare_output_path(params.get("output_path", "//render_"))
     if params.get("engine"):
         _set_render_engine(scene, params["engine"])
+    _apply_quality(scene, params)
     scene.frame_start = start
     scene.frame_end = end
+    with _compute_device(scene, params.get("device")) as device:
+        output = _render(scene, filepath, policy, animation=True)
     return {
-        "output_path": _render(scene, filepath, policy, animation=True),
+        "output_path": output,
         "frame_range": [scene.frame_start, scene.frame_end],
         "engine": scene.render.engine,
+        **_quality_result(scene),
+        **(device or {}),
     }
 
 

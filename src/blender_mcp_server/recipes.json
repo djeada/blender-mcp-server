@@ -2681,7 +2681,7 @@
           }
         }
       ],
-      "version": 4,
+      "version": 5,
       "blender_min": "3.6"
     },
     {
@@ -2888,7 +2888,7 @@
           }
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -2944,6 +2944,11 @@
             "type": "boolean",
             "description": "Add IK targets and poles",
             "default": false
+          },
+          "fingers": {
+            "type": "boolean",
+            "default": false,
+            "description": "Finger bones; anatomical bodies only"
           }
         },
         "required": [
@@ -2987,7 +2992,7 @@
           "ik": true
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {
@@ -5288,6 +5293,1011 @@
             0.2
           ],
           "radius": 0.4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "street-block",
+      "file": "street_block.py",
+      "category": "environment",
+      "title": "Lay out a city street",
+      "description": "Lay out a city street along Y with wet asphalt, curbs, paved sidewalks, road paint and street lamps with lights.",
+      "tags": [
+        "city",
+        "street",
+        "road",
+        "asphalt",
+        "sidewalk",
+        "pavement",
+        "lamp",
+        "urban",
+        "wet",
+        "crosswalk"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix",
+            "default": "Street"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the road surface",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "length": {
+            "type": "number",
+            "description": "Metres along Y",
+            "default": 60,
+            "minimum": 6,
+            "maximum": 500
+          },
+          "road_width": {
+            "type": "number",
+            "description": "Carriageway metres",
+            "default": 9,
+            "minimum": 3,
+            "maximum": 40
+          },
+          "sidewalk_width": {
+            "type": "number",
+            "description": "Each sidewalk, metres",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 15
+          },
+          "wetness": {
+            "type": "number",
+            "description": "0 dry, 1 puddles",
+            "default": 0.5,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "markings": {
+            "type": "boolean",
+            "default": true,
+            "description": "Centre dashes and edge lines"
+          },
+          "crosswalk_at": {
+            "type": "number",
+            "description": "Y offset of a zebra crossing"
+          },
+          "lamp_spacing": {
+            "type": "number",
+            "description": "Metres between lamps; 0 for none",
+            "default": 14,
+            "minimum": 0,
+            "maximum": 200
+          },
+          "lamp_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 5.5,
+            "minimum": 2,
+            "maximum": 15
+          },
+          "lamp_color": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB",
+            "default": [
+              1.0,
+              0.6,
+              0.28
+            ]
+          },
+          "lamp_power": {
+            "type": "number",
+            "description": "Watts per lamp",
+            "default": 700,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Varies puddles",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "lamps",
+          "building_lines",
+          "sidewalk_height",
+          "materials",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "lamps": {},
+          "building_lines": {},
+          "sidewalk_height": {},
+          "materials": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection with road, sidewalks, markings, lamps, lights and materials"
+      ],
+      "prerequisites": [
+        "No collection with that name"
+      ],
+      "examples": [
+        {
+          "length": 50,
+          "wetness": 0.7,
+          "crosswalk_at": -10
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "building",
+      "file": "building_facade.py",
+      "category": "environment",
+      "title": "Build city buildings",
+      "description": "Build one city building or a row of different ones: recessed windows, lit rooms, floor bands, shopfronts and roofs.",
+      "tags": [
+        "city",
+        "building",
+        "facade",
+        "window",
+        "house",
+        "architecture",
+        "skyline",
+        "shop",
+        "urban",
+        "street"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object, or row collection and prefix",
+            "default": "Building"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the front wall at ground level",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "rotation_z": {
+            "type": "number",
+            "description": "Degrees; 0 faces -Y, 90 faces +X, -90 faces -X",
+            "default": 0,
+            "minimum": -360,
+            "maximum": 360
+          },
+          "row_length": {
+            "type": "number",
+            "description": "Fill this length with varied buildings",
+            "minimum": 6,
+            "maximum": 600
+          },
+          "width": {
+            "type": "number",
+            "description": "Metres",
+            "default": 12,
+            "minimum": 3,
+            "maximum": 80
+          },
+          "depth": {
+            "type": "number",
+            "description": "Metres",
+            "default": 10,
+            "minimum": 2,
+            "maximum": 60
+          },
+          "floors": {
+            "type": "integer",
+            "description": "Including the ground floor",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 40
+          },
+          "floor_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 3.2,
+            "minimum": 2.4,
+            "maximum": 6
+          },
+          "ground_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 4,
+            "minimum": 2.6,
+            "maximum": 8
+          },
+          "bay_width": {
+            "type": "number",
+            "description": "Window spacing",
+            "default": 2.4,
+            "minimum": 1,
+            "maximum": 8
+          },
+          "wall": {
+            "type": "string",
+            "enum": [
+              "brick",
+              "concrete",
+              "plaster",
+              "glass",
+              "mixed"
+            ],
+            "default": "mixed",
+            "description": "Wall surface"
+          },
+          "lit_fraction": {
+            "type": "number",
+            "description": "Share of windows lit",
+            "default": 0.25,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shopfront": {
+            "type": "boolean",
+            "default": true,
+            "description": "Glazed ground floor with sign"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes the variation",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "collection",
+          "buildings",
+          "windows",
+          "lit_windows",
+          "faces",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "collection": {},
+          "buildings": {},
+          "windows": {},
+          "lit_windows": {},
+          "faces": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds building meshes and City_* materials"
+      ],
+      "prerequisites": [
+        "No object with those names"
+      ],
+      "examples": [
+        {
+          "name": "RightRow",
+          "row_length": 50,
+          "location": [
+            7.5,
+            0,
+            0
+          ],
+          "rotation_z": -90,
+          "seed": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "place-instances",
+      "file": "place_instances.py",
+      "category": "environment",
+      "title": "Repeat along a path or grid",
+      "description": "Repeat an object or collection along a path or on a grid with seeded jitter and gaps: cars, trees, poles, props.",
+      "tags": [
+        "instance",
+        "array",
+        "path",
+        "grid",
+        "row",
+        "repeat",
+        "cars",
+        "trees",
+        "distribute",
+        "city"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object or collection name"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "path",
+              "grid"
+            ],
+            "default": "path",
+            "description": "Layout"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "Corner"
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "Path corners"
+          },
+          "spacing": {
+            "type": "number",
+            "description": "Path: metres between copies",
+            "default": 5,
+            "minimum": 0.05,
+            "maximum": 1000
+          },
+          "side_offset": {
+            "type": "number",
+            "description": "Path: shift to the right",
+            "default": 0,
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "align": {
+            "type": "boolean",
+            "default": true,
+            "description": "Path: source +Y follows the path"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Grid: along X",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Grid: along Y",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "grid_spacing": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Grid: [x, y] metres",
+            "default": [
+              5,
+              5
+            ]
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Grid: centre",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "rotation_z": {
+            "type": "number",
+            "description": "Added degrees",
+            "default": 0,
+            "minimum": -360,
+            "maximum": 360
+          },
+          "rotation_jitter": {
+            "type": "number",
+            "description": "Random degrees either way",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 180
+          },
+          "position_jitter": {
+            "type": "number",
+            "description": "Random metres in X and Y",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "scale_jitter": {
+            "type": "number",
+            "description": "Random scale fraction",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 0.9
+          },
+          "skip": {
+            "type": "number",
+            "description": "Chance of a gap",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 0.9
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection for the copies"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Variation",
+            "default": 0
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "source_type",
+          "collection",
+          "count",
+          "names",
+          "notes"
+        ],
+        "properties": {
+          "source": {},
+          "source_type": {},
+          "collection": {},
+          "count": {},
+          "names": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of up to 2000 linked copies or collection instances"
+      ],
+      "prerequisites": [
+        "The source exists"
+      ],
+      "examples": [
+        {
+          "source": "Car",
+          "points": [
+            [
+              2.5,
+              -25,
+              0
+            ],
+            [
+              2.5,
+              25,
+              0
+            ]
+          ],
+          "spacing": 7,
+          "position_jitter": 0.2,
+          "skip": 0.3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "fog-volume",
+      "file": "fog_volume.py",
+      "category": "environment",
+      "title": "Add fog or haze",
+      "description": "Add bounded fog, mist or haze that thins with height and can be patchy, so lamps and sun show halos and shafts.",
+      "tags": [
+        "fog",
+        "mist",
+        "haze",
+        "atmosphere",
+        "volumetric",
+        "volume",
+        "smoke",
+        "god rays",
+        "depth",
+        "weather"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object and material name",
+            "default": "Fog"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Centre of the floor",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Width, depth, height in metres",
+            "default": [
+              60,
+              80,
+              14
+            ]
+          },
+          "density": {
+            "type": "number",
+            "description": "Per metre at the floor",
+            "default": 0.015,
+            "minimum": 1e-05,
+            "maximum": 5
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Scattering color",
+            "default": [
+              0.8,
+              0.84,
+              0.9
+            ]
+          },
+          "anisotropy": {
+            "type": "number",
+            "description": "Positive gives halos",
+            "default": 0.35,
+            "minimum": -0.9,
+            "maximum": 0.9
+          },
+          "height_falloff": {
+            "type": "number",
+            "description": "0 even, 1 gone at the top",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "patchiness": {
+            "type": "number",
+            "description": "0 uniform",
+            "default": 0.3,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "patch_size": {
+            "type": "number",
+            "description": "Metres",
+            "default": 8,
+            "minimum": 0.1,
+            "maximum": 1000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Moves the patches",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "material",
+          "size",
+          "density",
+          "nodes",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "material": {},
+          "size": {},
+          "density": {},
+          "nodes": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a wire-displayed box and a volume material",
+        "May raise EEVEE's volumetric end distance"
+      ],
+      "prerequisites": [
+        "No object with that name"
+      ],
+      "examples": [
+        {
+          "size": [
+            40,
+            70,
+            12
+          ],
+          "density": 0.02
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "armature-rig",
+      "file": "armature_rig.py",
+      "category": "rigging",
+      "title": "Rig any mesh from joint positions",
+      "description": "Build a skeleton from given joint positions and bind any mesh with bone-heat, distance or rigid weights, optional IK.",
+      "tags": [
+        "rig",
+        "armature",
+        "skeleton",
+        "bones",
+        "skinning",
+        "weights",
+        "bind",
+        "creature",
+        "animal",
+        "robot",
+        "machine",
+        "ik",
+        "any mesh"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "bones": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "{name, head, tail, parent?, deform?}; parents first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "head": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                },
+                "tail": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "deform": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "head",
+                "tail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh to bind; omit for the armature alone"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature object name"
+          },
+          "weights": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "distance",
+              "rigid",
+              "none"
+            ],
+            "default": "auto",
+            "description": "Binding method"
+          },
+          "max_influences": {
+            "type": "integer",
+            "description": "Bones per vertex for distance weights",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 8
+          },
+          "ik": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "{bone, length}: IK chains with a control bone",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bone": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "bone",
+                "length"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "bones"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "mesh",
+          "bones",
+          "control_bones",
+          "weights",
+          "unweighted_vertices",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "mesh": {},
+          "bones": {},
+          "control_bones": {},
+          "weights": {},
+          "unweighted_vertices": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds an armature object",
+        "Adds vertex groups and an Armature modifier, and parents the mesh"
+      ],
+      "prerequisites": [
+        "A mesh without parent or armature, in Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Tail",
+          "weights": "distance",
+          "bones": [
+            {
+              "name": "a",
+              "head": [
+                0,
+                0,
+                0
+              ],
+              "tail": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "name": "b",
+              "head": [
+                0,
+                0,
+                1
+              ],
+              "tail": [
+                0,
+                0,
+                2
+              ],
+              "parent": "a"
+            }
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "wheel-rig",
+      "file": "wheel_rig.py",
+      "category": "rigging",
+      "title": "Rig a vehicle's wheels",
+      "description": "Rig a car or cart: one control drives it, wheels roll with the distance travelled and front wheels steer.",
+      "tags": [
+        "rig",
+        "car",
+        "vehicle",
+        "wheel",
+        "roll",
+        "steer",
+        "truck",
+        "cart",
+        "mechanical",
+        "driver",
+        "animate"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Body object"
+          },
+          "wheels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Wheels with origins on their axles"
+          },
+          "steering": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "description": "Wheels that steer"
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "-y",
+              "y",
+              "-x",
+              "x"
+            ],
+            "default": "-y",
+            "description": "Direction the vehicle faces"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Wheel radius; measured if omitted",
+            "minimum": 0.001,
+            "maximum": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Control object name"
+          }
+        },
+        "required": [
+          "body",
+          "wheels"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "control",
+          "hubs",
+          "radius",
+          "travel_axis",
+          "notes"
+        ],
+        "properties": {
+          "control": {},
+          "hubs": {},
+          "radius": {},
+          "travel_axis": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a control empty and one hub per wheel with drivers",
+        "Parents body and wheels"
+      ],
+      "prerequisites": [
+        "Body and wheels have no other parent"
+      ],
+      "examples": [
+        {
+          "body": "CarBody",
+          "wheels": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ],
+          "steering": [
+            "FL",
+            "FR"
+          ]
         }
       ],
       "version": 1,

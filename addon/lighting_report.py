@@ -37,15 +37,60 @@ def _render(scene) -> dict:
     return info
 
 
+MAX_FOG_OBJECTS = 16
+
+
+def _volume_shader(material) -> dict | None:
+    """The node feeding a material's Volume output, with its density when that is a plain value."""
+    if material is None or not material.use_nodes or material.node_tree is None:
+        return None
+    for node in material.node_tree.nodes:
+        if node.type != "OUTPUT_MATERIAL" or not node.is_active_output:
+            continue
+        socket = node.inputs.get("Volume")
+        if socket is None or not socket.links:
+            return None
+        shader = socket.links[0].from_node
+        info: dict = {"material": material.name, "shader": shader.bl_idname}
+        density = shader.inputs.get("Density")
+        if density is not None:
+            if density.links:
+                info["density_is_linked"] = True
+            else:
+                info["density"] = round(float(density.default_value), 6)
+        return info
+    return None
+
+
+def _atmosphere(scene, world_info: dict | None) -> dict:
+    volumes = []
+    for obj in scene.objects:
+        if obj.type == "VOLUME":
+            volumes.append({"object": obj.name, "shader": "volume_object", "hidden": bool(obj.hide_render)})
+            continue
+        for slot in getattr(obj, "material_slots", ()):
+            if found := _volume_shader(slot.material):
+                size = [round(float(value), 3) for value in obj.dimensions]
+                volumes.append({"object": obj.name, **found, "size": size, "hidden": bool(obj.hide_render)})
+                break
+    result: dict = {"volumes": volumes[:MAX_FOG_OBJECTS], "total": len(volumes)}
+    if world_info and "volume" in world_info:
+        result["world_volume"] = world_info["volume"]
+        result["note"] = "A world volume is unbounded: in Cycles it also blocks sun and sky light"
+    return result
+
+
 def inspect(params: dict) -> dict:
     scene = bpy.context.scene
     lights, metadata = lighting.scene_lights(params)
+    world_info = world.summary(scene.world)
     report = {
         "scene": scene.name,
         "lights": lights,
         **metadata,
         "camera": _camera(scene),
-        "world": world.summary(scene.world),
+        "world": world_info,
+        "atmosphere": _atmosphere(scene, world_info),
         "render": _render(scene),
         "color_management": color_management.current(scene),
     }

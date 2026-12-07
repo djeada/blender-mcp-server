@@ -422,6 +422,9 @@ def arm_volumes(v, n, m):
     v.ball(elbow + fore * 0.3, (er * 1.16 * bulk, er * 1.1 * bulk, fore.length * 0.42), onward)
 
 
+FINGERS = ("index", "middle", "ring", "pinky")  # from the thumb side
+
+
 def hand_volumes(v, n, f, voxel):
     wrist, wr = n["wrist.L"]
     length = 0.19 * f["hand_size"]
@@ -441,15 +444,20 @@ def hand_volumes(v, n, f, voxel):
         v.limb(wrist, wr * 0.82, at(0.46, ahead * 1.25), thick(0.085))
     # The remesh welds surfaces closer than about 1.6 voxels, so spread the fingers when they are small.
     spread = max(1.0, (2 * thick(0.064) + 1.8 * voxel) / (0.155 * 1.27 * length))
-    for ahead, reach in ((0.232, 0.88), (0.078, 0.95), (-0.078, 0.91), (-0.232, 0.79)):
+    joints = {}
+    for finger, ahead, reach in zip(FINGERS, (0.232, 0.078, -0.078, -0.232), (0.88, 0.95, 0.91, 0.79), strict=True):
         base = at(0.46, ahead)
         middle = at(0.46 + (reach - 0.46) * 0.6, ahead * 1.27 * spread, 0.05)
         tip = at(reach - 0.015, ahead * 1.48 * spread, 0.18)
         v.limb(base, thick(0.07), middle, thick(0.064))
         v.limb(middle, thick(0.064), tip, thick(0.054))
+        for part, point in (("base", base), ("mid", middle), ("tip", tip)):
+            joints[f"{finger}_{part}.L"] = point.copy()
+            joints[f"{finger}_{part}.R"] = Vector((-point.x, point.y, point.z))
     knuckle, end = at(0.27, 0.31, 0.03), at(0.49, 0.5 * spread, 0.07)
     v.limb(at(0.08, 0.08), thick(0.12), knuckle, thick(0.088))
     v.limb(knuckle, thick(0.088), end, thick(0.06))
+    return joints
 
 
 def leg_volumes(v, n, m):
@@ -742,7 +750,7 @@ def build_volumes(nodes, f, detail, muscle, voxel):
     v = Volumes()
     torso_volumes(v, whole, f, muscle)
     arm_volumes(v, whole, muscle)
-    hand_volumes(v, whole, f, voxel)
+    fingers = hand_volumes(v, whole, f, voxel)
     leg_volumes(v, whole, muscle)
     foot_volumes(v, whole, f, voxel)
     ears = head_volumes(v, whole, f, marks, voxel)
@@ -756,7 +764,7 @@ def build_volumes(nodes, f, detail, muscle, voxel):
     except Exception:
         bpy.data.meshes.remove(mesh)
         raise
-    return mesh, ears
+    return mesh, {**ears, **fingers}  # landmarks that only the dense body has
 
 
 def smooth_weights_dense(mesh, weights, iterations):

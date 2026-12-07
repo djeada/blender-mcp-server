@@ -109,7 +109,12 @@ def _detect(task: str, table: dict[str, list[str]]) -> str | None:
 
 
 # The workflow used when nothing in a domain matches the task.
-FALLBACKS = {"modeling": "general", "surfacing": "general-surfacing", "lighting": "general-lighting"}
+FALLBACKS = {
+    "modeling": "general",
+    "surfacing": "general-surfacing",
+    "lighting": "general-lighting",
+    "scene": "general-scene",
+}
 
 
 def _mentions(task: str, phrases: list[str]) -> bool:
@@ -127,10 +132,13 @@ def _best(domain: str, terms: set[str]) -> tuple[int, dict]:
 
 
 def _choose_domain(task: str, terms: set[str]) -> str:
-    """Modeling verbs win; otherwise lighting or surfacing words; a bare material is surfacing."""
+    """Modeling verbs win, then whole scenes, lighting and surfacing words; a bare material is surfacing."""
     table = workflows()["domain_words"]
     if _mentions(task, table["modeling_verbs"]):
         return "modeling"
+    # 'a city street scene with fog' is a whole scene; 'light a city street' is a lighting job.
+    if _mentions(task, table["scene"]) and not _mentions(task, table["scene_excludes"]):
+        return "scene"
     if _mentions(task, table["lighting"]):
         return "lighting"
     if _mentions(task, table["surfacing"]):

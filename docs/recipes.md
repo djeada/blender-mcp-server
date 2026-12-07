@@ -18,13 +18,14 @@ More recipes, each family on its own page:
 | Family | Recipes | Page |
 |---|---|---|
 | Mesh modeling | Custom vertices and faces, extrusions with insets, sweeps, lofts, soft deformation, symmetry, bevels, booleans, voxel remeshing | [Mesh modeling recipes](mesh-recipes.md) |
+| Scenes and rigs | Streets, buildings, instances, fog, rigs for any mesh and for vehicles | [Whole scenes](scenes.md) |
 | Sculpting | Brush strokes into reversible layers, surface analysis, local refinement, masked displacement and smoothing, template fitting | [Sculpting through data](sculpting.md) |
 | Characters | Humanoid base mesh, proportions, rig and weights, rig checks, pose tests, armor | [Character recipes](character-recipes.md) |
 | Texturing | UV inspection and unwrapping, baking, layered materials, curvature and painted masks | [UV, baking and material recipes](texturing-recipes.md) |
 | Optimization | LODs, game-readiness checks | [Game readiness](game-readiness.md) |
 | Assets | Ready-made bodies, armor and materials with license and budget metadata | [Asset catalog](game-readiness.md#asset-catalog) |
 
-`blender_recipe_search(category=...)` filters by family: `modeling`, `sculpting`, `characters`, `texturing`, `materials`, `optimization` or `asset`.
+`blender_recipe_search(category=...)` filters by family: `modeling`, `sculpting`, `characters`, `environment`, `rigging`, `texturing`, `materials`, `optimization` or `asset`.
 
 ## Use
 

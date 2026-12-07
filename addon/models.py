@@ -240,6 +240,9 @@ class RenderStillParams(BridgeParams):
         "resolution_x": field("int", allow_none=True, gt=0),
         "resolution_y": field("int", allow_none=True, gt=0),
         "engine": field("str", allow_none=True),
+        "samples": field("int", allow_none=True, gt=0),
+        "denoise": field("bool", allow_none=True),
+        "device": field("str", allow_none=True),
     }
 
 
@@ -249,6 +252,19 @@ class RenderAnimationParams(BridgeParams):
         "frame_start": field("int", allow_none=True),
         "frame_end": field("int", allow_none=True),
         "engine": field("str", allow_none=True),
+        "samples": field("int", allow_none=True, gt=0),
+        "denoise": field("bool", allow_none=True),
+        "device": field("str", allow_none=True),
+    }
+
+
+class ImportFileParams(BridgeParams):
+    fields = {
+        "filepath": field("str", required=True),
+        "collection": field("str", allow_none=True),
+        "names": field("list", allow_none=True),
+        "location": field("number_list", allow_none=True, min_length=3, max_length=3),
+        "scale": field("float", allow_none=True, gt=0),
     }
 
 
@@ -281,6 +297,10 @@ class CameraCreateParams(BridgeParams):
         "clip_start": field("float", allow_none=True, gt=0),
         "clip_end": field("float", allow_none=True, gt=0),
         "set_active": field("bool", False),
+        "depth_of_field": field("bool", allow_none=True),
+        "f_stop": field("float", allow_none=True, gt=0),
+        "focus_distance": field("float", allow_none=True, gt=0),
+        "focus_object": field("str", allow_none=True),
     }
 
 
@@ -296,6 +316,10 @@ class CameraUpdateParams(BridgeParams):
         "clip_start": field("float", allow_none=True, gt=0),
         "clip_end": field("float", allow_none=True, gt=0),
         "set_active": field("bool", False),
+        "depth_of_field": field("bool", allow_none=True),
+        "f_stop": field("float", allow_none=True, gt=0),
+        "focus_distance": field("float", allow_none=True, gt=0),
+        "focus_object": field("str", allow_none=True),
     }
 
 

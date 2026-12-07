@@ -45,7 +45,7 @@ material_diagnose material_preview material_set_texture_set shader_graph_inspect
 material_slot_append material_assign_faces material_slot_replace material_slot_remove light_create light_update
 lighting_rig_apply lighting_rig_remove world_get world_set lighting_inspect color_management_set camera_create
 camera_update camera_frame view_capture timeline_get timeline_set keyframe_add keyframe_list keyframe_remove
-render_still render_animation export_gltf export_obj export_fbx workflow guide_search guide_get recipe_search
+render_still render_animation export_gltf import_file export_obj export_fbx workflow guide_search guide_get recipe_search
 recipe_get recipe_run python_exec python_exec_async job_status job_cancel job_list project_save project_get_info
 project_open project_revert
 """.split()  # noqa: SIM905 - a list literal would be one name per line

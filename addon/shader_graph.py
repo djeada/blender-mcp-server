@@ -66,6 +66,10 @@ NODE_TYPES: dict[str, tuple[str, ...]] = {
     "ShaderNodeBackground": (),
     "ShaderNodeMixShader": (),
     "ShaderNodeAddShader": (),
+    "ShaderNodeVolumePrincipled": (),
+    "ShaderNodeVolumeScatter": (),
+    "ShaderNodeVolumeAbsorption": (),
+    "ShaderNodeLightPath": (),
     "NodeReroute": (),
     "NodeFrame": (),
 }
@@ -556,5 +560,7 @@ def edit(params: dict) -> dict:
         outputs = [node for node in tree.nodes if node.type in OUTPUT_TYPES]
         active = next((node for node in outputs if getattr(node, "is_active_output", False)), None)
         if active is not None and not active.inputs["Surface"].links:
-            result["warnings"] = ["Nothing is connected to the output's Surface input, so it renders black"]
+            volume = active.inputs.get("Volume")
+            if volume is None or not volume.links:
+                result["warnings"] = ["Nothing is connected to the output's Surface input, so it renders black"]
     return result

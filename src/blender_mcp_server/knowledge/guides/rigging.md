@@ -1,6 +1,6 @@
-<!-- {"version": 1, "domain": "animation", "title": "Basic rigging and weighting",
+<!-- {"version": 2, "domain": "animation", "title": "Basic rigging and weighting",
 "summary": "Create an armature from landmarks, bind vertex groups and test that joints deform acceptably.",
-"tags": ["rig", "rigging", "armature", "bone", "skeleton", "weight", "skinning", "pose", "character", "creature", "animation", "humanoid"],
+"tags": ["car", "vehicle", "wheel", "machine", "fingers", "rig", "rigging", "armature", "bone", "skeleton", "weight", "skinning", "pose", "character", "creature", "animation", "humanoid"],
 "related": ["anatomy-proportions", "retopology", "game-optimization"]} -->
 # Basic rigging and weighting
 
@@ -14,6 +14,8 @@ Parts move rigidly. Parent separate objects to empties or bones instead.
 Hand-made weights from positions are predictable and testable but crude. Blender's automatic weights are smoother and need an operator and a clean, connected mesh.
 
 ## Pattern
+Ready recipes: `humanoid-rig` (bodies from `humanoid-base-mesh`, with `fingers` and `ik`), `armature-rig` (any mesh from joint positions; `weights` auto, distance, or rigid for machines) and `wheel-rig` (vehicles). To write your own:
+
 Edit bones exist only in Edit Mode, so enter it and always leave it again.
 
 ```python

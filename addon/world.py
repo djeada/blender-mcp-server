@@ -31,6 +31,9 @@ def summary(world) -> dict | None:
         return info
     shader = _background_input(world.node_tree)
     info["node_count"] = len(world.node_tree.nodes)
+    volume = _chain(world.node_tree, "Volume")[1]
+    if volume:
+        info["volume"] = sorted({node.bl_idname for node in volume})[:6]
     if shader is None:
         info["kind"] = "none"
         return info
@@ -75,21 +78,30 @@ def _managed(tree) -> dict:
     return {node[_TAG]: node for node in tree.nodes if node.get(_TAG)}
 
 
-def _surface_chain(tree) -> tuple[Any, list]:
-    """The active output and every node that feeds it."""
-    outputs = [node for node in tree.nodes if node.type == "OUTPUT_WORLD"]
-    output = next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
-    if output is None:
-        return None, []
-    seen, queue = [], [output]
+def _upstream(sockets) -> list:
+    """Every node that feeds these sockets, directly or indirectly."""
+    seen: list = []
+    queue = [link.from_node for socket in sockets for link in socket.links]
     while queue:
         node = queue.pop()
-        for socket in node.inputs:
-            for link in socket.links:
-                if link.from_node not in seen:
-                    seen.append(link.from_node)
-                    queue.append(link.from_node)
-    return output, seen
+        if node not in seen:
+            seen.append(node)
+            queue.extend(link.from_node for socket in node.inputs for link in socket.links)
+    return seen
+
+
+def _output(tree):
+    outputs = [node for node in tree.nodes if node.type == "OUTPUT_WORLD"]
+    return next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
+
+
+def _chain(tree, socket_name: str) -> tuple[Any, list]:
+    """The active output and every node that feeds one of its inputs."""
+    output = _output(tree)
+    if output is None:
+        return None, []
+    socket = output.inputs.get(socket_name)
+    return output, [] if socket is None else _upstream([socket])
 
 
 def conflict(world, scene) -> str | None:
@@ -103,7 +115,7 @@ def conflict(world, scene) -> str | None:
         return f"World '{world.name}' is linked from another file"
     if not world.use_nodes or world.node_tree is None:
         return None
-    _, chain = _surface_chain(world.node_tree)
+    _, chain = _chain(world.node_tree, "Surface")
     if all(node.get(_TAG) for node in chain):
         return None
     if len(chain) == 1 and chain[0].type == "BACKGROUND" and not any(socket.links for socket in chain[0].inputs):
@@ -266,9 +278,11 @@ def _build(world, settings: dict, image) -> None:
     previous = _managed(tree)
     if image is None and "environment" in previous:
         image = previous["environment"].image
-    output, chain = _surface_chain(tree)
+    output, chain = _chain(tree, "Surface")
+    # A volume (fog or haze) is not part of the surface, so its nodes stay.
+    volume = _chain(tree, "Volume")[1]
     for node in {*previous.values(), *chain}:
-        if node != output:
+        if node != output and node not in volume:
             tree.nodes.remove(node)
     if output is None:
         output = tree.nodes.new("ShaderNodeOutputWorld")

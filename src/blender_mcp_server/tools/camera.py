@@ -13,7 +13,8 @@ from blender_mcp_server.app import bridge, bridge_result, mcp
     description=(
         "Create a camera. Optionally set name, location, orientation via rotation (degrees) or look_at "
         "[x, y, z] target (not both), projection ('PERSP' or 'ORTHO'), focal length in mm (PERSP only), "
-        "ortho_scale (ORTHO only), clip_start/clip_end, and set_active to make it the active scene camera."
+        "ortho_scale (ORTHO only), clip_start/clip_end, and set_active to make it the active scene camera. "
+        "f_stop with focus_distance or focus_object gives depth of field."
     ),
 )
 async def camera_create(
@@ -28,6 +29,10 @@ async def camera_create(
     clip_start: float | None = None,
     clip_end: float | None = None,
     set_active: bool | None = None,
+    depth_of_field: bool | None = None,
+    f_stop: float | None = None,
+    focus_distance: float | None = None,
+    focus_object: str | None = None,
 ) -> str:
     return await bridge(
         ctx,
@@ -42,6 +47,10 @@ async def camera_create(
         clip_start=clip_start,
         clip_end=clip_end,
         set_active=set_active,
+        depth_of_field=depth_of_field,
+        f_stop=f_stop,
+        focus_distance=focus_distance,
+        focus_object=focus_object,
     )
 
 
@@ -51,7 +60,8 @@ async def camera_create(
         "Update an existing camera by name. Optionally change location, orientation via rotation (degrees) "
         "or look_at [x, y, z] target (not both), projection ('PERSP' or 'ORTHO'), focal length in mm "
         "(PERSP only), ortho_scale (ORTHO only), clip_start/clip_end, and set_active to make it the "
-        "active scene camera."
+        "active scene camera. f_stop and focus_distance or focus_object set depth of field; "
+        "depth_of_field=false turns it off."
     ),
 )
 async def camera_update(
@@ -66,6 +76,10 @@ async def camera_update(
     clip_start: float | None = None,
     clip_end: float | None = None,
     set_active: bool | None = None,
+    depth_of_field: bool | None = None,
+    f_stop: float | None = None,
+    focus_distance: float | None = None,
+    focus_object: str | None = None,
 ) -> str:
     return await bridge(
         ctx,
@@ -80,6 +94,10 @@ async def camera_update(
         clip_start=clip_start,
         clip_end=clip_end,
         set_active=set_active,
+        depth_of_field=depth_of_field,
+        f_stop=f_stop,
+        focus_distance=focus_distance,
+        focus_object=focus_object,
     )
 
 

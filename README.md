@@ -1,10 +1,59 @@
 # Blender MCP Server
 
-Give an MCP client access to Blender. Inspect the open scene, build and edit objects and materials, animate, render, export, and save a project through typed tools. The server runs over stdio and connects to an authenticated add-on in Blender.
+Tell an AI assistant what you want, and it models, textures, lights, rigs, animates and renders it in your own Blender. This server gives any MCP client typed tools for that, 45 reviewed recipes for the hard parts, and offline guides that plan the work. It runs over stdio and connects to an authenticated add-on in Blender.
 
-![Midnight Observatory, a Cycles render with a copper-rimmed radio telescope and illuminated instrument platform](docs/images/observatory-render.jpg)
+![A wet city street at night with lit shopfronts, street lamps, fog and a parked red car](https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/city_night.jpg)
 
-[Reproduce the Midnight Observatory scene](examples/demos/04_midnight_observatory.py) · [More demos](docs/demos/README.md)
+> *"Build a wet city street at night with lit shopfronts, street lamps and low fog, park a red car by the kerb, and shoot it from street level with a shallow depth of field."*
+
+![A still life with a green glass bottle, a blue glazed vase, a copper cup, a metal bowl and a brass ball on a wooden table](https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/still_life.jpg)
+
+> *"Make a product-style still life on a walnut table: green glass bottle, glazed blue vase, copper cup, old metal bowl and a polished brass ball, lit like a room with a window to the left."*
+
+## Rigs in motion
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/character.gif" alt="A bronze humanoid waving, then flexing both arms with clenched fists"></td>
+<td width="50%" valign="top"><img src="https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/hand.gif" alt="A close-up hand curling its fingers one after another"><br><br><img src="https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/tentacle.gif" alt="A tentacle swaying on a chain of bones"></td>
+</tr>
+<tr>
+<td valign="top"><em>"Create a muscular bronze figure, rig it with finger bones, and animate a wave and then a double biceps flex."</em></td>
+<td valign="top"><em>"Close up on the hand and curl the fingers one by one."</em><br><br><em>"Model a tentacle with suckers, give it a 12-bone spine and make it sway."</em></td>
+</tr>
+</table>
+
+<img src="https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/showcase/car.gif" alt="A yellow car driving down the wet street with its wheels turning" width="100%">
+
+> *"Rig this car so I only move one control and the wheels roll by themselves, then drive it down the street."*
+
+## What is behind these pictures
+
+The quotes show the kind of request to make; they are not transcripts. The images come from [`scripts/render_showcase.py`](scripts/render_showcase.py), which sends the MCP calls an assistant would send, so you can reproduce and change every one:
+
+```sh
+./scripts/start.sh none
+.venv/bin/python scripts/render_showcase.py        # --preview for a quick pass, --cpu without a GPU
+```
+
+- **Recipes and typed tools** build the street, buildings, fog, humanoid, rigs, turned vessels, lights, cameras and renders.
+- **Custom `bpy` code**, sent through `blender_python_exec`, models the car, sets glass, metal and skin materials and keys the poses. An assistant writes this kind of code too, and your policy has to allow it.
+- **Lighting** uses Cycles and the CC0 HDRIs that ship with Blender ([Poly Haven](https://polyhaven.com), by Greg Zaal). Everything else is generated; no downloaded models or textures.
+
+Not there yet: lifelike skin, hair and faces, walk cycles, and detailed vehicles, plants and props, which you can [import](docs/scenes.md#importing) instead.
+
+## What it can do
+
+| Area | Highlights |
+|---|---|
+| Modeling | Sweeps, lofts, extrusions, booleans, bevels, remeshing ([mesh recipes](docs/mesh-recipes.md)) |
+| Sculpting | Brush strokes, layers, surface displacement, shrinkwrap fitting ([sculpting](docs/sculpting.md)) |
+| Texturing | UV unwrap and checks, layered procedural materials, PBR texture sets, baking ([texturing](docs/texturing-recipes.md)) |
+| Characters and rigs | Humanoid bodies, armor, weights and pose tests; rigs for any mesh and for wheels ([characters](docs/character-recipes.md)) |
+| Scenes | Streets, buildings, instancing, fog, HDRI and sky, lighting rigs, depth of field ([scenes](docs/scenes.md)) |
+| Delivery | Render stills and animations, import and export glTF, FBX, OBJ, LODs and budget checks ([game readiness](docs/game-readiness.md)) |
+
+[All tools](docs/tools.md) · [Recipes](docs/recipes.md) · [More demos](docs/demos/README.md)
 
 ## Get started
 
@@ -48,21 +97,23 @@ Confirm that **3D Viewport → N → MCP** shows the bridge listening, then ask 
 
 Start with `blender_scene_get_info` to inspect the scene and `blender_status` to check the connection. Use `blender_scene_execute_batch` for ordered edits and `blender_project_save` to persist them. The [tool reference](docs/tools.md) includes a batch example, modifier settings, and project lifecycle details.
 
-![The Midnight Observatory project open in Blender with the MCP Bridge panel visible](docs/images/observatory-viewport.jpg)
+![The Midnight Observatory project open in Blender with the MCP Bridge panel visible](https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/images/observatory-viewport.jpg)
 
 ## Modeling guidance
 
 Packaged [guides and staged workflows](docs/knowledge.md) help a model choose a technique, such as lofted forms for a creature, layered rust on metal or softboxes for a product, and check each stage with diagnostics and rendered views. They work offline.
 
+For [whole scenes](docs/scenes.md), a model gets a plan from layout to final render, with recipes for streets, buildings and fog, import of your own models, and render settings. The same page covers rigging for any mesh and for vehicles.
+
 For shapes that stacked primitives cannot make well, [mesh modeling recipes](docs/mesh-recipes.md) sweep horns and limbs, loft loops, extrude hard-surface parts and run bevels and booleans with input checks.
 
 [Character recipes](docs/character-recipes.md) build an original humanoid base mesh in six presets, edit its proportions, rig and weight it, test it in poses and fit armor to it. [UV, baking and material recipes](docs/texturing-recipes.md) unwrap and inspect UVs, bake normal, AO and color maps, and build layered procedural materials with edge wear, dirt and painted masks. [Game readiness](docs/game-readiness.md) checks assets against mobile, PC and character budgets and makes LODs, and [sculpting through data](docs/sculpting.md) covers displacement, remeshing and template fitting. [Asset benchmarks](docs/benchmarks.md#asset-and-lighting-quality) measure the results.
 
-![Six humanoid presets built by humanoid-base-mesh](docs/images/humanoid-presets.png)
+![Six humanoid presets built by humanoid-base-mesh](https://raw.githubusercontent.com/djeada/blender-mcp-server/main/docs/images/humanoid-presets.png)
 
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 66.8 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 69.4 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
 
 ## Policy and recovery
 

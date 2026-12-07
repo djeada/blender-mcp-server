@@ -36,6 +36,7 @@ from blender_mcp_server.tools.exports import (
     export_gltf,
     export_obj,
 )
+from blender_mcp_server.tools.imports import import_file
 from blender_mcp_server.tools.knowledge import guide_get, guide_search, workflow
 from blender_mcp_server.tools.lighting import (
     color_management_set,
@@ -105,6 +106,7 @@ __all__ = [
     "main",
     "mcp",
     "blender_status",
+    "import_file",
     "capability_search",
     "capability_describe",
     "capability_invoke",

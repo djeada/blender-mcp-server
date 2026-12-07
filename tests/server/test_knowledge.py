@@ -205,7 +205,7 @@ async def test_resources_and_prompt(serve):
             "blender://guides/{guide_id}/{section}",
         ]
         index = json.loads((await client.read_resource("blender://guides")).contents[0].text)
-        assert index["library_version"] == knowledge.workflows()["version"] == 4
+        assert index["library_version"] == knowledge.workflows()["version"] == 5
         whole = (await client.read_resource("blender://guides/rigging")).contents[0]
         assert whole.mimeType == "text/markdown" and whole.text == knowledge.guides()["rigging"].markdown
         section = (await client.read_resource("blender://guides/rigging/checks")).contents[0]
@@ -319,6 +319,29 @@ def test_surfacing_and_lighting_tasks_get_distinct_small_stages(task, workflow, 
     first = json.dumps(plan["stages"][0])
     assert len(first) < 700
     assert not [name for name in unrelated if name in first]
+
+
+@pytest.mark.parametrize(
+    ("task", "domain", "workflow"),
+    [
+        ("ultra realistic city street scene with fog at night", "scene", "street-scene"),
+        ("a realistic scene of a forest clearing", "scene", "general-scene"),
+        ("light a foggy city street at night", "lighting", "night-lighting"),
+        ("rig a car so the wheels turn", "modeling", "rigging"),
+        ("model a city", "modeling", "building"),
+    ],
+)
+def test_whole_scenes_and_mechanical_rigs_are_routed(task, domain, workflow):
+    plan = knowledge.select_workflow(task)
+    assert (plan["domain"], plan["workflow"]) == (domain, workflow)
+
+
+def test_a_street_scene_covers_every_stage_to_the_render():
+    stages = knowledge.select_workflow("city street scene with fog")["stages"]
+    assert [s["id"] for s in stages][-4:] == ["lighting", "atmosphere", "camera", "render"]
+    used = {recipe for stage in stages for recipe in stage.get("recipes", [])}
+    assert {"street-block", "building", "fog-volume"} <= used <= set(catalog())
+    assert search_guides("fog")[0] == "atmosphere"
 
 
 def test_domains_keep_modeling_requests_unchanged():

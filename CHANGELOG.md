@@ -7,29 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- `humanoid-rig` distance weights keep the back of the skull on the head bone.
-- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
-  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
-  The same arguments therefore give a different shape than before.
-- `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
-  checked too (up to 200,000 moved faces).
-- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
-  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
-- `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
-- `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
-  fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
-- `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
-  chin follow the head instead of the neck.
-- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
-- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
-  timeout on Blender 3.6.
-- `blender_project_save` reports `dirty: false` after a successful save.
-- A failed script reports the exception message and line number to the caller; the status report and add-on panel
-  leave the message out.
-- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
+## [0.4.0] — 2026-12-07
 
 ### Added
+- Whole scenes: `blender_workflow` has a `scene` domain whose plans run from layout to the final render, with a
+  city street plan, a rigging plan for existing models, and `atmosphere` and `scene-building` guides.
+- Fog: the `fog-volume` recipe, volume nodes in `blender_shader_graph_edit`, and an `atmosphere` section in
+  `blender_lighting_inspect`.
+- `blender_import_file` imports local glTF, FBX, OBJ and USD files and appends from `.blend`. The tool lists are now
+  5.9 KB (compact), 61.2 KB (standard) and 69.4 KB (full).
+- `blender_render_still` and `blender_render_animation` take `samples`, `denoise` and `device`; the camera tools
+  take `depth_of_field`, `f_stop`, `focus_distance` and `focus_object`.
+- City recipes: `street-block`, `building` and `place-instances`.
+- Rigging recipes: `armature-rig` binds any mesh to a skeleton from joint positions, `wheel-rig` drives vehicle
+  wheels, and `humanoid-rig` takes `fingers` for anatomical bodies, which now store finger landmarks.
 - `humanoid-joints` recipe: places joints at given positions, for example to match a reference, and bends
   the mesh and landmarks to follow.
 - `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
@@ -67,8 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `scripts/asset_benchmark.py` with eleven asset and lighting briefs, a result schema, a deterministic rubric that
   CI checks, and committed baseline and enhanced results. See `docs/benchmarks.md`.
 - Recipe scripts get `mcp_output_path`, which checks a file path against the configured output roots.
+- A README showcase of stills and rig animations made through the MCP server, reproducible with
+  `scripts/render_showcase.py`.
 
 ### Changed
+- `blender_world_set` leaves a world's volume in place instead of treating it as a custom setup.
 - The tool list grew to 66.4 KB in the full profile (compact: 5.9 KB).
 - Tools and batch steps reject unknown parameter names, listing the valid ones, instead of running with defaults.
 - `blender_python_exec`, async script jobs and recipes each record an undo step, so undo no longer rolls back past
@@ -76,6 +70,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `armor-piece` parents pieces to an unrigged figure and reports their `parent` and `centers`.
 
 ### Fixed
+- `humanoid-rig` distance weights keep the back of the skull on the head bone.
+- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
+  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
+  The same arguments therefore give a different shape than before.
+- `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
+  checked too (up to 200,000 moved faces).
+- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
+  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
+- `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
+- `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
+  fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
+- `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
+  chin follow the head instead of the neck.
+- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
+- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
+  timeout on Blender 3.6.
+- `blender_project_save` reports `dirty: false` after a successful save.
+- A failed script reports the exception message and line number to the caller; the status report and add-on panel
+  leave the message out.
+- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
 - `deform-region`, `surface-displace` and `shrinkwrap-fit` measure from the visible shape-key mix by default
   (`source="basis"` for the old behaviour) and no longer count other shape keys twice.
 - `voxel-remesh` enforces `max_faces` on the real result, not only on its estimate.
@@ -317,7 +331,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Architecture documentation and Python execution design spec.
 - Unit tests for MCP server and add-on (mocked `bpy`).
 
-[Unreleased]: https://github.com/djeada/blender-mcp-server/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/djeada/blender-mcp-server/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/djeada/blender-mcp-server/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/djeada/blender-mcp-server/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/djeada/blender-mcp-server/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/djeada/blender-mcp-server/compare/v0.1.2...v0.1.3

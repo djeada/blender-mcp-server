@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "blender-mcp-server"
-version = "0.3.0"
+version = "0.4.0"
 description = "MCP server for controlling Blender via AI assistants"
 readme = "README.md"
 license = "MIT"
@@ -69,6 +69,12 @@ only-include = [
     "examples/library/humanoid_base.py",
     "examples/library/humanoid_proportions.py",
     "examples/library/humanoid_joints.py",
+    "examples/library/street_block.py",
+    "examples/library/building_facade.py",
+    "examples/library/place_instances.py",
+    "examples/library/fog_volume.py",
+    "examples/library/armature_rig.py",
+    "examples/library/wheel_rig.py",
     "examples/library/humanoid_rig.py",
     "examples/library/indexed_mesh.py",
     "examples/library/layered_material.py",
@@ -105,6 +111,8 @@ include = [
     "README.md",
     "pyproject.toml",
 ]
+# README media is served from GitHub; it would more than double the source distribution.
+exclude = ["docs/showcase/"]
 
 [project.scripts]
 blender-mcp-server = "blender_mcp_server:main"

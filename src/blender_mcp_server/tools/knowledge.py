@@ -13,7 +13,7 @@ from blender_mcp_server.tools.recipes import search_recipes
 
 Style = Literal["lowpoly", "stylized", "realistic"]
 Target = Literal["render", "game"]
-Domain = Literal["modeling", "surfacing", "lighting"]
+Domain = Literal["modeling", "surfacing", "lighting", "scene"]
 Engine = Literal["unity", "unreal", "godot"]
 MAX_GUIDE_RESULTS = 10
 MAX_MATCHED_SECTIONS = 3
@@ -173,7 +173,7 @@ async def guide_get(guide: str, section: str | None = None) -> dict[str, Any]:
     description=(
         "Get a stage-by-stage plan for a task such as 'low poly orc for a game', 'texture a rusty barrel' or 'light a "
         "night interior'. Returns the stage list and only the current stage in detail: goal, guide sections, actions "
-        "and checkpoint. Pass 'stage' to move on, and 'domain' to force modeling, surfacing or lighting."
+        "and checkpoint. Pass 'stage' to move on, and 'domain' to force modeling, surfacing, lighting or scene."
     ),
 )
 async def workflow(

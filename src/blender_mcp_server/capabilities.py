@@ -46,7 +46,7 @@ GROUPS: dict[str, Group] = {
         },
     ),
     "scene": Group(
-        "Hierarchy, duplicating, naming, parenting, collections, ordered batches, redo and .blend project files.",
+        "Hierarchy, duplicating, naming, parenting, collections, ordered batches, redo, project files and imports.",
         {
             "blender_object_get_hierarchy": ("object.get_hierarchy",),
             "blender_object_duplicate": ("object.duplicate",),
@@ -64,6 +64,7 @@ GROUPS: dict[str, Group] = {
             "blender_project_save": ("project.save",),
             "blender_project_open": ("project.open",),
             "blender_project_revert": ("project.revert",),
+            "blender_import_file": ("import.file",),
         },
     ),
     "modeling": Group(
@@ -194,6 +195,7 @@ KEYWORDS: dict[str, str] = {
     "blender_scene_execute_batch": "multiple several sequence bulk",
     "blender_project_save": "persist write",
     "blender_project_open": "load",
+    "blender_import_file": "import asset model glb gltf fbx obj usd blend append bring external download library",
     "blender_mesh_inspect": "topology geometry diagnostic validate check hole manifold watertight triangle polygon "
     "vertex count normal duplicate dimension bound game ready",
     "blender_object_add_modifier": "bevel round edge subdivide subdivision smooth mirror symmetry symmetric thickness "

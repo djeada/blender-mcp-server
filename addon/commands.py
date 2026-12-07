@@ -14,6 +14,7 @@ from . import (
     collections,
     color_management,
     history,
+    importing,
     lighting,
     lighting_report,
     material_diagnostics,
@@ -136,6 +137,9 @@ class CommandHandler:
             "export.gltf": Command(partial(rendering.export_gltf, policy=self.policy), models.ExportFileParams),
             "export.obj": Command(partial(rendering.export_obj, policy=self.policy), models.ExportFileParams),
             "export.fbx": Command(partial(rendering.export_fbx, policy=self.policy), models.ExportFileParams),
+            "import.file": Command(
+                partial(importing.import_file, policy=self.policy), models.ImportFileParams, mutates=True
+            ),
             "history.undo": Command(history.undo),
             "history.redo": Command(history.redo),
             # Scripts may change anything, so each run is its own undo step, also when it fails part way.

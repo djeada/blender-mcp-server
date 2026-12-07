@@ -76,6 +76,7 @@ LEGACY_TOOLS = [
     "project_get_info",
     "project_open",
     "project_revert",
+    "import_file",
     "project_save",
     "python_exec",
     "python_exec_async",

@@ -64,6 +64,7 @@ Lists of material slots, vertex groups, modifiers and regions stop at 64 entries
 | `blender_object_rename` | Rename an object (returns the canonical name after collision handling) |
 | `blender_object_parent` | Parent an object; `keep_transform=true` preserves the world transform. Self/descendant parenting is refused |
 | `blender_object_unparent` | Clear an object's parent; `keep_transform=true` bakes the world transform first |
+| `blender_import_file` | Import a local `.glb`, `.gltf`, `.fbx`, `.obj` or `.usd*` file, or append from `.blend`; see [importing](scenes.md#importing) |
 
 ### Timeline & Animation
 
@@ -93,7 +94,7 @@ available through `blender_python_exec` and the script library (e.g. `examples/l
 
 | Tool | Description |
 |---|---|
-| `blender_camera_create` | Create a camera — `name`, `location`, orientation via `rotation` (degrees) or `look_at` `[x, y, z]` target, `projection` (`PERSP`/`ORTHO`), `lens` (mm, PERSP), `ortho_scale` (ORTHO), `clip_start`/`clip_end`, `set_active` |
+| `blender_camera_create` | Create a camera — `name`, `location`, orientation via `rotation` (degrees) or `look_at` `[x, y, z]` target, `projection` (`PERSP`/`ORTHO`), `lens` (mm, PERSP), `ortho_scale` (ORTHO), `clip_start`/`clip_end`, `set_active`; depth of field with `f_stop` and `focus_distance` or `focus_object`, off with `depth_of_field=false` |
 | `blender_camera_update` | Update an existing camera by `name` with any of the camera settings above |
 | `blender_light_create` | Create a light — `light_type` (`POINT`, `SUN`, `SPOT`, `AREA`), `color` `[r, g, b]` (0–1), `energy`, `size`, `size_y` (AREA), `angle` (SUN, degrees), `spot_angle`/`spot_blend` (SPOT), `look_at` |
 | `blender_light_update` | Update an existing light by `name` with any of the light settings above |
@@ -350,8 +351,8 @@ Each change is checked completely before anything is modified and is one undo st
 
 | Tool | Description |
 |---|---|
-| `blender_render_still` | Render still image — output path, resolution, engine (`EEVEE`, `CYCLES`, `WORKBENCH`); `transport="headless"` renders a `.blend` file without opening Blender |
-| `blender_render_animation` | Render animation — frame range, output path, engine; also works headless |
+| `blender_render_still` | Render still image — output path, resolution, engine (`EEVEE`, `CYCLES`, `WORKBENCH`), `samples`, and for Cycles `denoise` and `device` (`cpu`, `gpu`); `transport="headless"` renders a `.blend` file without opening Blender |
+| `blender_render_animation` | Render animation — frame range, output path, engine and the quality settings above; also works headless |
 | `blender_export_gltf` | Export as glTF/GLB; `transport="headless"` exports a `.blend` file without opening Blender |
 | `blender_export_obj` | Export as OBJ; also works headless |
 | `blender_export_fbx` | Export as FBX; also works headless |

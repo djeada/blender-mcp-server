@@ -25,6 +25,7 @@
   "blender_project_save": {"filepath": "/path/to/scene.blend", "overwrite": true},
   "blender_project_open": {"filepath": "/path/to/scene.blend", "discard_changes": true},
   "blender_project_revert": {"confirm": true},
+  "blender_import_file": {"filepath": "/path/to/asset.glb", "collection": "Props", "location": [2, 0, 0]},
   "blender_mesh_inspect": {"name": "Cube", "source": "evaluated", "check_duplicates": true},
   "blender_object_list_modifiers": {"name": "Cube"},
   "blender_object_add_modifier": {"name": "Cube", "modifier_type": "BEVEL", "modifier_name": "Edges", "properties": {"width": 0.05, "segments": 3}},

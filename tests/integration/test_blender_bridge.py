@@ -443,6 +443,16 @@ _RECIPE_RUN_ORDER = (
         for name in ("sculpt-analyze", "sculpt-refine", "sculpt-stroke", "sculpt-layer")
     ),
     ("generate-lods", get_recipe("generate-lods").examples[0]),
+    # City scenes and rigs for models other than humanoids.
+    *((name, get_recipe(name).examples[0]) for name in ("street-block", "building", "fog-volume")),
+    ("place-instances", {**get_recipe("place-instances").examples[0], "source": "Crate"}),
+    ("create-mesh", {"mesh_type": "cylinder", "name": "Tail", "size": 1.0, "location": [0, 20, 1]}),
+    ("armature-rig", get_recipe("armature-rig").examples[0]),
+    *(
+        ("create-mesh", {"mesh_type": "cube", "name": name, "size": 0.5, "location": [x, y, 0.25]})
+        for name, x, y in (("CarBody", 20, 0), ("FL", 21, -1), ("FR", 19, -1), ("RL", 21, 1), ("RR", 19, 1))
+    ),
+    ("wheel-rig", get_recipe("wheel-rig").examples[0]),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )

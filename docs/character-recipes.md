@@ -66,7 +66,7 @@ Bones turn and change length, while cross-sections keep their thickness; use `hu
 
 ## Rig and weights
 
-`humanoid-rig` reads the landmarks and builds 23 deforming bones: `hips`, `spine`, `chest`, `neck`, `head`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thumb`, `thigh`, `shin`, `foot`, `toe`, under a non-deforming `root` at the soles. Bone Z axes point forward (-Y), or up for feet and toes, so mirrored bones rotate alike. The rest pose is the mesh's own A pose or T pose. With `ik=true`, arms and legs get IK targets (`hand_ik`, `foot_ik`) and poles.
+`humanoid-rig` reads the landmarks and builds 23 deforming bones: `hips`, `spine`, `chest`, `neck`, `head`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thumb`, `thigh`, `shin`, `foot`, `toe`, under a non-deforming `root` at the soles. Bone Z axes point forward (-Y), or up for feet and toes, so mirrored bones rotate alike. The rest pose is the mesh's own A pose or T pose. With `ik=true`, arms and legs get IK targets (`hand_ik`, `foot_ik`) and poles. With `fingers=true`, anatomical bodies add two bones each for the index, middle, ring and pinky fingers (`index_01.L`, `index_02.L`, ...), 39 deforming bones in all, and the hand bone ends at the knuckles. For other meshes, use [`armature-rig`](scenes.md#rigs).
 
 Weights are a soft minimum over each bone's distance divided by its thickness, limited to `max_influences` (default 4) and normalized. They are deterministic and valid, every vertex is weighted, and joints blend over a short span. They are not hand-quality weights. Armpits, the groin, the neck and the thumb usually need painting, and nothing prevents candy-wrapper twisting at the wrists. `weights="none"` binds with empty groups to paint yourself.
 
