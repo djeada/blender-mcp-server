@@ -12,6 +12,16 @@ Object, material, collection, keyframe and job listings accept `limit` and `offs
 
 `blender_workflow`, `blender_guide_search` and `blender_guide_get` give staged modeling, surfacing and lighting plans and short technique guides offline. See [Modeling knowledge](knowledge.md).
 
+### Asset Pipelines
+
+| Tool | Description |
+|---|---|
+| `blender_pipeline_project` | Create (`init`), inspect, back up, export and import an asset project |
+| `blender_pipeline_library` | Versioned resources, profiles, templates and assets; verify, impact and contact sheets |
+| `blender_pipeline_run` | Plan, start, review, resume, cancel and rebuild headless builds |
+
+See [Asset pipelines](pipelines.md).
+
 ### Scene Inspection
 
 | Tool | Description |

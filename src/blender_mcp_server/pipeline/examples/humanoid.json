@@ -1,0 +1,26 @@
+{
+  "description": "A rigged humanoid with mandatory leather, an equipment review checkpoint and a GLB output.",
+  "definitions": [
+    {"kind": "resource", "id": "tanned-leather", "tags": ["leather"], "data": {"kind": "material", "color": [0.24, 0.12, 0.06], "license": "CC0-1.0", "source": "example"}},
+    {"kind": "profile", "id": "fantasy", "data": {"settings": {"dimensions": {"adult_height": 1.8}}, "locked": ["settings.dimensions"]}},
+    {"kind": "template", "id": "fantasy-humanoid", "data": {
+      "title": "Fantasy humanoid",
+      "profile": "fantasy",
+      "parameters": {
+        "build": {"type": "string", "enum": ["neutral", "heroic", "stocky", "slender", "brute"], "default": "neutral"},
+        "role": {"type": "string", "maxLength": 40, "default": "villager"}
+      },
+      "resources": {"leather": {"kind": "material", "resource": "tanned-leather"}},
+      "prompts": {"equipment": {"text": "Check that this ${role} reads clearly in silhouette and suits leather equipment.", "references": ["leather"], "reviewer": "any"}},
+      "steps": [
+        {"id": "body", "recipe": "humanoid-base-mesh", "arguments": {"name": "Hero", "preset": {"$param": "build"}, "height": {"$setting": "dimensions.adult_height"}, "detail": "low"}},
+        {"id": "skin", "material": "leather", "objects": [{"$step": "body", "path": "name"}]},
+        {"id": "review", "checkpoint": "equipment"},
+        {"id": "rig", "recipe": "humanoid-rig", "arguments": {"object": {"$step": "body", "path": "name"}}, "expect": {"unweighted_vertices": 0}},
+        {"id": "model", "export": "glb", "file": "model.glb"}
+      ],
+      "outputs": {"model": {"file": "model.glb"}}
+    }},
+    {"kind": "asset", "id": "village-guard", "data": {"template": "fantasy-humanoid", "parameters": {"build": "heroic", "role": "guard"}}}
+  ]
+}

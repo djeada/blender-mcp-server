@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- Asset pipelines (#66-#69): a project directory with a SQLite registry of resources, art-direction profiles,
+  versioned templates, assets and runs. Templates mandate materials and textures by version and hash, lock settings,
+  record overrides and compile to a checked build plan of reviewed recipes, typed actions, quality gates and review
+  checkpoints. Builds run in headless Blender, resume after a failure or restart, publish outputs with a provenance
+  manifest, and rebuild only what changed. Three tools, `blender_pipeline_project`, `blender_pipeline_library` and
+  `blender_pipeline_run`, in a new `pipeline` group. See `docs/pipelines.md`.
+
+### Changed
+- The `full` tool list is now 73.1 KB (83 tools); `compact` (5.9 KB) and `standard` are unchanged.
+- The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
+
 ## [0.4.0] — 2026-12-07
 
 ### Added

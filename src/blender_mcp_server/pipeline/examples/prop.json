@@ -1,0 +1,47 @@
+{
+  "description": "Several medieval props that must share one wood and one iron material, with a triangle budget gate.",
+  "definitions": [
+    {"kind": "resource", "id": "oak-wood", "tags": ["wood", "medieval"], "data": {"kind": "material", "color": [0.35, 0.2, 0.09], "license": "CC0-1.0", "source": "example"}},
+    {"kind": "resource", "id": "dark-iron", "tags": ["metal", "medieval"], "data": {"kind": "material", "color": [0.09, 0.09, 0.1], "license": "CC0-1.0", "source": "example"}},
+    {"kind": "profile", "id": "medieval", "data": {
+      "title": "Medieval village",
+      "settings": {"budgets": {"prop_triangles": 2000}},
+      "resources": {"wood": "oak-wood", "metal": "dark-iron"},
+      "locked": ["resources.wood", "resources.metal"]
+    }},
+    {"kind": "template", "id": "medieval-crate", "data": {
+      "title": "Banded crate",
+      "profile": "medieval",
+      "parameters": {"size": {"type": "number", "minimum": 0.2, "maximum": 3, "default": 1}},
+      "resources": {"wood": {"kind": "material"}, "metal": {"kind": "material"}},
+      "steps": [
+        {"id": "body", "command": "object.create_mesh", "params": {"type": "cube", "name": "Crate", "size": {"$param": "size"}}},
+        {"id": "band", "command": "object.create_mesh", "params": {"type": "cube", "name": "Band", "size": {"$param": "size"}}},
+        {"id": "flatten", "command": "object.scale", "params": {"name": "Band", "scale": [1.04, 1.04, 0.12]}},
+        {"id": "wood", "material": "wood", "objects": ["Crate"]},
+        {"id": "iron", "material": "metal", "objects": ["Band"]},
+        {"id": "budget", "recipe": "game-readiness", "arguments": {"objects": ["Crate", "Band"], "profile": "custom", "overrides": {"max_triangles": {"$setting": "budgets.prop_triangles"}}}, "expect": {"status": {"in": ["pass", "warn"]}}},
+        {"id": "model", "export": "glb", "file": "model.glb"}
+      ],
+      "outputs": {"model": {"file": "model.glb"}}
+    }},
+    {"kind": "template", "id": "medieval-post", "data": {
+      "title": "Iron-capped post",
+      "profile": "medieval",
+      "parameters": {"height": {"type": "number", "minimum": 0.5, "maximum": 5, "default": 1.5}},
+      "resources": {"wood": {"kind": "material"}, "metal": {"kind": "material"}},
+      "steps": [
+        {"id": "post", "command": "object.create_mesh", "params": {"type": "cylinder", "name": "Post", "size": 0.3}},
+        {"id": "stretch", "command": "object.scale", "params": {"name": "Post", "scale": [1, 1, {"$param": "height"}]}},
+        {"id": "cap", "command": "object.create_mesh", "params": {"type": "cone", "name": "Cap", "size": 0.36}},
+        {"id": "wood", "material": "wood", "objects": ["Post"]},
+        {"id": "iron", "material": "metal", "objects": ["Cap"]},
+        {"id": "model", "export": "glb", "file": "model.glb"}
+      ],
+      "outputs": {"model": {"file": "model.glb"}}
+    }},
+    {"kind": "asset", "id": "crate-small", "data": {"template": "medieval-crate", "parameters": {"size": 0.6}}},
+    {"kind": "asset", "id": "crate-large", "data": {"template": "medieval-crate", "parameters": {"size": 1.4}}},
+    {"kind": "asset", "id": "fence-post", "data": {"template": "medieval-post"}}
+  ]
+}

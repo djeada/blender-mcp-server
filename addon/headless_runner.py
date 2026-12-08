@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import pipeline
 from .commands import CommandHandler
 from .policy import Policy
 from .project import save
@@ -18,7 +19,10 @@ def run(request_path: str, response_path: str) -> None:
         policy = Policy(**request["policy"])
         policy.require_transport("headless")
         handler = CommandHandler(RuntimeSettings(policy=policy))
-        if command == "project.save":
+        if command == "pipeline.step":
+            # Each operation inside is authorized on its own, like the same command sent alone.
+            result = pipeline.run(handler, request["params"])
+        elif command == "project.save":
             _, values = handler.prepare(command, request["params"], sync_settings=False)
             result = save(values, policy=handler.policy, protect_source=True)
         elif command in {"python.execute", "python.execute_async"}:

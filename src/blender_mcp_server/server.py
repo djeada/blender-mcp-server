@@ -85,6 +85,7 @@ from blender_mcp_server.tools.objects import (
     object_update_modifier,
 )
 from blender_mcp_server.tools.output import output_read
+from blender_mcp_server.tools.pipeline import pipeline_library, pipeline_project, pipeline_run
 from blender_mcp_server.tools.project import project_get_info, project_open, project_revert, project_save
 from blender_mcp_server.tools.recipes import recipe_get, recipe_run, recipe_search
 from blender_mcp_server.tools.rendering import (
@@ -190,6 +191,9 @@ __all__ = [
     "job_status",
     "job_cancel",
     "job_list",
+    "pipeline_project",
+    "pipeline_library",
+    "pipeline_run",
 ]
 
 

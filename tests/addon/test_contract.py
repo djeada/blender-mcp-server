@@ -203,7 +203,10 @@ class TestServerAddonContract:
             parameters = inspect.signature(tool.fn).parameters
             if action == "blender_status" or not any(name == "ctx" for name in parameters):
                 continue
-            await tool.fn(ctx, **tool.fn_metadata.arg_model.model_validate(arguments).model_dump_one_level())
+            validated_arguments = tool.fn_metadata.arg_model.model_validate(arguments).model_dump_one_level()
+            if action.startswith("blender_pipeline_"):
+                continue  # they write project files; the integration suite runs their examples
+            await tool.fn(ctx, **validated_arguments)
             if not connection.send_command.await_args:
                 continue
             call = connection.send_command.await_args
@@ -216,6 +219,8 @@ class TestServerAddonContract:
         # Only status, offline knowledge and catalog lookups send nothing.
         offline = {"blender_status", "blender_workflow", "blender_guide_search", "blender_guide_get"}
         offline |= {"blender_recipe_search", "blender_recipe_get"}
+        # The asset registry lives in the server; builds use their own headless process.
+        offline |= {"blender_pipeline_project", "blender_pipeline_library", "blender_pipeline_run"}
         assert checked == set(TOOL_GROUPS) - offline
 
     def test_every_bridge_command_is_handled(self, runtime):

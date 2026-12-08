@@ -158,6 +158,12 @@ GROUPS: dict[str, Group] = {
         },
         "Searching works offline. Running needs the same permission as Python execution.",
     ),
+    "pipeline": Group(
+        "Persistent asset projects: shared resources, versioned templates and resumable headless builds.",
+        # The registry lives in this server; builds start their own headless Blender.
+        {"blender_pipeline_project": (), "blender_pipeline_library": (), "blender_pipeline_run": ()},
+        "An absolute project directory. Builds need the headless transport in the policy.",
+    ),
     "scripting": Group(
         "Run Python in Blender, immediately or as cancellable background jobs.",
         {
@@ -236,6 +242,10 @@ KEYWORDS: dict[str, str] = {
     "blender_export_gltf": "glb game engine web asset download",
     "blender_export_obj": "wavefront asset",
     "blender_export_fbx": "unity unreal game engine asset",
+    "blender_pipeline_project": "game asset production registry sqlite persist save reopen backup",
+    "blender_pipeline_library": "game asset template profile art direction style palette shared material texture "
+    "consistent family reuse",
+    "blender_pipeline_run": "game asset build batch pipeline resume rebuild stale checkpoint approval",
     "blender_python_exec": "script code bpy custom automation procedural rig bake sculpt uv unwrap",
     "blender_python_exec_async": "script code long running bake simulation physics",
 }
@@ -333,6 +343,11 @@ class Exposure:
                 "permission_denied", f"{subject} is in the '{group}' group, which this server does not allow"
             )
 
+    def require_command_group(self, command: str, subject: str) -> None:
+        """Apply the allowed groups to a bridge command reached through another tool."""
+        if group := _COMMAND_GROUPS.get(command):
+            self.require_allowed_group(group, subject)
+
     def require_advertised(self, tool: str) -> None:
         if tool in SUPPORT_TOOLS:
             if not self.advertises(tool):
@@ -356,8 +371,8 @@ class Exposure:
         steps = arguments.get("commands")
         for step in steps if isinstance(steps, list) else ():
             command = step.get("command") if isinstance(step, dict) else None
-            if isinstance(command, str) and (group := _COMMAND_GROUPS.get(command)):
-                self.require_allowed_group(group, f"Batch command {command}")
+            if isinstance(command, str):
+                self.require_command_group(command, f"Batch command {command}")
 
 
 def _split(value: str) -> list[str]:
