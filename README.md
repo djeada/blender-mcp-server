@@ -52,6 +52,7 @@ Not there yet: lifelike skin, hair and faces, walk cycles, and detailed vehicles
 | Characters and rigs | Humanoid bodies, armor, weights and pose tests; rigs for any mesh and for wheels ([characters](docs/character-recipes.md)) |
 | Scenes | Streets, buildings, instancing, fog, HDRI and sky, lighting rigs, depth of field ([scenes](docs/scenes.md)) |
 | Delivery | Render stills and animations, import and export glTF, FBX, OBJ, LODs and budget checks ([game readiness](docs/game-readiness.md)) |
+| Asset production | Saved projects with shared materials, versioned templates and resumable batch builds ([pipelines](docs/pipelines.md)) |
 
 [All tools](docs/tools.md) · [Recipes](docs/recipes.md) · [More demos](docs/demos/README.md)
 
@@ -113,7 +114,7 @@ For shapes that stacked primitives cannot make well, [mesh modeling recipes](doc
 
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 69.4 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 73.1 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: more than 10,000 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
 
 ## Policy and recovery
 

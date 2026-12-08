@@ -3,7 +3,7 @@
   "tools_list": {
     "compact": {"tools": 15, "bytes": 6200},
     "standard": {"tools": 71, "bytes": 61400},
-    "full": {"tools": 80, "bytes": 69600}
+    "full": {"tools": 83, "bytes": 73300}
   },
   "responses": {
     "capability_overview": 1900,

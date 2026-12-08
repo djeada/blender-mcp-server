@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from blender_mcp_server.capabilities import OUTPUT_TOOL, SUPPORT_TOOLS, TOOL_GROUPS, Exposure
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor, HeadlessJobManager
+from blender_mcp_server.pipeline.runner import MANAGER as PIPELINE_MANAGER
 from blender_mcp_server.shared import protocol
 from blender_mcp_server.wire import OutputStore, compact_result, compact_tool
 
@@ -87,6 +88,7 @@ async def blender_lifespan(server: FastMCP):
     finally:
         await conn.disconnect()
         await HEADLESS_JOB_MANAGER.close()
+        await PIPELINE_MANAGER.close()
 
 
 mcp = BlenderMCP("Blender MCP Server", lifespan=blender_lifespan, log_level="INFO")

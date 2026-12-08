@@ -36,6 +36,15 @@ HEADLESS_COMMANDS = frozenset(
 )
 
 HEADLESS_JOB_COMMANDS = frozenset({"job.status", "job.cancel", "job.list"})
+# One step of an asset pipeline. Not a client command: the operations inside it are authorized one by one.
+PIPELINE_STEP = "pipeline.step"
+# The commands each non-command operation of a pipeline step stands for.
+_PIPELINE_OPERATIONS = {
+    "recipe": ("python.execute",),
+    "apply_material": ("material.create", "material.assign"),
+    "check_bindings": (),
+    "contact_sheet": (),
+}
 
 
 def validate_source(code: str | None, script_path: str | None) -> None:
@@ -95,9 +104,12 @@ class HeadlessBlenderExecutor:
 
     def prepare(self, command: str, params: dict, blend_file: str | None) -> str:
         self.policy.require_transport("headless")
-        if command not in HEADLESS_COMMANDS:
+        if command == PIPELINE_STEP:
+            self._prepare_operations(params["operations"])
+        elif command not in HEADLESS_COMMANDS:
             raise protocol.UnsupportedError("Command is unavailable in headless Blender")
-        self.policy.require_command(command)
+        else:
+            self.policy.require_command(command)
         source = ""
         if blend_file:
             source = policy.resolve_path(blend_file, "")
@@ -123,6 +135,18 @@ class HeadlessBlenderExecutor:
                     raise FileNotFoundError("Script file does not exist")
                 params["script_path"] = resolved
         return source
+
+    def _prepare_operations(self, operations: list[dict]) -> None:
+        """Refuse a pipeline step before starting Blender if the policy forbids any part of it."""
+        for operation in operations:
+            if "command" in operation:
+                self.policy.require_command(operation["command"])
+                continue
+            for command in _PIPELINE_OPERATIONS[next(iter(operation))]:
+                self.policy.require_command(command)
+            recipe = operation.get("recipe")
+            if recipe and recipe.get("code") and not self.policy.allow_inline_code:
+                raise PermissionError("Inline code execution is disabled by policy")
 
     async def execute(
         self,
@@ -157,10 +181,10 @@ class HeadlessBlenderExecutor:
         source = self.prepare(command, params, blend_file)
         limit = (
             self.policy.long_timeout
-            if command in protocol.LONG_COMMANDS or command == "python.execute_async"
+            if command in protocol.LONG_COMMANDS or command in {"python.execute_async", PIPELINE_STEP}
             else self.policy.command_timeout
         )
-        if command in {"python.execute", "python.execute_async"}:
+        if command in {"python.execute", "python.execute_async", PIPELINE_STEP}:
             limit = min(limit, self.policy.max_script_seconds)
         if timeout_seconds is not None and (type(timeout_seconds) is not int or timeout_seconds <= 0):
             raise ValueError("Headless timeout_seconds must be a positive integer")

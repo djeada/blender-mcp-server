@@ -112,6 +112,9 @@ LEGACY_TOOLS = [
     "status",
     "timeline_get",
     "timeline_set",
+    "pipeline_project",
+    "pipeline_library",
+    "pipeline_run",
 ]
 
 
