@@ -1,7 +1,7 @@
-<!-- {"version": 1, "domain": "lighting", "title": "HDRI, sun and sky, indoors and outdoors",
+<!-- {"version": 2, "domain": "lighting", "title": "HDRI, sun and sky, indoors and outdoors",
 "summary": "Choose between HDRI, sun with sky and studio lights, and light interiors and exteriors believably.",
 "tags": ["lighting", "hdri", "environment", "sky", "sun", "outdoor", "exterior", "indoor", "interior", "window", "daylight", "ambient", "world"],
-"related": ["lighting-fundamentals", "lighting-exposure", "render-engines"]} -->
+"related": ["lighting-fundamentals", "lighting-exposure", "render-engines", "environment-review"]} -->
 # HDRI, sun and sky, indoors and outdoors
 
 ## Use when
@@ -31,6 +31,8 @@ __result__ = {"world": world.name}  # assign it with scene.world, or use blender
 
 Prefer `blender_world_set` (`mode="environment"` with a local HDR, or `mode="sky"`), which protects existing worlds. Rotate an HDRI with `rotation`; `sun_rotation` turns the sky's sun the opposite way.
 
+On the blockout, set the active camera, trial the world and direct key, then adjust exposure in a small render. For a physical sky, use its sun disc as the direct key, or turn the disc off with `sun_disc=false` before adding an aligned SUN light. Use `blender_lighting_inspect` to check the world, light directions and view settings. Recheck those settings once the final materials are in place.
+
 ## Pitfalls
 - Using an HDRI for light but showing an unrelated background: use `camera_background`.
 - A physical sky with default exposure renders white.
@@ -38,4 +40,4 @@ Prefer `blender_world_set` (`mode="environment"` with a local HDR, or `mode="sky
 - HDRIs found online need a license that allows your use.
 
 ## Checks
-`blender_view_capture(mode="material", lighting="world")` shows environment light alone; `lighting="scene"` adds lamps. Check that shadow direction matches the visible sun or window.
+`blender_view_capture(mode="material", lighting="world")` shows environment light alone; `lighting="scene"` adds lamps. Check the actual shot with `blender_render_still`. Shadow direction should match the visible sun or window, and the foreground should remain readable when the sky is exposed.

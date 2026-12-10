@@ -16,6 +16,18 @@ from typing import Any
 from blender_mcp_server.search import words
 
 _HEADER = re.compile(r"\A<!--\s*(\{.*?\})\s*-->\s*", re.DOTALL)
+_REQUEST_PREFACE = re.compile(
+    r"^(?:(?:please|(?:can|could|would) you|help me|i (?:want|need|would like)(?: (?:you )?to)?|how (?:do i|to))\s+"
+    r"|(?:for|at|in)\s+[^,\n]+,\s*)+",
+    re.IGNORECASE,
+)
+_SCENE_DEPICTION = re.compile(r"\b(?:render|visuali[sz]ation|diorama|shot|still) (?:of|showing)\s+", re.IGNORECASE)
+_SCENE_DETAILS = re.compile(
+    r"[,;\n]|\s+(?:complete with|filled with|lined with|full of|set in|surrounded by|based on|inspired by|"
+    r"with|featuring|showing|including|using|"
+    r"at|in|on|near|beside|along|under|by|during|around|from|for|of|to|that)\s+",
+    re.IGNORECASE,
+)
 
 
 @dataclass(frozen=True)
@@ -97,13 +109,21 @@ def guides() -> dict[str, Guide]:
 @cache
 def workflows() -> dict[str, Any]:
     data: dict[str, Any] = json.loads((files(__name__) / "workflows.json").read_text(encoding="utf-8"))
+    scene_stages = data.pop("scene_stages")
+    for flow in data["workflows"]:
+        if flow["domain"] == "scene":
+            flow["stages"] = [scene_stages[stage] if isinstance(stage, str) else stage for stage in flow["stages"]]
     return data
 
 
+def _normalize(text: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", text.lower()).strip()
+
+
 def _detect(task: str, table: dict[str, list[str]]) -> str | None:
-    text = f" {re.sub(r'[^a-z0-9]+', ' ', task.lower())} "
+    text = f" {_normalize(task)} "
     for name, phrases in table.items():
-        if any(f" {re.sub(r'[^a-z0-9]+', ' ', phrase)} " in text for phrase in phrases):
+        if any(f" {_normalize(phrase)} " in text for phrase in phrases):
             return name
     return None
 
@@ -131,14 +151,39 @@ def _best(domain: str, terms: set[str]) -> tuple[int, dict]:
     return score, flow
 
 
-def _choose_domain(task: str, terms: set[str]) -> str:
-    """Modeling verbs win, then whole scenes, lighting and surfacing words; a bare material is surfacing."""
+def _scene_subject(task: str) -> str:
+    request = _REQUEST_PREFACE.sub("", task.strip())
+    request = _SCENE_DEPICTION.sub("", request, count=1)
+    return _normalize(_SCENE_DETAILS.split(request, maxsplit=1)[0]).removesuffix(" please")
+
+
+def _starts_with(task: str, phrases: list[str]) -> bool:
+    return any(f"{task} ".startswith(f"{phrase} ") for phrase in phrases)
+
+
+def _has_scene_subject(subject: str, table: dict[str, list[str]]) -> bool:
+    # A place can be the requested subject or qualify an asset, as in "street lamp".
+    for head in subject.split(" and "):
+        phrase = f" {head}"
+        if any(phrase.endswith(f" {asset}") for asset in table["scene_assets"]):
+            continue
+        if any(phrase.endswith(f" {place}") for place in table["scene_subjects"]):
+            return True
+    return False
+
+
+def _choose_domain(task: str, terms: set[str], subject: str) -> str:
+    """Resolve the scope of a scene brief before considering production-stage keywords."""
     table = workflows()["domain_words"]
+    if _has_scene_subject(subject, table):
+        if _starts_with(subject, table["scene_lighting_edits"]):
+            return "lighting"
+        if _starts_with(subject, table["scene_surface_edits"]):
+            return "surfacing"
+        if not _starts_with(subject, table["scene_other_edits"]) and not _mentions(subject, table["existing_scene"]):
+            return "scene"
     if _mentions(task, table["modeling_verbs"]):
         return "modeling"
-    # 'a city street scene with fog' is a whole scene; 'light a city street' is a lighting job.
-    if _mentions(task, table["scene"]) and not _mentions(task, table["scene_excludes"]):
-        return "scene"
     if _mentions(task, table["lighting"]):
         return "lighting"
     if _mentions(task, table["surfacing"]):
@@ -158,11 +203,16 @@ def select_workflow(
         if value is not None and value not in data[key]:
             raise ValueError(f"Unknown {key[:-1]} '{value}'. Choose from: {', '.join(data[key])}")
     terms = words(task)
-    domain = domain or _choose_domain(task, terms)
-    score, flow = _best(domain, terms)
+    subject = _scene_subject(task)
+    domain = domain or _choose_domain(task, terms, subject)
+    subject_terms = words(subject) if domain in ("modeling", "scene") else terms
+    score, flow = _best(domain, subject_terms)
+    if score == 0 and subject_terms != terms:
+        score, flow = _best(domain, terms)
     if score == 0:
         flow = next(item for item in data["workflows"] if item["id"] == FALLBACKS[domain])
-    style = style or _detect(task, data["style_words"]) or flow["default_style"]
+    subject_style = _detect(subject, data["style_words"]) if domain == "scene" and style is None else None
+    style = style or subject_style or _detect(task, data["style_words"]) or flow["default_style"]
     target = target or _detect(task, data["target_words"]) or "render"
     return {
         "domain": domain,

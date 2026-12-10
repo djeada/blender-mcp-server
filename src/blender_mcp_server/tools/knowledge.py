@@ -85,10 +85,9 @@ def search_guides(query: str, domain: str | None = None) -> list[str]:
 @mcp.tool(
     name="blender_guide_search",
     description=(
-        "Find modeling, surfacing and rigging guides. With no arguments, returns the index by domain. With task words "
-        "such as 'orc', 'sword blade' or 'house walls', returns guide IDs, summaries, matching section IDs and related "
-        "recipe IDs. Filter by domain, workflow stage, style, target or game engine; 'engine' hides other engines' "
-        "guides and lists its own first."
+        "Find offline Blender guides by task, such as 'sword blade' or 'landscape composition'. Returns guide IDs, "
+        "summaries, matching sections and recipe IDs, or the index by domain with no arguments. Filter by domain, "
+        "workflow stage, style, target or game engine; 'engine' hides other engines' guides and lists its own first."
     ),
 )
 async def guide_search(
@@ -171,9 +170,9 @@ async def guide_get(guide: str, section: str | None = None) -> dict[str, Any]:
 @mcp.tool(
     name="blender_workflow",
     description=(
-        "Get a stage-by-stage plan for a task such as 'low poly orc for a game', 'texture a rusty barrel' or 'light a "
-        "night interior'. Returns the stage list and only the current stage in detail: goal, guide sections, actions "
-        "and checkpoint. Pass 'stage' to move on, and 'domain' to force modeling, surfacing, lighting or scene."
+        "Plan work on a city street, tropical island, single asset or lighting setup. Returns stage IDs plus the "
+        "current goal, guide sections, actions and checkpoint. Pass 'stage' to move on or 'domain' to force "
+        "modeling, surfacing, lighting or scene."
     ),
 )
 async def workflow(

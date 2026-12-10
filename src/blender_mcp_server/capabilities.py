@@ -180,8 +180,8 @@ GROUPS: dict[str, Group] = {
 # Task words that a tool's name and description may not contain.
 KEYWORDS: dict[str, str] = {
     "blender_workflow": "plan how to start approach steps stage guidance orc sword house character prop building "
-    "texture material lighting portrait product interior night",
-    "blender_guide_search": "how to technique learn tutorial help advice best practice",
+    "texture material lighting portrait product interior night environment scene city street landscape forest coast beach island",
+    "blender_guide_search": "how to technique learn tutorial help advice best practice environment landscape",
     "blender_guide_get": "read documentation tutorial technique",
     "blender_recipe_search": "ready-made template tree scatter glow emissive physics rigid camera",
     "blender_recipe_run": "ready-made template tree scatter glow emissive physics rigid apply transform",
