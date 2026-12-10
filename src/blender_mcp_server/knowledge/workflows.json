@@ -1,5 +1,5 @@
 {
-  "version": 5,
+  "version": 6,
   "note": "Stages apply to every style and target unless they list some. 'optional' stages may be skipped.",
   "styles": ["lowpoly", "stylized", "realistic"],
   "targets": ["render", "game"],
@@ -18,7 +18,8 @@
       "scene", "environment", "game level", "city", "cityscape", "streetscape", "street", "street corner",
       "city block", "street block", "urban block", "city center", "city centre", "downtown", "alley",
       "avenue", "boulevard", "town", "old town", "town square", "public square", "plaza", "village",
-      "landscape", "countryside", "forest", "forest clearing", "woodland", "valley", "hillside",
+      "landscape", "countryside", "forest", "forest clearing", "woodland", "rainforest", "valley", "hillside",
+      "hills", "mountains", "mountain range", "meadow", "desert",
       "island", "islands", "archipelago", "atoll", "lagoon",
       "coast", "coastline", "coastal cliff", "shore", "shoreline", "seashore", "seaside", "beach",
       "beachfront", "ocean", "bay", "seafront"
@@ -26,12 +27,164 @@
     "scene_assets": ["kitchen island", "countertop island", "traffic island", "pedestrian island", "loading bay"],
     "scene_lighting_edits": ["light", "lighting", "relight", "relighting", "illuminate", "re light"],
     "scene_surface_edits": ["texture", "texturing", "retexture", "shade", "paint", "surface", "re texture"],
-    "scene_other_edits": ["edit", "update", "adjust", "fix", "tweak", "refine", "change", "add", "replace", "rig", "animate"],
+    "scene_other_edits": ["edit", "update", "adjust", "fix", "tweak", "refine", "change", "add", "replace", "rig", "animate", "inspect"],
     "existing_scene": ["existing", "current"],
     "modeling_verbs": ["model", "modeling", "modelling", "sculpt", "rig", "rigging", "retopology", "build a mesh", "blockout", "block out"],
     "lighting": ["light", "lighting", "lights", "lit", "illuminate", "illumination", "relight", "product shot", "hdri", "exposure"],
     "surfacing": ["texture", "textures", "texturing", "textured", "material", "materials", "surfacing", "shader", "shaders", "paint", "painted", "painting", "pbr", "weathered", "weathering", "rusty"],
     "material_nouns": ["wood", "metal", "rust", "steel", "iron", "stone", "marble", "leather", "fabric", "cloth", "skin", "gold", "copper"]
+  },
+  "scene_stages": {
+    "plan": {
+      "id": "plan",
+      "goal": "Record the subject, references, weather, palette, output and budgets. Choose a real-world scale.",
+      "guides": ["environment-art#pattern"],
+      "actions": ["blender_scene_get_info", "blender_project_save"],
+      "checkpoint": "Brief names a shot and scale reference. Save the baseline .blend."
+    },
+    "layout": {
+      "id": "layout",
+      "requires": ["plan"],
+      "goal": "Block out ground, large masses and the subject at real size with simple shapes.",
+      "guides": ["scene-building#pattern"],
+      "actions": ["blender_object_create", "blender_view_capture"],
+      "checkpoint": "Top and side views show the intended footprint and heights."
+    },
+    "coastal-layout": {
+      "id": "layout",
+      "requires": ["plan"],
+      "goal": "Block out headlands, shore and a flat water plane at one sea level. Leave room for the horizon.",
+      "guides": ["coastal-terrain#pattern", "landscape-composition#pattern"],
+      "actions": ["blender_object_create", "blender_view_capture"],
+      "recipes": ["indexed-mesh"],
+      "checkpoint": "The water plane crosses the land at the planned elevation and fills the shot."
+    },
+    "camera": {
+      "id": "camera",
+      "requires": ["layout"],
+      "goal": "Set the active camera, horizon, lens and aspect from the blockout. Fix these for comparison renders.",
+      "guides": ["landscape-composition#pattern", "lighting-composition#checks"],
+      "actions": ["blender_camera_create", "blender_camera_update"],
+      "checkpoint": "Camera height and lens are recorded; the framed subject sits clear of the edges."
+    },
+    "blockout-preview": {
+      "id": "blockout-preview",
+      "requires": ["camera"],
+      "goal": "Test provisional sky, sun and exposure in a small camera render.",
+      "guides": ["environment-lighting#pattern", "environment-review#pattern"],
+      "actions": ["blender_world_set", "blender_light_create", "blender_color_management_set", "blender_render_still", "blender_project_save"],
+      "checkpoint": "Framing, horizon and shadow direction fit the brief. Save preview and blockout .blend.",
+      "max_revisions": 2
+    },
+    "assets": {
+      "id": "assets",
+      "requires": ["blockout-preview"],
+      "goal": "Replace proxy shapes with modeled or local imported assets. Reuse linked modules where possible.",
+      "guides": ["scene-building#tradeoffs", "modular-modeling#pattern"],
+      "actions": ["blender_import_file", "blender_mesh_inspect"],
+      "recipes": ["place-instances"],
+      "checkpoint": "Asset dimensions, pivots, ground contact and mesh counts fit the brief."
+    },
+    "palette": {
+      "id": "palette",
+      "requires": ["assets"],
+      "goal": "Assign base colors and material groups. Use value families to keep the subject readable.",
+      "guides": ["environment-art#tradeoffs"],
+      "actions": ["blender_material_create", "blender_material_assign", "blender_view_capture"],
+      "checkpoint": "Each major surface has a material; the focal area reads in a small preview."
+    },
+    "uvs": {
+      "id": "uvs",
+      "requires": ["palette"],
+      "goal": "Prepare UVs on surfaces that will use image textures or bakes.",
+      "guides": ["uv-unwrapping#checks"],
+      "actions": ["blender_mesh_inspect"],
+      "recipes": ["uv-unwrap", "uv-inspect"],
+      "checkpoint": "The intended UV channel exists and a checker shows usable density and seams.",
+      "optional": true
+    },
+    "textures": {
+      "id": "textures",
+      "requires": ["palette"],
+      "goal": "Bind approved local PBR maps after UV checks, or use real-scale procedural mapping.",
+      "guides": ["texture-pipeline#checks", "texture-mapping#tradeoffs"],
+      "actions": ["blender_material_set_texture_set", "blender_material_diagnose"],
+      "checkpoint": "Maps resolve and use the intended color space, UV channel and normal convention.",
+      "optional": true
+    },
+    "materials": {
+      "id": "materials",
+      "requires": ["palette"],
+      "goal": "Refine roughness, normals and material response. Render a small camera preview.",
+      "guides": ["pbr-materials#values", "environment-review#pattern"],
+      "actions": ["blender_material_preview", "blender_render_still", "blender_project_save"],
+      "checkpoint": "Save the surface preview and .blend. Check material bindings and visible seams."
+    },
+    "weathering": {
+      "id": "weathering",
+      "requires": ["materials"],
+      "goal": "Add close-range wear, wetness and roughness variation where weather or use would leave it.",
+      "guides": ["environment-art#pitfalls", "material-layering#tradeoffs"],
+      "actions": ["blender_shader_graph_edit", "blender_material_diagnose"],
+      "recipes": ["layered-material"],
+      "checkpoint": "Wetness changes surface response and wear aligns with contact, flow or exposure.",
+      "styles": ["realistic"],
+      "optional": true
+    },
+    "detail": {
+      "id": "detail",
+      "requires": ["materials"],
+      "goal": "Place secondary assets where the camera sees them. Vary repeats while keeping paths and sight lines clear.",
+      "guides": ["scene-building#pitfalls"],
+      "actions": ["blender_scene_list_objects", "blender_view_capture"],
+      "recipes": ["place-instances"],
+      "checkpoint": "Check asset contact, collisions, sight lines and the agreed object budget."
+    },
+    "lighting": {
+      "id": "lighting",
+      "requires": ["detail"],
+      "goal": "Refine sky, key direction and exposure. Align shadows and reflections with visible light sources.",
+      "guides": ["environment-lighting#checks", "lighting-exposure#checks"],
+      "actions": ["blender_world_set", "blender_light_create", "blender_light_update", "blender_lighting_inspect", "blender_color_management_set"],
+      "checkpoint": "A test render shows the intended shadow direction and readable key surfaces."
+    },
+    "atmosphere": {
+      "id": "atmosphere",
+      "requires": ["lighting"],
+      "goal": "Add bounded haze where the brief needs aerial depth. Compare renders with haze on and off.",
+      "guides": ["atmosphere#tradeoffs", "atmosphere#pitfalls"],
+      "actions": ["blender_lighting_inspect", "blender_render_still"],
+      "recipes": ["fog-volume"],
+      "checkpoint": "Fog is bounded and adds distance without washing out the foreground.",
+      "optional": true
+    },
+    "review": {
+      "id": "review",
+      "requires": ["lighting"],
+      "goal": "Review a small camera render and contact views. Check scale, contact, maps, budget and exposure.",
+      "guides": ["environment-review#checks"],
+      "actions": ["blender_render_still", "blender_view_capture", "blender_lighting_inspect", "blender_project_save"],
+      "checkpoint": "Save the preview and review .blend. Record technical checks and visual review status.",
+      "max_revisions": 2
+    },
+    "render": {
+      "id": "render",
+      "requires": ["review"],
+      "goal": "Render the final camera at delivery settings and save the editable .blend with a scene manifest.",
+      "guides": ["environment-review#pattern", "render-engines#tradeoffs"],
+      "actions": ["blender_render_still", "blender_project_save"],
+      "checkpoint": "The image and .blend reopen; the manifest records camera, settings, recipes, seeds and sources."
+    },
+    "delivery": {
+      "id": "delivery",
+      "requires": ["render"],
+      "goal": "Check runtime budgets. Export from a .blend copy containing the delivery scope and test in the target engine.",
+      "guides": ["game-optimization#checks"],
+      "actions": ["blender_project_save", "blender_export_gltf"],
+      "recipes": ["game-readiness"],
+      "checkpoint": "Verified import has the intended scale, geometry and material bindings.",
+      "targets": ["game"]
+    }
   },
   "workflows": [
     {
@@ -296,38 +449,123 @@
       "id": "street-scene",
       "domain": "scene",
       "title": "City street scene",
-      "summary": "Layout, buildings, assets, then materials, light, fog, camera and render.",
-      "keywords": ["city", "street", "cityscape", "streetscape", "urban", "downtown", "alley", "road", "town", "avenue", "boulevard", "plaza"],
+      "summary": "Set the street camera and test lighting before building and surfacing the shot.",
+      "keywords": ["city", "street", "cityscape", "streetscape", "urban", "downtown", "alley", "road", "town", "avenue", "boulevard", "plaza", "village"],
       "default_style": "realistic",
       "stages": [
-        {"id": "plan", "goal": "Decide the shot: place, time, weather, camera height and what leads the eye.", "guides": ["scene-building#tradeoffs", "scene-building#pitfalls"], "actions": ["blender_scene_get_info", "blender_project_save"], "checkpoint": "One sentence describes the picture, and the file is saved."},
-        {"id": "layout", "goal": "Lay out road, sidewalks and lamps at real size.", "guides": ["scene-building#pattern"], "actions": ["blender_view_capture"], "checkpoint": "A top view shows the street and where buildings stand.", "recipes": ["street-block"]},
-        {"id": "buildings", "goal": "Line both sides with rows of buildings and close the far end.", "guides": ["modular-modeling#tradeoffs"], "actions": ["blender_view_capture"], "checkpoint": "No gaps to empty horizon in the camera's view.", "recipes": ["building", "place-instances"]},
-        {"id": "assets", "goal": "Import vehicles, people and street furniture, check their scale and repeat them.", "guides": ["scene-building#tradeoffs"], "actions": ["blender_import_file", "blender_scene_list_objects"], "checkpoint": "Imported bounds match real sizes.", "recipes": ["place-instances", "create-tree"], "optional": true},
-        {"id": "materials", "goal": "Add roughness variation, wetness and grime; use photo textures where you have them.", "guides": ["pbr-materials#values", "material-layering#tradeoffs"], "actions": ["blender_material_set_texture_set", "blender_shader_graph_edit", "blender_material_preview"], "checkpoint": "No large surface is perfectly uniform.", "recipes": ["layered-material"]},
-        {"id": "lighting", "goal": "Set the sky or ambient, one key direction, then motivated lamps and spill.", "guides": ["environment-lighting#tradeoffs", "lighting-mood#pattern"], "actions": ["blender_world_set", "blender_light_create", "blender_lighting_inspect"], "checkpoint": "Every light has a source and a few pools lead the eye."},
-        {"id": "atmosphere", "goal": "Add fog or haze for depth, if the weather calls for it.", "guides": ["atmosphere#tradeoffs", "atmosphere#pitfalls"], "actions": ["blender_lighting_inspect", "blender_shader_graph_edit"], "checkpoint": "Distance fades but the foreground keeps contrast.", "recipes": ["fog-volume"], "optional": true},
-        {"id": "camera", "goal": "Frame at a believable height and lens; add depth of field with f_stop and focus.", "guides": ["lighting-composition#pattern"], "actions": ["blender_camera_create", "blender_camera_update", "blender_view_capture"], "checkpoint": "Verticals look right and there is foreground, middle and distance."},
-        {"id": "render", "goal": "Render small to judge, then final with samples, denoise and device='gpu' in Cycles; set exposure.", "guides": ["render-engines#tradeoffs", "scene-building#checks"], "actions": ["blender_render_still", "blender_color_management_set"], "checkpoint": "The picture reads at a glance, without noise or clipped areas."}
+        "plan",
+        {
+          "id": "layout",
+          "requires": ["plan"],
+          "goal": "Block out road, sidewalks and building masses at real scale. Establish sight lines and the vanishing point.",
+          "guides": ["scene-building#pattern"],
+          "actions": ["blender_object_create", "blender_view_capture"],
+          "checkpoint": "Top view shows road width, sidewalks and building setbacks."
+        },
+        "camera", "blockout-preview",
+        {
+          "id": "buildings",
+          "requires": ["blockout-preview"],
+          "goal": "Replace proxy road and buildings with the street block and facades. Detail the sides seen by the camera.",
+          "guides": ["modular-modeling#tradeoffs", "scene-building#tradeoffs"],
+          "actions": ["blender_view_capture"],
+          "recipes": ["street-block", "building", "place-instances"],
+          "checkpoint": "Facade rows fit the setbacks and the camera view has no accidental gaps."
+        },
+        {
+          "id": "assets",
+          "requires": ["buildings"],
+          "goal": "Fit vehicles, people and street furniture to the street scale using approved local assets or proxies.",
+          "guides": ["scene-building#tradeoffs"],
+          "actions": ["blender_import_file", "blender_scene_list_objects"],
+          "recipes": ["place-instances", "create-tree"],
+          "checkpoint": "Asset heights and path clearances match the brief."
+        },
+        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+      ]
+    },
+    {
+      "id": "tropical-island-scene",
+      "domain": "scene",
+      "title": "Tropical island scene",
+      "summary": "Test island silhouette, water level and sun before shore detail.",
+      "keywords": ["island", "tropical island", "archipelago", "atoll", "lagoon"],
+      "default_style": "realistic",
+      "stages": [
+        "plan", "coastal-layout", "camera", "blockout-preview",
+        {
+          "id": "assets",
+          "requires": ["blockout-preview"],
+          "goal": "Match island landforms to the reference. Fit local palms, canopy and rock assets above the waterline.",
+          "guides": ["coastal-terrain#tradeoffs", "landscape-composition#pitfalls"],
+          "actions": ["blender_import_file", "blender_mesh_inspect"],
+          "recipes": ["indexed-mesh"],
+          "checkpoint": "Shore assets have ground contact and foliage scale matches the chosen species."
+        },
+        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+      ]
+    },
+    {
+      "id": "coastal-scene",
+      "domain": "scene",
+      "title": "Coastal scene",
+      "summary": "Align shore and sea at real scale, then refine water, beach and cliff materials.",
+      "keywords": ["coast", "coastal", "coastline", "coastal town", "coastal village", "shore", "shoreline", "seashore", "seaside", "seaside town", "seaside village", "beach", "beachfront", "ocean", "bay", "seafront"],
+      "default_style": "realistic",
+      "stages": [
+        "plan", "coastal-layout", "camera", "blockout-preview",
+        {
+          "id": "assets",
+          "requires": ["blockout-preview"],
+          "goal": "Use a coastal terrain mesh and a separate water surface; place shoreline assets from the water intersection.",
+          "guides": ["coastal-terrain#pattern"],
+          "actions": ["blender_import_file", "blender_mesh_inspect", "blender_view_capture"],
+          "recipes": ["indexed-mesh"],
+          "checkpoint": "Inspect the land/water contact from above and from the camera."
+        },
+        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+      ]
+    },
+    {
+      "id": "landscape-scene",
+      "domain": "scene",
+      "title": "Landscape scene",
+      "summary": "Test terrain masses and depth from the shot before placing surface detail or vegetation.",
+      "keywords": ["landscape", "countryside", "forest", "woodland", "rainforest", "valley", "mountain", "hillside", "hill", "clearing", "meadow", "desert"],
+      "default_style": "realistic",
+      "stages": [
+        "plan",
+        {
+          "id": "layout",
+          "requires": ["plan"],
+          "goal": "Lay out near, middle and far terrain masses and a focal landmark at known dimensions.",
+          "guides": ["landscape-composition#pattern"],
+          "actions": ["blender_object_create", "blender_view_capture"],
+          "recipes": ["indexed-mesh"],
+          "checkpoint": "Top and side views agree with ground elevations and the landmark scale."
+        },
+        "camera", "blockout-preview",
+        {
+          "id": "assets",
+          "requires": ["blockout-preview"],
+          "goal": "Replace proxies with editable terrain and ground assets. Check placement on the actual slope.",
+          "guides": ["landscape-composition#pitfalls", "coastal-terrain#tradeoffs"],
+          "actions": ["blender_import_file", "blender_mesh_inspect"],
+          "recipes": ["indexed-mesh", "surface-displace", "create-tree"],
+          "checkpoint": "Terrain bounds and asset contact agree in top and side views."
+        },
+        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
       ]
     },
     {
       "id": "general-scene",
       "domain": "scene",
       "title": "Realistic scene",
-      "summary": "Block out, fill with models, then materials, light, atmosphere, camera and render.",
+      "summary": "Plan a shot, test composition and light early, then build, surface, review and deliver.",
       "keywords": [],
       "default_style": "realistic",
-      "stages": [
-        {"id": "plan", "goal": "Decide the shot: place, time, weather, camera height and what leads the eye.", "guides": ["scene-building#tradeoffs", "scene-building#pitfalls"], "actions": ["blender_scene_get_info", "blender_project_save"], "checkpoint": "One sentence describes the picture, and the file is saved."},
-        {"id": "layout", "goal": "Block out ground, large masses and the subject at real size.", "guides": ["scene-building#pattern"], "actions": ["blender_object_create", "blender_view_capture"], "checkpoint": "The composition reads as plain shapes."},
-        {"id": "assets", "goal": "Model or import the pieces and repeat them with variation.", "guides": ["scene-building#tradeoffs", "modular-modeling#pattern"], "actions": ["blender_import_file", "blender_view_capture"], "checkpoint": "Repetition is not obvious.", "recipes": ["place-instances", "scatter-objects", "create-tree"]},
-        {"id": "materials", "goal": "Add roughness variation, wetness and grime; use photo textures where you have them.", "guides": ["pbr-materials#values", "material-layering#tradeoffs"], "actions": ["blender_material_set_texture_set", "blender_shader_graph_edit", "blender_material_preview"], "checkpoint": "No large surface is perfectly uniform.", "recipes": ["layered-material"]},
-        {"id": "lighting", "goal": "Set the sky or ambient, one key direction, then motivated lamps and spill.", "guides": ["environment-lighting#tradeoffs", "lighting-mood#pattern"], "actions": ["blender_world_set", "blender_light_create", "blender_lighting_inspect"], "checkpoint": "Every light has a source and a few pools lead the eye."},
-        {"id": "atmosphere", "goal": "Add fog or haze for depth, if the weather calls for it.", "guides": ["atmosphere#tradeoffs", "atmosphere#pitfalls"], "actions": ["blender_lighting_inspect", "blender_shader_graph_edit"], "checkpoint": "Distance fades but the foreground keeps contrast.", "recipes": ["fog-volume"], "optional": true},
-        {"id": "camera", "goal": "Frame at a believable height and lens; add depth of field with f_stop and focus.", "guides": ["lighting-composition#pattern"], "actions": ["blender_camera_create", "blender_camera_update", "blender_view_capture"], "checkpoint": "Verticals look right and there is foreground, middle and distance."},
-        {"id": "render", "goal": "Render small to judge, then final with samples, denoise and device='gpu' in Cycles; set exposure.", "guides": ["render-engines#tradeoffs", "scene-building#checks"], "actions": ["blender_render_still", "blender_color_management_set"], "checkpoint": "The picture reads at a glance, without noise or clipped areas."}
-      ]
+      "stages": ["plan", "layout", "camera", "blockout-preview", "assets", "palette", "uvs", "textures",
+        "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"]
     }
   ]
 }

@@ -70,6 +70,7 @@ def test_workflow_links_resolve():
         assert flow["default_style"] in data["styles"]
         stage_ids = [stage["id"] for stage in flow["stages"]]
         assert len(stage_ids) == len(set(stage_ids)), flow["id"]
+        earlier = set()
         for stage in flow["stages"]:
             assert stage["goal"] and stage["checkpoint"]
             assert set(stage.get("styles", data["styles"])) <= set(data["styles"])
@@ -79,6 +80,8 @@ def test_workflow_links_resolve():
                 guide, section = link.split("#")
                 assert section in knowledge.guides()[guide].sections, link
             assert set(stage.get("recipes", [])) <= set(catalog()), (flow["id"], stage["id"])
+            assert set(stage.get("requires", [])) <= earlier, (flow["id"], stage["id"])
+            earlier.add(stage["id"])
         for style in data["styles"]:
             for target in data["targets"]:
                 assert knowledge.select_workflow(flow["title"], style, target)["stages"]
@@ -205,7 +208,7 @@ async def test_resources_and_prompt(serve):
             "blender://guides/{guide_id}/{section}",
         ]
         index = json.loads((await client.read_resource("blender://guides")).contents[0].text)
-        assert index["library_version"] == knowledge.workflows()["version"] == 5
+        assert index["library_version"] == knowledge.workflows()["version"] == 6
         whole = (await client.read_resource("blender://guides/rigging")).contents[0]
         assert whole.mimeType == "text/markdown" and whole.text == knowledge.guides()["rigging"].markdown
         section = (await client.read_resource("blender://guides/rigging/checks")).contents[0]
@@ -325,15 +328,20 @@ def test_surfacing_and_lighting_tasks_get_distinct_small_stages(task, workflow, 
     ("task", "domain", "workflow"),
     [
         ("ultra realistic city street scene with fog at night", "scene", "street-scene"),
-        ("a realistic scene of a forest clearing", "scene", "general-scene"),
+        ("a realistic scene of a forest clearing", "scene", "landscape-scene"),
         ("model a realistic city street with textures and lights", "scene", "street-scene"),
         ("Please build and texture a rainy streetscape", "scene", "street-scene"),
         ("At dusk, make a city block, wet asphalt and glowing shops", "scene", "street-scene"),
-        ("build a stylized seaside scene with a material palette", "scene", "general-scene"),
-        ("Can you create a tropical island under bright sunlight?", "scene", "general-scene"),
-        ("generate a mountain landscape with detailed rock shaders", "scene", "general-scene"),
-        ("make a sandy beach and add a sky", "scene", "general-scene"),
-        ("create a forest with light shafts and moss textures", "scene", "general-scene"),
+        ("build a stylized seaside scene with a material palette", "scene", "coastal-scene"),
+        ("Can you create a tropical island under bright sunlight?", "scene", "tropical-island-scene"),
+        ("build a tropical island with forest, coastal cliffs and beaches", "scene", "tropical-island-scene"),
+        ("generate a mountain landscape with detailed rock shaders", "scene", "landscape-scene"),
+        ("Build a forest clearing based on a photo, with dappled light", "scene", "landscape-scene"),
+        ("Make a cinematic render of a beach lined with palms", "scene", "coastal-scene"),
+        ("make a sandy beach and add a sky", "scene", "coastal-scene"),
+        ("create a forest with light shafts and moss textures", "scene", "landscape-scene"),
+        ("For a game, build a stylized seaside town with timber houses", "scene", "coastal-scene"),
+        ("create a full scene with a courtyard and warm evening light", "scene", "general-scene"),
         ("light a foggy city street at night", "lighting", "night-lighting"),
         ("Please relight the existing island scene", "lighting", "exterior-lighting"),
         ("texture a beach scene with reference lighting", "surfacing", "general-surfacing"),
@@ -379,15 +387,97 @@ async def test_compact_clients_can_discover_environment_workflows(serve):
             {"action": first["action"], "arguments": {"task": "make a tropical island with palms and sun lighting"}},
             900,
         )
-    assert plan["domain"] == "scene" and plan["current"]["id"] == "plan"
+        preview = await _text(
+            client,
+            "blender_capability_invoke",
+            {
+                "action": first["action"],
+                "arguments": {
+                    "task": "make a tropical island with palms and sun lighting",
+                    "stage": "blockout-preview",
+                },
+            },
+            900,
+        )
+    assert plan["domain"] == "scene" and plan["workflow"] == "tropical-island-scene"
+    assert plan["current"]["id"] == "plan"
     assert "markdown" not in plan["current"]
+    assert preview["current"]["requires"] == ["camera"]
+    assert preview["current"]["max_revisions"] == 2
+    assert "blender_render_still" in preview["current"]["actions"]
 
 
-def test_a_street_scene_covers_every_stage_to_the_render():
-    stages = knowledge.select_workflow("city street scene with fog")["stages"]
-    assert [s["id"] for s in stages][-4:] == ["lighting", "atmosphere", "camera", "render"]
-    used = {recipe for stage in stages for recipe in stage.get("recipes", [])}
-    assert {"street-block", "building", "fog-volume"} <= used <= set(catalog())
+@pytest.mark.parametrize(
+    ("task", "workflow", "layout_guide"),
+    [
+        (
+            "Model a realistic city street with brick, asphalt and midday light",
+            "street-scene",
+            "scene-building#pattern",
+        ),
+        ("Create a wet city street at night with shop lights and fog", "street-scene", "scene-building#pattern"),
+        (
+            "Build a mountain landscape with a forest, rock and hazy light",
+            "landscape-scene",
+            "landscape-composition#pattern",
+        ),
+        ("Make a rocky coastline with wet sand and an ocean horizon", "coastal-scene", "coastal-terrain#pattern"),
+        (
+            "Create a tropical island with a lagoon, palms and midday sun",
+            "tropical-island-scene",
+            "coastal-terrain#pattern",
+        ),
+        ("Build a full indoor scene with a focal table and window light", "general-scene", "scene-building#pattern"),
+    ],
+)
+def test_environment_plans_test_the_shot_before_building_and_surface_in_order(task, workflow, layout_guide):
+    plan = knowledge.select_workflow(task)
+    assert plan["workflow"] == workflow
+    stages = {stage["id"]: stage for stage in plan["stages"]}
+    order = list(stages)
+    assert order[:4] == ["plan", "layout", "camera", "blockout-preview"]
+    assert layout_guide in stages["layout"]["guides"]
+    assert order[-4:] == ["lighting", "atmosphere", "review", "render"]
+    material_stages = ["assets", "palette", "uvs", "textures", "materials", "weathering", "detail"]
+    assert [stage for stage in order if stage in material_stages] == material_stages
+    for name in ("plan", "blockout-preview", "materials", "review", "render"):
+        assert "blender_project_save" in stages[name]["actions"]
+    assert {stage_id for stage_id, stage in stages.items() if stage.get("max_revisions") == 2} == {
+        "blockout-preview",
+        "review",
+    }
+    if workflow == "street-scene":
+        assert order[4] == "buildings"
+        assert {"street-block", "building"} <= set(stages["buildings"]["recipes"])
+    assert "fog-volume" in stages["atmosphere"]["recipes"]
+
+
+def test_environment_plans_keep_prerequisites_after_style_and_target_filtering():
+    for flow in knowledge.workflows()["workflows"]:
+        if flow["domain"] != "scene":
+            continue
+        for style in knowledge.workflows()["styles"]:
+            for target in knowledge.workflows()["targets"]:
+                plan = knowledge.select_workflow(flow["title"], style, target)
+                assert plan["workflow"] == flow["id"]
+                stages = {stage["id"]: stage for stage in plan["stages"]}
+                earlier = set()
+                for stage_id, stage in stages.items():
+                    assert set(stage.get("requires", ())) <= earlier
+                    earlier.add(stage_id)
+                assert ("weathering" in stages) is (style == "realistic")
+                assert ("delivery" in stages) is (target == "game")
+                assert stages["uvs"]["optional"]
+
+
+def test_environment_guides_are_discoverable():
+    for query, expected in [
+        ("environment art direction", "environment-art"),
+        ("landscape composition", "landscape-composition"),
+        ("coastal terrain", "coastal-terrain"),
+        ("photorealism review", "environment-review"),
+    ]:
+        assert search_guides(query, "scene")[0] == expected
     assert search_guides("fog")[0] == "atmosphere"
 
 

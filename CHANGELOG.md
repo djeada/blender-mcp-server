@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   checkpoints. Builds run in headless Blender, resume after a failure or restart, publish outputs with a provenance
   manifest, and rebuild only what changed. Three tools, `blender_pipeline_project`, `blender_pipeline_library` and
   `blender_pipeline_run`, in a new `pipeline` group. See `docs/pipelines.md`.
+- Staged environment workflows for streets, landscapes, coasts and tropical islands, with early camera and light
+  tests, saved review checkpoints and four offline environment guides (#93).
 
 ### Changed
 - The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.0 KB (full, 83 tools).

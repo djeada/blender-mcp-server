@@ -21,8 +21,10 @@ _REQUEST_PREFACE = re.compile(
     r"|(?:for|at|in)\s+[^,\n]+,\s*)+",
     re.IGNORECASE,
 )
+_SCENE_DEPICTION = re.compile(r"\b(?:render|visuali[sz]ation|diorama|shot|still) (?:of|showing)\s+", re.IGNORECASE)
 _SCENE_DETAILS = re.compile(
-    r"[,;\n]|\s+(?:complete with|full of|set in|surrounded by|with|featuring|including|using|"
+    r"[,;\n]|\s+(?:complete with|filled with|lined with|full of|set in|surrounded by|based on|inspired by|"
+    r"with|featuring|showing|including|using|"
     r"at|in|on|near|beside|along|under|by|during|around|from|for|of|to|that)\s+",
     re.IGNORECASE,
 )
@@ -107,6 +109,10 @@ def guides() -> dict[str, Guide]:
 @cache
 def workflows() -> dict[str, Any]:
     data: dict[str, Any] = json.loads((files(__name__) / "workflows.json").read_text(encoding="utf-8"))
+    scene_stages = data.pop("scene_stages")
+    for flow in data["workflows"]:
+        if flow["domain"] == "scene":
+            flow["stages"] = [scene_stages[stage] if isinstance(stage, str) else stage for stage in flow["stages"]]
     return data
 
 
@@ -147,6 +153,7 @@ def _best(domain: str, terms: set[str]) -> tuple[int, dict]:
 
 def _scene_subject(task: str) -> str:
     request = _REQUEST_PREFACE.sub("", task.strip())
+    request = _SCENE_DEPICTION.sub("", request, count=1)
     return _normalize(_SCENE_DETAILS.split(request, maxsplit=1)[0]).removesuffix(" please")
 
 

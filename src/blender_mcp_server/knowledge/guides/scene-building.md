@@ -1,7 +1,7 @@
-<!-- {"version": 1, "domain": "scene", "title": "Building a realistic scene",
-"summary": "Order the work for a whole scene: layout, models, materials, light, atmosphere, camera and render.",
+<!-- {"version": 2, "domain": "scene", "title": "Building a realistic scene",
+"summary": "Set real scale and test the shot early, then build detail, surface, light and review the scene.",
 "tags": ["scene", "city", "street", "cityscape", "urban", "environment", "realistic", "photorealistic", "cinematic", "night", "composition"],
-"related": ["modular-modeling", "atmosphere", "lighting-composition", "render-engines"]} -->
+"related": ["modular-modeling", "atmosphere", "environment-art", "landscape-composition", "environment-review"]} -->
 # Building a realistic scene
 
 ## Use when
@@ -34,14 +34,14 @@ for index in range(int(args.get("count", 5))):
 __result__ = {"collection": collection.name, "users": mesh.users}
 ```
 
-Order: decide the shot, lay out, fill, then materials, light, atmosphere, camera, render. Save with `blender_project_save` between stages.
+Choose the shot and block out its main masses. Set the camera, then test sky, sun and exposure in a small render. Replace the proxies with full geometry, choose base colors and prepare UVs where maps need them. Refine materials before final lighting and atmosphere. Save the blockout, surface and review checkpoints with `blender_project_save`.
 
 ## Pitfalls
-- Judging realism in viewport captures. Render small and often.
+- Using an auto-framed capture to judge the shot. Use active-camera renders for composition and exposure.
 - Every surface clean and new: vary roughness, add grime, wet patches and small objects.
 - Equal brightness everywhere. Let a few pools of light lead the eye.
 - Identical repeats in a row: vary width, height, rotation and gaps by seed.
 - Imported models at the wrong scale: compare the returned bounds with real sizes.
 
 ## Checks
-Render at low samples and ask: is there a clear subject, a sense of scale, foreground, middle and distance, and a reason for every light? Then render final with `samples`, `denoise` and, for Cycles, `device="gpu"`.
+In a low-sample render, look for a clear subject and readable near, middle and far shapes. Confirm scale, contact, visible materials and the direction of light, then save the reviewed .blend and render at delivery settings.

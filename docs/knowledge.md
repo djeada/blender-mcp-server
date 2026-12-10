@@ -52,17 +52,19 @@ Selection uses fixed keyword rules. Pass `domain` to choose directly.
 
 | Domain | Workflows (each domain has a general fallback) |
 |---|---|
-| `modeling` | `creature`, `weapon-prop`, `building`, `hard-surface-prop` |
+| `modeling` | `creature`, `weapon-prop`, `building`, `hard-surface-prop`, `rigging` |
 | `surfacing` | `character-surfacing`, `metal-surfacing`, `wood-surfacing` |
 | `lighting` | `inspection-lighting`, `portrait-lighting`, `product-lighting`, `night-lighting`, `exterior-lighting`, `interior-lighting` |
-| `scene` | `street-scene`, `general-scene` |
+| `scene` | `street-scene`, `tropical-island-scene`, `coastal-scene`, `landscape-scene`, `general-scene` |
 
-Within the domain, the subject words pick the workflow; if none match, the domain's general plan is returned and `matched` is `false`. When two match equally, the one listed first in that row wins, so a night interior gets the night plan. Style (`lowpoly`, `stylized`, `realistic`) and target (`render`, `game`) come from the arguments, then words in the task, then defaults. They decide which stages apply. For example, only a realistic creature gets high-detail and retopology stages, high detail is optional, and only game targets get delivery stages. Treat a plan as a suggestion.
+Within the domain, the subject words pick the workflow. When two match equally, table order breaks the tie. When nothing matches, the domain's general plan has `matched=false`. Style (`lowpoly`, `stylized`, `realistic`) and target (`render`, `game`) come from the arguments, then words in the task, then defaults. They decide which stages apply. For example, realistic scene plans include optional weathering, and game targets include delivery checks.
+
+Scene stages can name earlier stages in `requires` and suggest a limit on correction passes in `max_revisions`. The client checks each checkpoint and chooses whether to proceed, revise, or save the current state and report issues. See [whole scenes and example briefs](scenes.md).
 
 Lighting guides give light levels as ratios, stops and irradiance, and compute power from distance, because no power value suits every scale. The light-unit statements in them were checked against Cycles renders on Blender 5.1. The art direction advice is a starting point and has not been reviewed by a specialist.
 
 ## Writing guides
 
-Guides live in `src/blender_mcp_server/knowledge/guides/`. Each is Markdown with a JSON header (`version`, `domain`, `title`, `summary`, `tags`, `related`, and `engines` only for engine-specific advice), and `##` headings become section IDs. Increase `version` when the advice changes. Workflows live in `workflows.json`.
+Guides live in `src/blender_mcp_server/knowledge/guides/`. Each is Markdown with a JSON header (`version`, `domain`, `title`, `summary`, `tags`, `related`, and `engines` only for engine-specific advice), and `##` headings become section IDs. Increase `version` when the advice changes. In `workflows.json`, a scene plan can include its own stage or reference one from `scene_stages` by name.
 
 Tests check the headers, sections, links, tool names and sizes. Every `python` block runs through the real bridge in the integration suite, and any mesh it creates must pass `blender_mesh_inspect` without errors or warnings. Examples must work on every [supported Blender version](compatibility.md), so test for attributes where APIs differ.

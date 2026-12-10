@@ -1,6 +1,25 @@
 # Whole scenes
 
-Ask `blender_workflow` for something like "realistic city street scene with fog at night" and it returns a plan in the `scene` domain: plan, layout, buildings, assets, materials, lighting, atmosphere, camera and render. Each stage names the guide sections, tools and recipes to use. Other scenes get a shorter general plan, and `domain="scene"` forces one.
+Start with `blender_workflow(task=...)`. The first response gives the workflow ID, stage IDs and the current stage's guides, actions and checkpoint. Read the indicated guide sections, then pass the same brief with `stage=next_stage` to move on. Use `domain="scene"` to choose scene planning explicitly. See [workflow discovery](knowledge.md).
+
+| Example brief | Workflow |
+|---|---|
+| Model a realistic city street with brick, asphalt and midday light | `street-scene` |
+| Create a wet city street at night with shop lights and fog | `street-scene` |
+| Build a mountain landscape with a forest, rock and hazy light | `landscape-scene` |
+| Make a rocky coastline with wet sand and an ocean horizon | `coastal-scene` |
+| Create a tropical island with a lagoon, palms and midday sun | `tropical-island-scene` |
+| Build a full indoor scene with a focal table and window light | `general-scene` |
+
+## Plan, preview and review
+
+1. Define shot, references, scale, palette and budgets. Block out the main shapes and set the camera, lens, aspect and horizon before building detail.
+2. Test provisional sky, sun and exposure with a small active-camera render. Save separate preview images and stage files such as `blockout.blend`, `surfaces.blend` and `review.blend` using policy-approved output paths.
+3. Replace proxies with assets, assign base colors, inspect UVs where needed and bind approved local texture sets. Refine materials, place environmental detail and tune final lighting and atmosphere. Landscapes and coasts can use an editable indexed mesh or local terrain, a water plane, and measured asset placement.
+4. Compare a camera render and contact views before the final render. At each stage with `max_revisions`, make at most two targeted correction passes and save the last viable checkpoint with any unresolved findings. Record technical checks and visual review status separately. Use `unreviewed` when nobody has viewed the images. The visual review checklist follows the proposed protocol in [visual review issue #81](https://github.com/djeada/blender-mcp-server/issues/81).
+5. Deliver the editable .blend and camera render with a manifest recording camera and render settings, scene units, recipe IDs and versions, seeds and asset provenance.
+
+These are advisory stages and each action is a separate MCP call. Use a scene brief and project files for standalone work. If the scene already uses a persistent asset project, reuse its profile and pinned references. See [pipeline art direction](pipelines.md#profiles).
 
 ![A night street with a parked car, rendered with Cycles](showcase/city_night.jpg)
 
