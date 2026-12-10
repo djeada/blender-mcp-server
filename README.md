@@ -102,7 +102,7 @@ Start with `blender_scene_get_info` to inspect the scene and `blender_status` to
 
 ## Modeling guidance
 
-Packaged [guides and staged workflows](docs/knowledge.md) help a model choose a technique, such as lofted forms for a creature, layered rust on metal or softboxes for a product, and check each stage with diagnostics and rendered views. They work offline.
+For complex creation, start with `blender_workflow` and read the guide sections it suggests. The packaged guides and staged workflows work offline and cover tasks from a single asset to a whole scene. See [guides and workflows](docs/knowledge.md).
 
 For [whole scenes](docs/scenes.md), a model gets a plan from layout to final render, with recipes for streets, buildings and fog, import of your own models, and render settings. The same page covers rigging for any mesh and for vehicles.
 
@@ -114,7 +114,7 @@ For shapes that stacked primitives cannot make well, [mesh modeling recipes](doc
 
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 73.1 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: more than 10,000 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 73.0 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: more than 10,000 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
 
 ## Policy and recovery
 

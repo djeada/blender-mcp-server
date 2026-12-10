@@ -1,10 +1,10 @@
-# Modeling, surfacing and lighting knowledge
+# Blender guides and workflows
 
-The server ships short modeling, surfacing, lighting and rigging guides so that a model can choose a technique instead of guessing. They are part of the installed package and work offline, without Blender and without calling any language model.
+The installed server includes short guides for scene building, modeling, surfacing, lighting and rigging. They work offline, without Blender or a language model.
 
 ## Get only what the task needs
 
-1. `blender_workflow(task="low poly orc for a game")` picks a workflow and returns its stage IDs plus the **first stage only**: a goal, the guide sections to read, the tools to use and a checkpoint. Pass `stage` to get another.
+1. Start complex creation with `blender_workflow`. Pass a task such as `"low poly orc for a game"` or `"model a realistic city street with textures and lights"`. The result includes the stage IDs and the first stage's goal, guide sections, actions and checkpoint. Pass `stage` to read another.
 2. `blender_guide_get(guide="organic-modeling", section="pattern")` reads one section.
 3. `blender_guide_search(query="sword blade")` finds guides by task words. With no query it returns the index.
 
@@ -12,7 +12,7 @@ The server ships short modeling, surfacing, lighting and rigging guides so that 
 
 These tools form the `knowledge` group. `standard` and `full` advertise them. In the `compact` profile, reach them through [discovery](profiles.md#use-actions-that-are-not-advertised).
 
-`blender_guide_search` also accepts a guide `domain` (`foundations`, `modeling`, `art-direction`, `surfacing`, `lighting`, `animation` or `delivery`), a workflow `stage` such as `uvs`, `style` and `target`. The last three keep only guides that matching workflow stages use. Each result lists up to three `matched_sections` that mention your words, and the first page lists up to three `related_recipes` from the [recipe catalog](recipes.md). `blender_recipe_search` can filter by `blender_version`. `engine` (`unity`, `unreal` or `godot`) hides the other engines' guides and lists that engine's [delivery guide](#engine-guides) first among the matches. Used alone, it returns only that guide.
+`blender_guide_search` also accepts a guide `domain` (`foundations`, `modeling`, `art-direction`, `surfacing`, `lighting`, `animation`, `scene` or `delivery`), a workflow `stage` such as `uvs`, `style` and `target`. The last three keep only guides that matching workflow stages use. Each result lists up to three `matched_sections` that mention your words, and the first page lists up to three `related_recipes` from the [recipe catalog](recipes.md). `blender_recipe_search` can filter by `blender_version`. `engine` (`unity`, `unreal` or `godot`) hides the other engines' guides and lists that engine's [delivery guide](#engine-guides) first among the matches. Used alone, it returns only that guide.
 
 ### Small and full context
 
@@ -44,19 +44,18 @@ Nothing is loaded automatically. Clients that ignore resources can use the tools
 
 ## How a workflow is chosen
 
-Selection is keyword matching with fixed rules, so the same words give the same plan. First a **domain** is chosen, unless you pass `domain`:
+Selection uses fixed keyword rules. Pass `domain` to choose directly.
 
-1. A modeling verb (`model`, `sculpt`, `rig`, `blockout`) means `modeling`.
-2. Otherwise lighting words (`light`, `lighting`, `exposure`, `hdri`, `product shot`) mean `lighting`.
-3. Otherwise surfacing words (`texture`, `material`, `shader`, `paint`, `rusty`, `weathered`) mean `surfacing`.
-4. A bare material such as `wood` or `metal` means `surfacing` only if no modeling subject matches, so "realistic wood" is a surface and "wood cabin" is a building.
-5. Anything else is `modeling`.
+1. A brief whose main subject is a whole place, such as a city street, island, coast, beach, forest or landscape, gets a `scene` plan. A request to “model a city street with textures and lights” keeps the same scene scope throughout.
+2. Requests to light or texture that place select `lighting` or `surfacing` from the requested edit. For example, “relight a city street” gets a lighting plan.
+3. For other tasks a modeling verb selects `modeling`, followed in precedence by lighting and surfacing terms. A bare material such as `wood` selects `surfacing` when no modeling subject matches. “Wood cabin” selects `modeling`, the default domain.
 
 | Domain | Workflows (each domain has a general fallback) |
 |---|---|
 | `modeling` | `creature`, `weapon-prop`, `building`, `hard-surface-prop` |
 | `surfacing` | `character-surfacing`, `metal-surfacing`, `wood-surfacing` |
 | `lighting` | `inspection-lighting`, `portrait-lighting`, `product-lighting`, `night-lighting`, `exterior-lighting`, `interior-lighting` |
+| `scene` | `street-scene`, `general-scene` |
 
 Within the domain, the subject words pick the workflow; if none match, the domain's general plan is returned and `matched` is `false`. When two match equally, the one listed first in that row wins, so a night interior gets the night plan. Style (`lowpoly`, `stylized`, `realistic`) and target (`render`, `game`) come from the arguments, then words in the task, then defaults. They decide which stages apply. For example, only a realistic creature gets high-detail and retopology stages, high detail is optional, and only game targets get delivery stages. Treat a plan as a suggestion.
 

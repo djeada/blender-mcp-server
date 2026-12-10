@@ -6,16 +6,28 @@
   "domains": ["modeling", "surfacing", "lighting", "scene"],
   "style_words": {
     "lowpoly": ["low poly", "lowpoly", "low-poly", "retro", "ps1", "flat shaded"],
-    "stylized": ["stylized", "stylised", "cartoon", "toon", "chibi", "hand painted"],
-    "realistic": ["realistic", "photorealistic", "lifelike", "cinematic"]
+    "stylized": ["stylized", "stylised", "cartoon", "toon", "chibi", "hand painted", "painterly"],
+    "realistic": ["realistic", "photorealistic", "photoreal", "photo realistic", "lifelike", "cinematic"]
   },
   "target_words": {
     "game": ["game", "unity", "unreal", "godot", "real-time", "realtime", "web", "mobile"],
     "render": ["render", "film", "still", "poster", "illustration"]
   },
   "domain_words": {
-    "scene": ["scene with", "street scene", "city street", "city scene", "cityscape", "city at night", "night city", "urban scene", "whole scene", "full scene", "outdoor scene", "environment scene", "realistic scene", "realistic city", "foggy street", "street with fog"],
-    "scene_excludes": ["light", "relight", "illuminate", "texture", "texturing", "material", "materials", "rig"],
+    "scene_subjects": [
+      "scene", "environment", "game level", "city", "cityscape", "streetscape", "street", "street corner",
+      "city block", "street block", "urban block", "city center", "city centre", "downtown", "alley",
+      "avenue", "boulevard", "town", "old town", "town square", "public square", "plaza", "village",
+      "landscape", "countryside", "forest", "forest clearing", "woodland", "valley", "hillside",
+      "island", "islands", "archipelago", "atoll", "lagoon",
+      "coast", "coastline", "coastal cliff", "shore", "shoreline", "seashore", "seaside", "beach",
+      "beachfront", "ocean", "bay", "seafront"
+    ],
+    "scene_assets": ["kitchen island", "countertop island", "traffic island", "pedestrian island", "loading bay"],
+    "scene_lighting_edits": ["light", "lighting", "relight", "relighting", "illuminate", "re light"],
+    "scene_surface_edits": ["texture", "texturing", "retexture", "shade", "paint", "surface", "re texture"],
+    "scene_other_edits": ["edit", "update", "adjust", "fix", "tweak", "refine", "change", "add", "replace", "rig", "animate"],
+    "existing_scene": ["existing", "current"],
     "modeling_verbs": ["model", "modeling", "modelling", "sculpt", "rig", "rigging", "retopology", "build a mesh", "blockout", "block out"],
     "lighting": ["light", "lighting", "lights", "lit", "illuminate", "illumination", "relight", "product shot", "hdri", "exposure"],
     "surfacing": ["texture", "textures", "texturing", "textured", "material", "materials", "surfacing", "shader", "shaders", "paint", "painted", "painting", "pbr", "weathered", "weathering", "rusty"],
@@ -241,7 +253,7 @@
       "domain": "lighting",
       "title": "Exterior daylight",
       "summary": "One sun for direction, the sky for ambient, exposure to match.",
-      "keywords": ["exterior", "outdoor", "outside", "daylight", "sun", "sunset", "landscape", "street", "garden", "village"],
+      "keywords": ["exterior", "outdoor", "outside", "daylight", "sun", "sunset", "landscape", "street", "garden", "village", "beach", "coast", "island", "forest"],
       "default_style": "realistic",
       "stages": [
         {"id": "sky", "goal": "Set a sky or HDRI and the sun direction.", "guides": ["environment-lighting#tradeoffs", "environment-lighting#pattern"], "actions": ["blender_world_set", "blender_view_capture"], "checkpoint": "Shadow direction matches the time of day."},
@@ -285,7 +297,7 @@
       "domain": "scene",
       "title": "City street scene",
       "summary": "Layout, buildings, assets, then materials, light, fog, camera and render.",
-      "keywords": ["city", "street", "cityscape", "urban", "downtown", "alley", "road", "town"],
+      "keywords": ["city", "street", "cityscape", "streetscape", "urban", "downtown", "alley", "road", "town", "avenue", "boulevard", "plaza"],
       "default_style": "realistic",
       "stages": [
         {"id": "plan", "goal": "Decide the shot: place, time, weather, camera height and what leads the eye.", "guides": ["scene-building#tradeoffs", "scene-building#pitfalls"], "actions": ["blender_scene_get_info", "blender_project_save"], "checkpoint": "One sentence describes the picture, and the file is saved."},

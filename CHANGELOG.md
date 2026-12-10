@@ -16,8 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `blender_pipeline_run`, in a new `pipeline` group. See `docs/pipelines.md`.
 
 ### Changed
-- The `full` tool list is now 73.1 KB (83 tools); `compact` (5.9 KB) and `standard` are unchanged.
+- The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.0 KB (full, 83 tools).
 - The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
+
+### Fixed
+- Whole-scene briefs select the scene workflow even when they mention modeling, textures and lighting (#92).
 
 ## [0.4.0] — 2026-12-07
 

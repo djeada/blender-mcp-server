@@ -91,7 +91,15 @@ async def blender_lifespan(server: FastMCP):
         await PIPELINE_MANAGER.close()
 
 
-mcp = BlenderMCP("Blender MCP Server", lifespan=blender_lifespan, log_level="INFO")
+mcp = BlenderMCP(
+    "Blender MCP Server",
+    instructions=(
+        "For complex creation, start with blender_workflow and read the suggested blender_guide_get sections. "
+        "Find these actions with blender_capability_search in the compact profile."
+    ),
+    lifespan=blender_lifespan,
+    log_level="INFO",
+)
 
 
 def get_connection(ctx: Context) -> BlenderConnection:

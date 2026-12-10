@@ -326,14 +326,61 @@ def test_surfacing_and_lighting_tasks_get_distinct_small_stages(task, workflow, 
     [
         ("ultra realistic city street scene with fog at night", "scene", "street-scene"),
         ("a realistic scene of a forest clearing", "scene", "general-scene"),
+        ("model a realistic city street with textures and lights", "scene", "street-scene"),
+        ("Please build and texture a rainy streetscape", "scene", "street-scene"),
+        ("At dusk, make a city block, wet asphalt and glowing shops", "scene", "street-scene"),
+        ("build a stylized seaside scene with a material palette", "scene", "general-scene"),
+        ("Can you create a tropical island under bright sunlight?", "scene", "general-scene"),
+        ("generate a mountain landscape with detailed rock shaders", "scene", "general-scene"),
+        ("make a sandy beach and add a sky", "scene", "general-scene"),
+        ("create a forest with light shafts and moss textures", "scene", "general-scene"),
         ("light a foggy city street at night", "lighting", "night-lighting"),
+        ("Please relight the existing island scene", "lighting", "exterior-lighting"),
+        ("texture a beach scene with reference lighting", "surfacing", "general-surfacing"),
+        ("adjust the exposure in our current landscape", "lighting", "exterior-lighting"),
+        ("change the material on the beach", "surfacing", "general-surfacing"),
+        ("model a beach hut on a tropical island", "modeling", "building"),
+        ("build a kitchen island", "modeling", "general"),
+        ("model a car parked on a city street", "modeling", "hard-surface-prop"),
         ("rig a car so the wheels turn", "modeling", "rigging"),
-        ("model a city", "modeling", "building"),
+        ("model a city", "scene", "street-scene"),
     ],
 )
 def test_whole_scenes_and_mechanical_rigs_are_routed(task, domain, workflow):
     plan = knowledge.select_workflow(task)
     assert (plan["domain"], plan["workflow"]) == (domain, workflow)
+
+
+def test_scene_routing_keeps_explicit_options():
+    task = "model a realistic city street with low poly trees, textured walls and sun lighting"
+    assert knowledge.select_workflow(task)["style"] == "realistic"
+    assert knowledge.select_workflow(task, style="stylized", target="game")["style"] == "stylized"
+    assert knowledge.select_workflow(task, style="stylized", target="game")["target"] == "game"
+    assert knowledge.select_workflow(task, domain="modeling")["workflow"] == "building"
+    assert knowledge.select_workflow(task, domain="lighting")["domain"] == "lighting"
+    assert knowledge.select_workflow(task, domain="surfacing")["domain"] == "surfacing"
+    assert knowledge.select_workflow("relight a city street", domain="scene")["workflow"] == "street-scene"
+
+
+@pytest.mark.asyncio
+async def test_compact_clients_can_discover_environment_workflows(serve):
+    instructions = mcp._mcp_server.create_initialization_options().instructions
+    assert instructions and all(
+        name in instructions for name in ("blender_workflow", "blender_guide_get", "blender_capability_search")
+    )
+    async with serve("compact") as client:
+        found = await _text(client, "blender_capability_search", {"query": "plan a tropical island environment"})
+        first = found["actions"][0]
+        assert first["action"] == "blender_workflow" and not first["advertised"]
+        await client.call_tool("blender_capability_describe", {"actions": [first["action"]]})
+        plan = await _text(
+            client,
+            "blender_capability_invoke",
+            {"action": first["action"], "arguments": {"task": "make a tropical island with palms and sun lighting"}},
+            900,
+        )
+    assert plan["domain"] == "scene" and plan["current"]["id"] == "plan"
+    assert "markdown" not in plan["current"]
 
 
 def test_a_street_scene_covers_every_stage_to_the_render():
