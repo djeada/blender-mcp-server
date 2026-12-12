@@ -584,9 +584,12 @@ __result__ = {'lowest': lowest, 'slides': slides, 'loop_error': max(abs(a - b) f
 _HAIR_CHECK = """
 import numpy as np
 obj, figure = bpy.data.objects[args['name']], bpy.data.objects[args['figure']]
-points = np.empty(len(obj.data.points) * 3, dtype=np.float32)
-obj.data.attributes['position'].data.foreach_get('vector', points)
-strands = points.reshape(len(obj.data.curves), -1, 3)
+if obj.type == 'CURVES':
+    points = np.empty(len(obj.data.points) * 3, dtype=np.float32)
+    obj.data.attributes['position'].data.foreach_get('vector', points)
+    strands = points.reshape(len(obj.data.curves), -1, 3)
+else:  # Blender before 4: a curve of thin tubes
+    strands = np.array([[point.co[:3] for point in spline.points] for spline in obj.data.splines])
 head, h = np.array(figure['humanoid_landmarks']['head']), figure['humanoid_radii']['head']
 roots = (strands[:, 0] - head) / h
 __result__ = {

@@ -18,7 +18,8 @@ the temples, runs down in front of the ear as a sideburn, over the ear and down 
 the scalp at an angle, turn into the direction the hair lies in and gather in tufts; they thin out and
 shorten toward the hairline, so it has no edge. The object is a Curves object with one material: Cycles
 shades it as hair, other engines as a matte surface. On a rigged figure it is parented to the head bone, so
-it follows every pose; otherwise to the figure. The figure is not changed.
+it follows every pose; otherwise to the figure. The figure is not changed. Blender before 4 cannot fill a
+Curves object from a script: there the hair is a curve object of thin tubes, which renders the same way.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -150,6 +151,28 @@ def hair_material(name, shade):
     return paint
 
 
+def strands_data(name, points, radius):
+    """Hair curves through the points, or a curve of thin tubes where a script cannot fill hair curves."""
+    curves = bpy.data.hair_curves.new(name)
+    if hasattr(curves, "add_curves"):
+        curves.add_curves([POINTS] * len(points))
+        curves.attributes["position"].data.foreach_set("vector", points.ravel())
+        width = curves.attributes.get("radius") or curves.attributes.new("radius", "FLOAT", "POINT")
+        width.data.foreach_set("value", radius.ravel())
+        return curves, []
+    bpy.data.hair_curves.remove(curves)
+    tubes = bpy.data.curves.new(name, "CURVE")
+    tubes.dimensions = "3D"
+    tubes.bevel_depth, tubes.bevel_resolution = float(radius[0, 0]), 0
+    corners = np.concatenate([points, np.ones((*points.shape[:2], 1))], axis=2)
+    for strand, widths in zip(corners, radius / radius[0, 0], strict=True):
+        spline = tubes.splines.new("POLY")
+        spline.points.add(POINTS - 1)
+        spline.points.foreach_set("co", strand.ravel())
+        spline.points.foreach_set("radius", widths)
+    return tubes, ["This Blender cannot fill hair curves from a script: the hair is a curve object of thin tubes"]
+
+
 def hair(params):
     figure = bpy.data.objects.get(params.get("fit_to") or "")
     if figure is None or figure.type != "MESH":
@@ -157,8 +180,6 @@ def hair(params):
     marks, radii = figure.get("humanoid_landmarks"), figure.get("humanoid_radii")
     if marks is None or radii is None:
         raise ValueError(f"'{figure.name}' has no humanoid landmarks; build it with humanoid-base-mesh")
-    if not hasattr(bpy.data, "hair_curves"):
-        raise ValueError("Strand hair needs Blender 3.5 or later")
     style = params.get("style", "crop")
     if style not in STYLES:
         raise ValueError(f"style must be one of {', '.join(STYLES)}")
@@ -207,11 +228,7 @@ def hair(params):
             points[:, k] += (middle[group] - roots) * ((0.25 + 0.45 * top) * s**1.5)[:, None]
         radius[:, k] = (ROOT + (TIP - ROOT) * s) * thickness
 
-    curves = bpy.data.hair_curves.new(name)
-    curves.add_curves([POINTS] * count)
-    curves.attributes["position"].data.foreach_set("vector", points.ravel())
-    width = curves.attributes.get("radius") or curves.attributes.new("radius", "FLOAT", "POINT")
-    width.data.foreach_set("value", radius.ravel())
+    curves, notes = strands_data(name, points, radius)
     paint = hair_material(name, shade)
     curves.materials.append(paint)
 
@@ -227,6 +244,7 @@ def hair(params):
     else:
         made.parent = figure
         parent = figure.matrix_world
+        notes.append("The figure has no rig, so the hair is parented to the figure and will not follow poses")
     made.matrix_parent_inverse = parent.inverted() @ figure.matrix_world
     return {
         "object": made.name,
@@ -235,9 +253,7 @@ def hair(params):
         "points": count * POINTS,
         "material": paint.name,
         "attached_to": f"{rig.name}:head" if rig else figure.name,
-        "notes": []
-        if rig
-        else ["The figure has no rig, so the hair is parented to the figure and will not follow poses"],
+        "notes": notes,
     }
 
 

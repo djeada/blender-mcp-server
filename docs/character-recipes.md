@@ -123,6 +123,7 @@ These are fitted garments, not simulated cloth: no folds, no swing in a skirt or
 - **Lay.** Strands leave the scalp at an angle and turn into the direction the hair lies in: away from a whorl at the back of the crown, down the sides. They gather in irregular tufts.
 - **Styles.** `crop` has short sides and a textured top, `buzz` a few millimetres all over, `swept` longer hair combed back. `length` scales a style, `color` and `seed` vary it.
 - On a rigged figure the hair is parented to the head bone, so it follows every pose. It is not simulated: long, swinging hair is out of scope.
+- Blender before 4 cannot fill a Curves object from a script. There the hair is a curve object of thin tubes, which renders the same way, and `notes` says so.
 
 ## Motion
 
