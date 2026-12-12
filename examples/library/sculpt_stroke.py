@@ -16,6 +16,10 @@ Args:
     falloff (str): smooth, linear, sharp or constant. Default: smooth
     pressure (list[float]): Values from 0 to 1 spread evenly along the path's length and
         interpolated; they multiply the effect. Default: full pressure
+    taper (list[float]): Values from 0.05 to 1 spread the same way that multiply the radius, so a
+        stroke can start or end narrow: [0.2, 1, 0.2] is a spindle, like a muscle. Default: full radius
+    curve (bool): Bend the path into a smooth curve through its points instead of straight
+        stretches with corners, so three or four points draw a brow or a lip. Default: false
     distance (str): surface measures reach along the mesh, so a nearby but unconnected surface
         (the other lip, the next finger, the far side of a shell) is not touched; straight measures
         through space. Default: surface
@@ -245,6 +249,22 @@ class Path:
         return result
 
 
+def rounded(points):
+    """Points of a Catmull-Rom curve through the given ones, dense enough to read as a curve."""
+    if len(points) < 3:
+        return points
+    steps = max(2, min(8, 96 // (len(points) - 1)))
+    result = []
+    for k in range(len(points) - 1):
+        a, b, c, d = (points[max(0, min(len(points) - 1, k + o))] for o in (-1, 0, 1, 2))
+        for step in range(steps):
+            t = step / steps
+            result.append(
+                0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t**2 + (3 * b - a - 3 * c + d) * t**3)
+            )
+    return [*result, points[-1]]
+
+
 def pressure_at(values, fraction):
     if len(values) == 1:
         return values[0]
@@ -253,7 +273,7 @@ def pressure_at(values, fraction):
     return values[low] + (values[low + 1] - values[low]) * (place - low)
 
 
-def brush_weights(path, positions, faces, tree, radius, falloff, pressure, along_surface):
+def brush_weights(path, positions, faces, tree, radius, falloff, pressure, taper, along_surface):
     """Return {vertex: (weight, nearest path point)}."""
     low = [min(p[k] for p in path.points) - 2 * radius for k in range(3)]
     high = [max(p[k] for p in path.points) + 2 * radius for k in range(3)]
@@ -281,7 +301,10 @@ def brush_weights(path, positions, faces, tree, radius, falloff, pressure, along
         if distance >= radius or index not in nearby:
             continue
         _distance, on, fraction = nearby[index]
-        weight = FALLOFFS[falloff](distance / radius) * pressure_at(pressure, fraction)
+        width = radius * pressure_at(taper, fraction)
+        if distance >= width:
+            continue
+        weight = FALLOFFS[falloff](distance / width) * pressure_at(pressure, fraction)
         if weight > 1e-6:
             weights[index] = (weight, on)
     return weights
@@ -421,11 +444,17 @@ def stroke(params):
     raw = params.get("path")
     if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_PATH:
         raise ValueError(f"path must have 1 to {MAX_PATH} points")
-    path = Path([point(p, "path point") for p in raw])
-    pressure = params.get("pressure") or [1.0]
-    if not isinstance(pressure, list) or len(pressure) > MAX_PATH:
-        raise ValueError(f"pressure must be a list of at most {MAX_PATH} values")
+    curve = params.get("curve", False)
+    if not isinstance(curve, bool):
+        raise ValueError("curve must be true or false")
+    points = [point(p, "path point") for p in raw]
+    path = Path(rounded(points) if curve else points)
+    pressure, taper = params.get("pressure") or [1.0], params.get("taper") or [1.0]
+    for label, values in (("pressure", pressure), ("taper", taper)):
+        if not isinstance(values, list) or len(values) > MAX_PATH:
+            raise ValueError(f"{label} must be a list of at most {MAX_PATH} values")
     pressure = [number(p, "pressure", 0, 1) for p in pressure]
+    taper = [number(t, "taper", 0.05, 1) for t in taper]
 
     direction = None
     strength = params.get("strength")
@@ -473,7 +502,9 @@ def stroke(params):
 
     total, summed, strongest = {}, {}, {}
     for number_, brush_path in enumerate(paths):
-        weights = brush_weights(brush_path, positions, faces, tree, radius, falloff, pressure, reach == "surface")
+        weights = brush_weights(
+            brush_path, positions, faces, tree, radius, falloff, pressure, taper, reach == "surface"
+        )
         if group is not None:
             masked = {}
             for i, (w, on) in weights.items():

@@ -427,6 +427,7 @@ _RECIPE_RUN_ORDER = (
         (name, get_recipe(name).examples[0])
         for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece", "face-parts")
     ),
+    *((name, get_recipe(name).examples[0]) for name in ("humanoid-clothing", "humanoid-hair", "humanoid-motion")),
     ("game-readiness", get_recipe("game-readiness").examples[0]),
     # Texturing, sculpting and optimization on simple fixtures.
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel", "size": 1.0}),

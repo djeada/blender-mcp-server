@@ -64,7 +64,6 @@ MODES = ("color", "environment", "sky")
 CONFLICT_MODES = ("error", "new_world", "replace")
 # Sky models, by what controls them. Names differ between Blender versions.
 PHYSICAL_SKIES = ("MULTIPLE_SCATTERING", "NISHITA", "SINGLE_SCATTERING")
-ANALYTIC_SKIES = ("HOSEK_WILKIE", "PREETHAM")
 MODE_PARAMETERS = {
     "color": ("color",),
     "environment": ("filepath", "rotation"),

@@ -130,11 +130,13 @@ class Studio:
         ffmpeg("-i", png, "-q:v", "3", OUTPUT / f"{name}.jpg")
         print(f"wrote {OUTPUT / name}.jpg")
 
-    async def animation(self, name: str, frames: int, width: int, height: int, samples: int, fps: int = 15) -> None:
+    async def animation(
+        self, name: str, frames: int, width: int, height: int, samples: int, fps: int = 15, every: int = 1
+    ) -> None:
         folder = self.work / name
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir()
-        step = 4 if self.options.preview else 1
+        step = (4 if self.options.preview else 1) * every
         for index, frame in enumerate(range(1, frames + 1, step)):
             await self.call("timeline_set", frame_current=frame)
             await self.render(folder / f"{index:03d}.png", width, height, samples)
@@ -618,7 +620,141 @@ for index, finger in enumerate(('index', 'middle', 'ring', 'pinky')):
 """
 
 
+async def person(studio: Studio, name: str = "Ada", detail: str = "high") -> str:
+    """A dressed, rigged human with eyes that can look and blink; returns the armature's name."""
+    await studio.recipe("humanoid-base-mesh", name=name, body="anatomical", detail=detail, muscle=0.3)
+    rig = await studio.recipe("humanoid-rig", object=name, fingers=True)
+    await studio.recipe(
+        "layered-material",
+        name="Skin",
+        preset="skin",
+        assign_to=name,
+        base={"color": [0.62, 0.36, 0.26], "color_variation": [0.5, 0.26, 0.2]},
+    )
+    await studio.recipe(
+        "face-parts", fit_to=name, parts=["eyes", "lids", "lashes", "brows"], iris_color=[0.1, 0.16, 0.12]
+    )
+    for garment, color in (
+        ("trousers", [0.02, 0.03, 0.06]),
+        ("long_sleeve", [0.42, 0.05, 0.04]),
+        ("shoes", [0.02, 0.02, 0.022]),
+    ):
+        made = await studio.recipe("humanoid-clothing", fit_to=name, garment=garment, color=color)
+        if garment in ("trousers", "long_sleeve"):
+            await studio.recipe(
+                "layered-material",
+                name=f"{garment}_cloth",
+                preset="fabric",
+                assign_to=made["object"],
+                base={"color": color},
+            )
+    await studio.recipe("humanoid-hair", fit_to=name)
+    return rig["armature"]
+
+
+async def studio_lights(studio: Studio, target: list[float], key: float, rim: float, fill: float = 0) -> None:
+    """A warm key from the front left, a cool rim from behind and, for faces, a fill beside the camera."""
+    for name, location, energy, color in (
+        ("Key", [-2.2, -2.4, 2.8], key, [1.0, 0.92, 0.82]),
+        ("Rim", [2.0, 1.8, 2.4], rim, [0.55, 0.7, 1.0]),
+        ("Fill", [1.4, -2.6, 1.9], fill, [0.9, 0.94, 1.0]),
+    ):
+        if not energy:
+            continue
+        await studio.call(
+            "light_create",
+            light_type="AREA",
+            name=name,
+            location=location,
+            look_at=target,
+            energy=energy,
+            size=1.2,
+            color=color,
+        )
+
+
+async def walk(studio: Studio) -> None:
+    """A person walks down the wet night street toward the camera, glancing around; the camera backs away."""
+    await night_street(studio, wetness=0.85)
+    for row in ("Right", "Left"):
+        await studio.recipe("facade-detail", target=row, style="mixed", seed=6)
+    rig = await person(studio)
+    moved = await studio.recipe("humanoid-motion", armature=rig, motion="walk", cycles=3, travel=True, seed=4)
+    frames = moved["frame_end"] - moved["frame_start"]
+    # On the right sidewalk, a curb above the road, beside the lit shopfronts.
+    await studio.call("object_translate", name=rig, offset=[5.6, -9.0, 0.15])
+    await studio.call("timeline_set", frame_start=1, frame_end=frames)
+    await studio.call(
+        "camera_create",
+        name="Cam",
+        location=[6.5, -12.8, 1.45],  # between the lamp posts at the curb and the shopfronts
+        look_at=[5.6, -9.0, 1.2],
+        lens=50,
+        f_stop=2.0,
+        focus_distance=3.9,
+        set_active=True,
+    )
+    # The camera backs away as fast as the figure comes, so the walk is seen whole.
+    await studio.call("keyframe_add", name="Cam", property="location", frame=1, interpolation="LINEAR")
+    await studio.call("object_translate", name="Cam", offset=[0, -moved["distance"], 0])
+    await studio.call("keyframe_add", name="Cam", property="location", frame=frames + 1, interpolation="LINEAR")
+    await studio.call(
+        "light_create",
+        light_type="AREA",
+        name="Shopfront",
+        location=[7.2, -11.5, 2.6],
+        look_at=[5.6, -9.0, 1.4],
+        energy=120,
+        size=3.0,
+        color=[1.0, 0.8, 0.6],
+    )
+    await studio.call("object_parent", name="Shopfront", parent="Cam", keep_transform=True)
+    await studio.call("color_management_set", exposure=0.6)
+    await studio.animation("walk", frames, 432, 540, 64, fps=24, every=2)
+
+
+async def portrait(studio: Studio) -> None:
+    """Head and shoulders: the eyes glance, the head follows and the lids blink."""
+    await studio.start()
+    rig = await person(studio)
+    moved = await studio.recipe("humanoid-motion", armature=rig, motion="idle", cycles=1, seed=11)
+    frames = moved["frame_end"] - moved["frame_start"]
+    await studio.call("timeline_set", frame_start=1, frame_end=frames)
+    await studio.python(BACKDROP, color=[0.03, 0.035, 0.045], roughness=0.7)
+    await studio.environment("studio", 0.35, rotation=40)
+    await studio_lights(studio, [0, 0, 1.66], 90, 160, fill=45)
+    await studio.call(
+        "camera_create",
+        name="Cam",
+        location=[0.25, -1.66, 1.69],
+        look_at=[0, -0.02, 1.655],
+        lens=85,
+        f_stop=4.0,
+        focus_distance=1.58,
+        set_active=True,
+    )
+    await studio.animation("portrait", frames, 480, 288, 96, fps=24, every=2)
+
+
+async def jump(studio: Studio) -> None:
+    """A standing jump: crouch, arm swing, flight for as long as gravity allows, and a landing through the toes."""
+    await studio.start()
+    rig = await person(studio, detail="medium")
+    moved = await studio.recipe("humanoid-motion", armature=rig, motion="jump", cycles=1, distance=0.9)
+    frames = moved["frame_end"] - moved["frame_start"]
+    await studio.call("object_rotate", name=rig, rotation=[0, 0, 55])
+    await studio.call("timeline_set", frame_start=1, frame_end=frames)
+    await studio.python(BACKDROP, color=[0.03, 0.035, 0.045], roughness=0.7)
+    await studio.environment("studio", 0.4, rotation=40)
+    await studio_lights(studio, [0.3, -0.2, 1.1], 260, 340)
+    await studio.call(
+        "camera_create", name="Cam", location=[0.6, -6.4, 1.3], look_at=[0.35, -0.25, 0.95], lens=45, set_active=True
+    )
+    await studio.animation("jump", frames, 480, 288, 64, fps=24, every=2)
+
+
 async def figure(studio: Studio) -> None:
+    """A bronze figure with finger bones, for the close-up of the hand."""
     await studio.start()
     await studio.recipe(
         "humanoid-base-mesh", name="Hero", body="anatomical", detail="high", muscle=1.2, preset="heroic"
@@ -627,57 +763,7 @@ async def figure(studio: Studio) -> None:
     await studio.python(BRONZE, object="Hero")
     await studio.python(BACKDROP, color=[0.018, 0.022, 0.032], roughness=0.65)
     await studio.environment("studio", 0.5, rotation=40)
-    for name, location, energy, color in (
-        ("Key", [-2.2, -2.4, 2.8], 130, [1.0, 0.9, 0.78]),
-        ("Rim", [2.0, 1.8, 2.4], 220, [0.45, 0.65, 1.0]),
-    ):
-        await studio.call(
-            "light_create",
-            light_type="AREA",
-            name=name,
-            location=location,
-            look_at=[0, 0, 1.1],
-            energy=energy,
-            size=1.0,
-            color=color,
-        )
-
-
-async def character(studio: Studio) -> None:
-    """The humanoid rig with finger bones: a wave, then a double biceps pose with clenched fists."""
-    await figure(studio)
-    x, y, z = (1, 0, 0), (0, 1, 0), (0, 0, 1)
-    names = ("upper_arm.L", "forearm.L", "hand.L", "upper_arm.R", "forearm.R", "hand.R", "spine", "chest", "head")
-    rest = {name: [] for name in names}
-    wave = {
-        **rest,
-        "upper_arm.L": [(y, -62)],
-        "forearm.L": [(y, -88)],
-        "hand.L": [(y, -8)],
-        "spine": [(z, 5)],
-        "chest": [(z, 6)],
-        "head": [(z, 14), (y, -6)],
-    }
-    out, back = {**wave, "hand.L": [(y, 14)], "forearm.L": [(y, -66)]}, {**wave, "forearm.L": [(y, -108)]}
-    flex = {
-        **rest,
-        "upper_arm.L": [(y, -52)],
-        "forearm.L": [(y, -105)],
-        "upper_arm.R": [(y, 52)],
-        "forearm.R": [(y, 105)],
-        "chest": [(x, -7)],
-        "head": [(x, 6)],
-    }
-    twist = {**flex, "spine": [(z, -14)], "chest": [(z, -14), (x, -7)], "head": [(z, -24)]}
-    keys = [(1, rest), (9, wave), (14, out), (19, back), (24, wave), (34, flex), (44, twist), (50, flex), (60, rest)]
-    await studio.python(POSE, rig="Hero_Rig", keys=keys)
-    for side in (".L", ".R"):
-        await studio.python(CURL, rig="Hero_Rig", side=side, stagger=0, keys=[[24, 0], [34, 0.85], [50, 0.85], [60, 0]])
-    await studio.call("timeline_set", frame_start=1, frame_end=60)
-    await studio.call(
-        "camera_create", name="Cam", location=[0.35, -3.9, 1.35], look_at=[0.05, 0, 1.12], lens=62, set_active=True
-    )
-    await studio.animation("character", 60, 540, 675, 48)
+    await studio_lights(studio, [0, 0, 1.1], 130, 220)
 
 
 async def hand(studio: Studio) -> None:
@@ -802,7 +888,10 @@ bpy.ops.object.select_all(action='DESELECT')
     await studio.animation("tentacle", frames, 540, 540, 48)
 
 
-SCENES = {scene.__name__: scene for scene in (city, street_detail, island, still_life, car, character, hand, tentacle)}
+SCENES = {
+    scene.__name__: scene
+    for scene in (city, street_detail, island, still_life, car, walk, portrait, jump, hand, tentacle)
+}
 
 
 async def main(options: argparse.Namespace) -> str | None:

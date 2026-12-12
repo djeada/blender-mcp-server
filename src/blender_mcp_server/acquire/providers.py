@@ -473,7 +473,3 @@ def _offline(variant: dict) -> bool:
     """True when every file a variant needs is on disk next to the manifest."""
     entries = [variant["archive"]] if "archive" in variant else list(variant["files"].values())
     return all("path" in entry for entry in entries)
-
-
-def builtin(name: str) -> Provider | None:
-    return PolyHaven() if name == "polyhaven" else None

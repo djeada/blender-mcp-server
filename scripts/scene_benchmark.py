@@ -63,17 +63,6 @@ def _recipe(recipe: str, **arguments) -> Call:
 # --- scripted sequences ----------------------------------------------------------------------------
 
 
-def _box(name: str, center: list[float], half: list[float], material: str, collection: str | None = None) -> list[Call]:
-    calls: list[Call] = [
-        ("blender_object_create", {"mesh_type": "cube", "name": name, "location": center}),
-        ("blender_object_scale", {"name": name, "scale": half}),
-        ("blender_material_assign", {"object": name, "material": material}),
-    ]
-    if collection:
-        calls.append(("blender_collection_add_object", {"collection": collection, "object": name}))
-    return calls
-
-
 def _street_baseline(night: bool) -> list[Stage]:
     """A street from boxes: a road, two sidewalks, eight buildings, six lamp posts. Dimensions are real-world."""
     blockout: list[Call] = [("blender_collection_create", {"name": "Furniture"})]

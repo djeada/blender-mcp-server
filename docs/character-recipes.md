@@ -1,6 +1,6 @@
 # Character recipes
 
-Recipes for humanoid characters: a procedural base mesh with landmarks, proportion edits, a rig with weights, deformation checks and modular armor. They are part of the [recipe catalog](recipes.md) and add no tools. Species are presets and proportion data, not separate tools.
+Recipes for humanoid characters: a procedural base mesh with landmarks, proportion edits, a rig with weights, deformation checks, eyes that look and blink, clothing, modular armor, and walk, run, jump and idle animation. They are part of the [recipe catalog](recipes.md) and add no tools. Species are presets and proportion data, not separate tools.
 
 | Recipe | Does | Changes |
 |---|---|---|
@@ -10,7 +10,10 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 | `humanoid-rig` | Armature from the landmarks, distance weights, optional IK | New armature; groups, modifier and parent on the mesh |
 | `rig-inspect` | Armature binding, bone and group references, weights | Nothing |
 | `rig-pose-test` | Test poses with collapse, stretch, fold and volume measures | Nothing, or an action |
-| `face-parts` | Eyes and eyebrows placed on the face | New objects and materials |
+| `face-parts` | Eyes that turn, lids that blink, lashes and strand eyebrows | New objects and materials |
+| `humanoid-clothing` | Shirt, trousers, shorts or shoes that bend with the body | New object and material; optional mask on the figure |
+| `humanoid-hair` | Strand hair inside a natural hairline: crop, buzz cut or swept back | New Curves object and material |
+| `humanoid-motion` | Walk, run, jump or idle, with glances and blinks | Actions on the rig and its eyes |
 | `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
 
 The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-made starting points built by these recipes; see [game readiness](game-readiness.md#asset-catalog).
@@ -33,13 +36,16 @@ This is **blockout geometry**. It deforms and bakes, and it is a sound start for
 
 ## Anatomical body
 
-`body="anatomical"` builds the same joint graph as rounded volumes (muscle masses, five fingers and toes, brow, nose, lips and ears), joins them with a voxel remesh, smooths, mirrors and cuts definition lines. Presets, proportions, landmarks and region groups work as for the blockout. `muscle` from 0 to 2 sets bulk and definition, and `ear_size` above 1 makes pointed ears.
+`body="anatomical"` builds the same joint graph as rounded volumes (muscle masses, collarbones, kneecaps, ankle bones, five fingers and toes, brow, nose with nostrils, lips and ears), joins them with a voxel remesh, smooths, mirrors and cuts definition lines. The head is remeshed on a grid 1.7 times finer than the body's, so the face holds lids and lips at every `detail`. Presets, proportions, landmarks and region groups work as for the blockout. `muscle` from 0 to 2 sets bulk and definition, and `ear_size` above 1 makes pointed ears.
 
-- **Use it for** sculpting and renders. It has about 20,000 to 35,000 faces at `detail="low"`, 45,000 to 80,000 at `medium` and 90,000 to 150,000 at `high` for the presets as they are. Larger proportions, or a retry on a finer grid, add faces (a brute with big head, hands and feet reached 123,000 at `medium`).
+- **Use it for** sculpting and renders. It has about 24,000 to 38,000 faces at `detail="low"`, 54,000 to 86,000 at `medium` and 107,000 to 168,000 at `high` for the presets as they are (slender is the lightest, brute the heaviest). Larger proportions, or a retry on a finer grid, add faces (a brute with big head, hands and feet reached 98,000 at `medium`).
 - **Not for** game or animation topology: there are no edge loops. Retopologize or bake first. `sculpt-stroke` counts new self-intersections, but not ones the mesh already had, so also look at close-up renders (`blender_view_capture` with `focus`).
 - **Order.** Edit proportions with `mode="apply"`, sculpt, commit the layers with `sculpt-layer`, then rig: `humanoid-rig` refuses shape keys.
 - **Welding.** Surfaces that nearly touch can weld in the remesh. The recipe retries on shifted grids, and reports any remaining loops in `notes`. Very fat limbs, or very large hands with a narrow stance, can still weld.
-- It has no eyeballs (`face-parts` adds them), teeth, mouth opening or nails.
+- **Head.** The head is one egg, the hull of skull, brow, cheekbones, jaw corners and chin, so cheeks and forehead are clean planes; nose, lips and ears are added and the eye sockets and folds are cut in. The eyes sit at half its height, and the figure is about seven and a half heads tall.
+- **Eyes.** The lids are open: an almond in which the surface of an eyeball shows, as on a statue. The `eye.L/R` landmarks are the eyeball centres, and `face-parts` puts real eyes there.
+- **Lips.** A `lips` float attribute marks them; the `skin` preset of `layered-material` colours them from it.
+- It has no teeth, mouth opening or nails.
 
 Poses are `a_pose`, `t_pose` and `relaxed`, whose arms hang near the sides without touching the hips. The `stance` proportion sets how far apart knees and feet stand.
 
@@ -86,7 +92,48 @@ On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface i
 
 ## Face parts
 
-`face-parts` adds `eyes` and `brows` from the landmarks, with their own materials and optional `iris_color` and `brow_color`. Run it after shaping. Parts follow the head bone when the figure is rigged.
+`face-parts` adds `eyes`, `lids`, `lashes` and `brows` from the landmarks. Run it after shaping and after assigning the skin material, which the lids take. Parts follow the head bone when the figure is rigged.
+
+- **Eyes** are two spheres, `<prefix>_Eye.L` and `.R`, behind the lid openings of an anatomical body. One material draws pupil, iris (with `iris_color`) and white around the axis the eye looks along, so turning the object turns the gaze. A body without lid openings gets eyes that sit on its surface.
+- **Lids** are shells hidden under the upper lids, `<prefix>_Lid.L` and `.R`. Turned 60 degrees about X, a lid closes the eye.
+- **Lashes** (`<prefix>_Lashes`, anatomical body only) are a dark line and short hairs along the upper lids. They frame the eye, which makes it read at a distance, and do not move with a blink.
+- **Brows** are 700 fine flat strands per side laid on the brow ridge, combed up at the nose and out to the temple, in `brow_color`.
+
+Eyes and lids rest with no rotation and turn about their own centre in the figure's axes: X looks down, Z looks to the figure's left. `humanoid-motion` keys both.
+
+## Clothing
+
+`humanoid-clothing` makes `tshirt`, `long_sleeve`, `trousers`, `shorts` or `shoes` for a rigged figure. A garment is the part of the body's surface that it covers, moved outward by `offset`, smoothed and given a thickness. It keeps the body's bone weights and gets the same armature, so it bends exactly as the body does and no cloth simulation is needed.
+
+- Hems are straight: the vertices along a hem are moved onto it.
+- `loose` lets a shirt hang from the chest (1) or follow the body (0).
+- `hide_body` (the default) adds a `clothed` vertex group and one Mask modifier named `Clothing` to the figure, so skin cannot poke through in any pose. The body's mesh is not edited; removing the modifier shows the skin again. With the skin hidden, cloth spans the hollows between muscles instead of following them.
+- Wear order is call order: make trousers before a shirt that hangs over them. Dress the figure in its rest pose, after proportion edits.
+- Garments get a plain material in `color`. For woven cloth, assign a `layered-material` with `preset="fabric"` afterwards.
+
+These are fitted garments, not simulated cloth: no folds, no swing in a skirt or coat.
+
+## Hair
+
+`humanoid-hair` grows strand hair on the scalp as a Curves object: 40,000 strands by default, which Cycles shades as hair and other engines as a matte surface.
+
+- **Hairline.** Roots lie inside a hairline that dips at the middle of the forehead, recedes at the temples, runs down in front of the ear as a sideburn, over the ear and down to the nape. Strands thin out and shorten toward it, so it has no edge. Ears and face stay clear.
+- **Lay.** Strands leave the scalp at an angle and turn into the direction the hair lies in: away from a whorl at the back of the crown, down the sides. They gather in irregular tufts.
+- **Styles.** `crop` has short sides and a textured top, `buzz` a few millimetres all over, `swept` longer hair combed back. `length` scales a style, `color` and `seed` vary it.
+- On a rigged figure the hair is parented to the head bone, so it follows every pose. It is not simulated: long, swinging hair is out of scope.
+
+## Motion
+
+`humanoid-motion` keys `walk`, `run`, `jump` or `idle` on a rig from `humanoid-rig`.
+
+- **Gait.** Joint angles follow measured gait. The heel strikes with a nearly straight knee, the foot lies flat while the body passes over it, then the heel and the toes lift. Arms swing against the legs, the chest turns against the hips and the head stays level.
+- **Ground.** The hips are placed so that the lower foot always touches the ground, which gives a step its rise and fall. With `travel=true` the root bone advances by exactly what the planted foot covers, so feet do not slide (the integration suite measures under a millimetre per frame). Without it the figure walks in place, and `distance` reports what one stride would cover.
+- **Jump.** A crouch, an arm swing, flight for as long as gravity allows for the height, and a landing through the toes. `distance` sets how far it travels in the air.
+- **Gaze.** With the eyes and lids of `face-parts`, the eyes glance at seeded moments, the head follows with part of the turn, and the lids blink at each glance and every few seconds. Without them only the head turns.
+- **Loop.** Every frame is keyed. The last frame repeats the first pose, so frames `frame_start` to `frame_end - 1` loop.
+- `cycle_frames` sets the pace, `energy` the size of the swing, and `replace=true` replaces earlier animation. IK constraints would override the keys, so they are muted and named in `notes`.
+
+The motion is generated, not captured: it has no personality, and it does not react to slopes, stairs or obstacles.
 
 ## Export
 
@@ -101,5 +148,9 @@ blender_recipe_run humanoid-rig         {"object": "Orc", "ik": true}
 blender_recipe_run rig-inspect          {"object": "Orc"}
 blender_recipe_run rig-pose-test        {"armature": "Orc_Rig", "mesh": "Orc"}
 blender_recipe_run armor-piece          {"piece": "pauldron", "fit_to": "Orc", "side": "both"}
+blender_recipe_run face-parts           {"fit_to": "Orc", "parts": ["eyes", "lids", "lashes", "brows"]}
+blender_recipe_run humanoid-clothing    {"fit_to": "Orc", "garment": "trousers"}
+blender_recipe_run humanoid-hair        {"fit_to": "Orc", "style": "crop"}
+blender_recipe_run humanoid-motion      {"armature": "Orc_Rig", "motion": "walk", "cycles": 2}
 blender_view_capture                    {"object": "Orc_Rig", "views": ["front", "right"]}
 ```

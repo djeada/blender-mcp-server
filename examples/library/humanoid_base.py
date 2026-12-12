@@ -14,8 +14,9 @@ Args:
         down, less when the hands would touch the hips or thighs). Default: a_pose
     detail (str): low, medium or high; more edge loops and subdivision. Default: medium
     body (str): blockout (default) is the light quad mesh described below. anatomical is a dense
-        surface for sculpting and rendering with muscle masses, five fingers and toes, a face with
-        brow, eye sockets, nose and lips, and ears that become pointed when ear_size is above 1.
+        surface for sculpting and rendering with muscle masses, collarbones, kneecaps, five fingers and
+        toes, a face with brow, open eyelids, nose and lips, and ears that become pointed when ear_size
+        is above 1.
     muscle (float): anatomical only: muscle bulk and definition, 0 (smooth) to 2. Default: 1
     location (list[float]): Where the point between the feet goes. Default: [0, 0, 0]
     uv (bool): Add a UV map by Smart UV Project; needs the operator to run here. Default: true
@@ -39,8 +40,11 @@ or ears as branches makes self-intersecting junctions, so add them as separate c
 The anatomical body shares the joint graph, so presets, proportions, landmarks and region groups
 work alike and the humanoid-proportions, humanoid-rig and sculpt recipes apply to it. It is rounded
 volumes around the joints, joined by a voxel remesh, smoothed, mirrored and given grooves: closed
-and symmetric, with roughly 25k (low), 60k (medium) or 120k (high) faces and no edge loops, so
-retopologize it before animating seriously. It has no eyeballs, teeth or nails.
+and symmetric, with roughly 27k (low), 60k (medium) or 115k (high) faces and no edge loops, so
+retopologize it before animating seriously. The head is remeshed on a finer grid than the body, so the
+face holds its features at every detail. Between the lids the surface of an eyeball shows; the "eye"
+landmarks are the eyeball centres, where face-parts puts eyes that turn. A "lips" float attribute marks
+the lips for materials. It has no teeth or nails.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -118,6 +122,9 @@ ARM_ANGLES = {"a_pose": 45, "t_pose": 0, "relaxed": 68}  # degrees below horizon
 VOXEL = {"low": 0.0105, "medium": 0.007, "high": 0.005}  # anatomical remesh size for a 1.8 m figure
 SOFTEN = {"low": 3, "medium": 5, "high": 8}  # surface smoothing passes after the remesh
 REGION_BLEND = 0.045  # width of the blend between region groups on the anatomical body, meters
+HEAD_DETAIL = 1.7  # the anatomical head is remeshed on a grid this many times finer than the body's
+EYE_RADIUS = 0.185  # eyeball radius in head radii; the "eye" landmarks are the eyeball centres
+EYE_OPENING = 1.04  # half the width of the opening between the lids, in eyeball radii
 
 
 def relaxed_angle(f, shoulder, hip_z, knee_z):
@@ -178,7 +185,7 @@ def build_graph(f, pose):
 
     clavicle_radius = 0.06 * limb
     clavicle_x = max(0.08 * f["shoulder_width"], (upper + clavicle_radius) * 0.75)
-    shoulder = Vector((max(0.17 * f["shoulder_width"], clavicle_x + clavicle_radius), 0.01, shoulder_z - 0.02))
+    shoulder = Vector((max(0.185 * f["shoulder_width"], clavicle_x + clavicle_radius), 0.01, shoulder_z - 0.02))
     node("clavicle.L", (clavicle_x, 0.01, shoulder_z - 0.015), clavicle_radius)
     node("shoulder.L", shoulder, 0.058 * limb)
     degrees = ARM_ANGLES[pose]
@@ -326,7 +333,11 @@ class Volumes:
         """Ellipsoid surface points; radii is one number or (x, y, z), with local z turned to axis."""
         if isinstance(radii, (int, float)):
             radii = (radii, radii, radii)
-        turn = Matrix.Identity(3) if axis is None else Vector((0, 0, 1)).rotation_difference(axis).to_matrix()
+        turn = Matrix.Identity(3)
+        if axis is not None:
+            # An ellipsoid is the same either way up. Turning toward the upward end keeps the turn small,
+            # so local x and y stay near the world's; a turn of half a circle would mix them.
+            turn = Vector((0, 0, 1)).rotation_difference(axis if axis.z >= 0 else -axis).to_matrix()
         center = Vector(center)
         return [center + turn @ Vector((p.x * radii[0], p.y * radii[1], p.z * radii[2])) for p in self.sphere]
 
@@ -354,51 +365,80 @@ class Volumes:
         self.hull(self.points(a, ra) + self.points(b, rb))
 
 
-def torso_volumes(v, n, f, m):
+def torso_volumes(v, n, f, m, voxel):
     chest, upper, spine, pelvis = (n[key][0] for key in ("chest", "upper_chest", "spine", "pelvis"))
     wide, waist, hips = n["chest"][1], n["spine"][1], n["pelvis"][1]
-    v.ball(chest + Vector((0, 0.004, 0.02)), (wide * 0.98, wide * 0.68, wide * 0.9))
-    v.limb(upper, (wide * 0.9, wide * 0.52, wide * 0.4), chest, (wide * 0.95, wide * 0.64, wide * 0.5))
-    v.limb(chest, (wide * 0.74, wide * 0.55, wide * 0.4), spine, (waist * 0.9, waist * 0.7, waist * 0.8))
-    v.limb(spine, (waist * 0.86, waist * 0.68, waist * 0.7), pelvis, (hips * 0.98, hips * 0.76, hips * 0.7))
-    v.ball(pelvis, (hips * 1.06, hips * 0.8, hips * 0.82))
+    bulk = 0.7 + 0.3 * m
+    # The trunk in profile: rib cage leaning back, waist forward of it, pelvis under the waist.
+    back, fore = Vector((0, wide * 0.05, 0)), Vector((0, -waist * 0.04, 0))
+    # The sides gain a fixed thickness, not a share of the radius, so heavy builds keep their arms clear.
+    ribs, flank = wide * 1.04 + 0.012, waist * 0.94 + 0.019
+    v.ball(chest + back + Vector((0, 0, 0.02)), (ribs, wide * 0.76, wide * 0.9))
+    v.limb(upper + back, (ribs * 0.9, wide * 0.52, wide * 0.4), chest + back, (ribs * 0.96, wide * 0.7, wide * 0.5))
+    v.limb(chest, (ribs * 0.85, wide * 0.64, wide * 0.4), spine + fore, (flank, waist * 0.84, waist * 0.8))
+    v.limb(spine + fore, (flank * 0.96, waist * 0.82, waist * 0.7), pelvis, (hips * 1.1, hips * 0.8, hips * 0.6))
+    v.ball(pelvis + Vector((0, hips * 0.08, 0.03)), (hips * 1.14, hips * 0.84, hips * 0.62))
+    # The trunk ends well below the hip joints, so the legs do not look as long as the thigh bones are.
+    hip_joint = n["hip.L"][0]
+    v.ball((0, -hips * 0.08, hip_joint.z - 0.045), (hip_joint.x * 0.95, hips * 0.52, 0.075))
     if f["belly"] > 1:
         size = min(f["belly"] - 1, 1.0)
-        v.ball(spine + Vector((0, -waist * 0.3 * size, 0)), (waist * 0.7, waist * (0.55 + 0.15 * size), waist * 0.8))
+        v.ball(spine + Vector((0, -waist * 0.34 * size, 0)), (waist * 0.8, waist * (0.6 + 0.15 * size), waist * 0.8))
 
-    bulk = 0.7 + 0.3 * m
     pec_z = chest.z + (upper.z - chest.z) * 0.45
     v.limb(
-        (wide * 0.24, -wide * 0.47, pec_z - wide * 0.01),
-        (wide * 0.27, wide * 0.165 * bulk, wide * 0.27),
-        (wide * 0.72, -wide * 0.27, pec_z + wide * 0.16),
+        (wide * 0.27, -wide * 0.56, pec_z - wide * 0.01),
+        (wide * 0.31, wide * 0.19 * bulk, wide * 0.29),
+        (wide * 0.76, -wide * 0.27, pec_z + wide * 0.16),
         (wide * 0.2, wide * 0.15 * bulk, wide * 0.2),
     )
-    # Back: lats make the V shape, upper back and spine muscles give it depth.
+    # Back: lats make the V shape, shoulder blades and spine muscles give it depth.
     v.limb(
-        (wide * 0.7, wide * 0.18, chest.z + 0.06), wide * 0.3 * bulk, (waist * 0.6, waist * 0.22, spine.z), waist * 0.28
+        (ribs - wide * 0.28, wide * 0.2, chest.z + 0.06),
+        wide * 0.3 * bulk,
+        (flank - waist * 0.3, waist * 0.2, spine.z),
+        waist * 0.3,
     )
-    v.ball((wide * 0.38, wide * 0.36, chest.z + 0.06), (wide * 0.5, wide * 0.24 * bulk, wide * 0.6))
-    v.limb((waist * 0.22, waist * 0.5, chest.z), waist * 0.24, (hips * 0.22, hips * 0.52, pelvis.z), hips * 0.2)
+    v.ball((wide * 0.4, wide * 0.44, chest.z + 0.06), (wide * 0.5, wide * 0.24 * bulk, wide * 0.6))
+    v.limb((waist * 0.22, waist * 0.5, chest.z), waist * 0.26, (hips * 0.22, hips * 0.56, pelvis.z), hips * 0.2)
 
-    hip = n["hip.L"][0]
-    thigh = n["hip.L"][1]
-    v.ball((hip.x * 0.66, thigh * 0.4, hip.z + 0.02), (thigh * 0.94, thigh * 0.72, thigh * 1.02))
+    hip, thigh = n["hip.L"]
+    # Buttocks reach behind the pelvis and end in a fold above the thigh.
+    v.ball((hip.x * 0.7, hips * 0.36, hip.z + 0.03), (thigh * 0.92, thigh * (0.6 + 0.1 * bulk), thigh * 1.25))
 
     neck, neck_top = n["neck"][0], n["neck_top"][0]
     column = n["neck"][1]
+    base, thick = neck + Vector((0, 0.008, -0.02)), column * (0.9 + 0.12 * m)
     v.limb(
-        neck + Vector((0, 0, -0.02)), column * (1.08 + 0.14 * m), neck_top + Vector((0, 0.004, 0.025)), column * 1.04
-    )
+        base, thick, neck_top + Vector((0, 0.018, 0.03)), column * 0.98
+    )  # the neck meets the skull behind its middle
+    # A flared base, so the neck grows out of the shoulders instead of standing on them.
+    v.limb(neck + Vector((0, 0.01, -0.055)), (thick * 1.6, thick * 1.3, thick * 0.4), base, (thick, thick, thick * 0.6))
     shoulder, shoulder_radius = n["shoulder.L"]
-    # Trapezius slopes from high on the neck to the shoulder.
+    # Trapezius slopes from the middle of the neck to the shoulder.
     v.limb(
-        (column * 0.42, 0.018, neck_top.z - 0.004),
-        column * 0.55 * bulk,
-        (shoulder.x * 0.76, 0.016, shoulder.z + shoulder_radius * 0.18),
+        (column * 0.42, 0.022, neck.z + (neck_top.z - neck.z) * 0.45),
+        column * 0.46 * bulk,
+        (shoulder.x * 0.76, 0.018, shoulder.z + shoulder_radius * 0.18),
         shoulder_radius * 0.58 * bulk,
     )
     v.limb((0, 0.012, upper.z), n["upper_chest"][1] * 0.72, shoulder, shoulder_radius * 0.8)
+    # Collarbone: a ridge from the notch above the breastbone to the top of the shoulder.
+    bone = max(0.011 * wide / 0.145, voxel)
+    v.limb(
+        (wide * 0.12, upper.y + wide * 0.05 - wide * 0.47, upper.z + 0.014),
+        bone,
+        (shoulder.x * 0.86, shoulder.y - shoulder_radius * 0.3, shoulder.z + shoulder_radius * 0.62),
+        bone,
+    )
+    # The muscle from behind the ear to the collarbone gives the neck its V from the front.
+    head, h = n["head"]
+    v.limb(
+        head + Vector((h * 0.45, h * 0.3, -h * 0.3)),
+        column * 0.26,
+        (column * 0.5, neck.y - column * 0.62, neck.z),
+        column * (0.2 + 0.08 * m),
+    )
 
 
 def arm_volumes(v, n, m):
@@ -406,20 +446,22 @@ def arm_volumes(v, n, m):
     upper, fore = elbow - shoulder, wrist - elbow
     along, onward = upper.normalized(), fore.normalized()
     bulk = 0.75 + 0.25 * m
-    v.ball(shoulder + along * sr * 0.5, (sr * 1.05 * bulk, sr * 1.08 * bulk, sr * 1.6), along)
+    v.ball(shoulder + along * sr * 0.5, (sr * 1.08 * bulk, sr * 1.1 * bulk, sr * 1.7), along)
     v.limb(shoulder + along * sr * 0.3, sr * 0.98, elbow, er * 1.12)
+    # Biceps in front, triceps behind and higher.
     v.ball(
-        shoulder + upper * 0.53 + Vector((0, -er * 0.24, 0)),
-        (er * 1.14 * bulk, er * 1.14 * bulk, upper.length * 0.42),
+        shoulder + upper * 0.53 + Vector((0, -er * 0.3, 0)),
+        (er * 1.26 * bulk, er * 1.22 * bulk, upper.length * 0.42),
         along,
     )
     v.ball(
-        shoulder + upper * 0.45 + Vector((0, er * 0.26, 0)),
-        (er * 1.12 * bulk, er * 1.1 * bulk, upper.length * 0.44),
+        shoulder + upper * 0.45 + Vector((0, er * 0.32, 0)),
+        (er * 1.24 * bulk, er * 1.18 * bulk, upper.length * 0.44),
         along,
     )
-    v.limb(elbow, er * 1.1, wrist, wr * 1.12)
-    v.ball(elbow + fore * 0.3, (er * 1.16 * bulk, er * 1.1 * bulk, fore.length * 0.42), onward)
+    # The forearm is thickest a third of the way down and flattens toward the wrist.
+    v.limb(elbow, er * 1.1, wrist, (wr * 1.1, wr * 0.9, wr))
+    v.ball(elbow + fore * 0.3, (er * 1.26 * bulk, er * 1.14 * bulk, fore.length * 0.42), onward)
 
 
 FINGERS = ("index", "middle", "ring", "pinky")  # from the thumb side
@@ -460,25 +502,39 @@ def hand_volumes(v, n, f, voxel):
     return joints
 
 
-def leg_volumes(v, n, m):
+def leg_volumes(v, n, m, voxel):
     (hip, hr), (knee, kr), (ankle, ar) = (n[f"{key}.L"] for key in ("hip", "knee", "ankle"))
     thigh, shin = knee - hip, ankle - knee
     down, below = thigh.normalized(), shin.normalized()
     bulk = 0.75 + 0.25 * m
-    v.limb(hip, hr * 0.84, knee, kr * 1.1)
-    front = hip + thigh * 0.55 + Vector((0, -hr * 0.2, 0))
-    v.ball(front, (hr * 0.76 * bulk, hr * 0.72 * bulk, thigh.length * 0.44), down)
-    v.ball(hip + thigh * 0.52 + Vector((kr * 0.26, 0, 0)), (kr * 1.1 * bulk, kr * 1.14, thigh.length * 0.42), down)
-    v.ball(hip + thigh * 0.45 + Vector((0, hr * 0.24, 0)), (hr * 0.68, hr * 0.62 * bulk, thigh.length * 0.38), down)
+    first = len(v.vertices)
+    v.limb(hip, hr * 0.88, knee, kr * 1.02)
+    # Quadriceps in front, the outer sweep, hamstrings behind and the teardrop above the knee.
+    front = hip + thigh * 0.5 + Vector((0, -hr * 0.26, 0))
+    v.ball(front, (hr * 0.8 * bulk, hr * 0.76 * bulk, thigh.length * 0.46), down)
+    v.ball(hip + thigh * 0.5 + Vector((kr * 0.3, 0, 0)), (kr * 1.14 * bulk, kr * 1.18, thigh.length * 0.42), down)
+    v.ball(hip + thigh * 0.45 + Vector((0, hr * 0.3, 0)), (hr * 0.7, hr * 0.66 * bulk, thigh.length * 0.4), down)
     v.ball(
-        hip + thigh * 0.84 + Vector((-kr * 0.34, -kr * 0.22, 0)),
+        hip + thigh * 0.84 + Vector((-kr * 0.34, -kr * 0.26, 0)),
         (kr * 0.68 * bulk, kr * 0.7, thigh.length * 0.15),
         down,
     )
-    v.limb(knee, kr * 1.06, ankle, ar * 1.12)
-    for sideways, back, drop in ((0.24, 0.24, 0.3), (-0.22, 0.28, 0.33)):
+    v.ball(
+        hip + thigh * 0.22 + Vector((-hr * 0.25, 0, 0)), (hr * 0.72, hr * 0.8, thigh.length * 0.3), down
+    )  # inner thigh
+    v.ball(knee + Vector((0, -kr * 0.62, kr * 0.15)), (kr * 0.56, kr * 0.44, kr * 0.66))  # kneecap
+    v.limb(knee, kr * 0.98, ankle, ar * 1.06)
+    # Calf: two heads high on the back of the shin, the inner one lower and fuller.
+    for sideways, back, drop, size in ((0.3, 0.42, 0.27, 0.84), (-0.26, 0.46, 0.31, 0.92)):
         center = knee + shin * drop + Vector((kr * sideways, kr * back, 0))
-        v.ball(center, (kr * 0.88 * bulk, kr * 0.9 * bulk, shin.length * 0.36), below)
+        v.ball(center, (kr * size * bulk, kr * size * bulk, shin.length * 0.32), below)
+    v.ball(knee + shin * 0.4 + Vector((kr * 0.24, -kr * 0.2, 0)), (kr * 0.6, kr * 0.62, shin.length * 0.34), below)
+    for side in (1, -1):  # ankle bones
+        v.ball(ankle + Vector((ar * 0.82 * side, ar * 0.1, ar * 0.25)), ar * 0.5)
+    # Only this leg exists until the body is mirrored. A thick thigh that crossed the middle would fuse
+    # with its mirror image wherever it happened to reach, so it is flattened just short of it instead.
+    for vertex in v.vertices[first:]:
+        vertex.x = max(vertex.x, voxel)
 
 
 def foot_volumes(v, n, f, voxel):
@@ -516,37 +572,48 @@ def head_volumes(v, n, f, marks, voxel):
     def at(x, y, z):
         return head + Vector((x * h, y * h, z * h))
 
-    v.ball(at(0, 0.08, 0.27), (h * 0.99, h * 1.1, h * 0.97))
-    v.limb(
-        at(0, -0.22, 0.02),
-        (h * 0.9, h * 0.7, h * 0.55),
-        jaw + Vector((0, -0.1 * h, 0.08 * jr)),
-        (jr * 0.86, jr * 0.9, jr * 0.6),
-    )
-    chin_center = chin + Vector((0, jr * 0.3, jr * 0.22))
-    v.ball(chin_center, (jr * 0.52, jr * 0.36, jr * 0.32))
-    v.limb(
-        (jr * 0.62, head.y - 0.05 * h, jaw.z + 0.12 * jr), jr * 0.26, chin_center + Vector((jr * 0.24, 0, 0)), jr * 0.25
-    )
-    v.ball(at(0.52, -0.64, -0.2), (h * 0.27, h * 0.2, h * 0.2))
+    def both(center, radii):
+        """The points of an ellipsoid and of its mirror image."""
+        points = v.points(center, radii)
+        return points + [Vector((-q.x, q.y, q.z)) for q in points]
+
+    # The head is one egg: the hull of skull, brow, cheekbones, jaw corners, teeth and chin. A hull has no
+    # hollows, so the cheeks run in clean planes from cheekbone to jaw and the brow grows out of the forehead;
+    # the sockets and folds are cut into it afterwards.
+    chin_center = chin + Vector((0, jr * 0.18, jr * 0.24))
+    # The skull is deeper than wide, reaches down to the nape and puts the eyes at half the head's height.
+    egg = v.points(at(0, 0.2, 0.27), (h * 0.95, h * 1.2, h * 1.2))
+    egg += both(at(0.5, -0.5, -0.2), h * 0.33)  # cheekbone
+    egg += both(at(0.55, -0.25, -0.35), h * 0.25)  # the side of the face turns the corner in a curve
+    egg += both(at(0.58, -0.1, -0.58), h * 0.17)
+    egg += both((jr * 0.75, head.y + 0.05 * h, head.z - 0.8 * h), h * 0.14)  # corner of the jaw, under the ear
+    egg += v.points(chin_center, (jr * 0.45, jr * 0.3, jr * 0.3))
+    egg += v.points(at(0, -0.62, -0.72), (h * 0.46, h * 0.36, h * 0.3))  # the teeth push the mouth forward
     ridge = math.sqrt(max(f["brow_depth"], 0.0))
-    if ridge:
-        v.limb(brow + Vector((0, 0.1 * h, -0.02 * h)), h * 0.12 * ridge, at(0.6, -0.78, 0.31), h * 0.1 * ridge)
-    v.limb(at(0, -0.9, 0.1), h * 0.12, at(0, -1.12, -0.25), h * 0.16)
-    v.ball(at(0.16, -0.96, -0.29), h * 0.14)
-    v.ball(at(0, -0.68, -0.6), (h * 0.46, h * 0.3, h * 0.26))
-    v.limb(at(0, -0.96, -0.48), h * 0.1, at(0.36, -0.75, -0.56), h * 0.08)
-    v.limb(at(0, -0.93, -0.73), h * 0.1, at(0.32, -0.75, -0.68), h * 0.085)
+    if ridge:  # an arch over each eye, lower between them
+        egg += both(brow + Vector((0.42 * h, (0.1 - 0.06 * ridge) * h, -0.02 * h)), h * 0.09 * min(ridge, 1.4))
+        egg += v.points(brow + Vector((0, (0.08 - 0.06 * ridge) * h, -0.08 * h)), h * 0.08)
+    v.hull(egg)
+    # Nose: bridge to tip, wings, and the base running back to the lip.
+    v.limb(at(0, -0.9, 0.12), h * 0.085, at(0, -1.16, -0.33), h * 0.115)
+    v.limb(at(0, -1.06, -0.38), h * 0.1, at(0.15, -0.95, -0.4), (h * 0.1, h * 0.12, h * 0.09))  # sunk in: no tunnel
+    v.limb(at(0, -1.13, -0.38), h * 0.09, at(0, -0.93, -0.47), h * 0.08)
+    v.ball(at(0, -0.98, -0.3), (h * 0.1, h * 0.12, h * 0.14))  # fills the pocket behind the tip
+    # The lips are two rolls whose seam is the mouth line.
+    thin = max(h * 0.045, voxel * 0.65)
+    v.limb(at(0, -0.97, -0.67), max(h * 0.09, thin), at(0.32, -0.74, -0.72), thin)
+    v.limb(at(0, -0.955, -0.825), max(h * 0.1, thin), at(0.29, -0.74, -0.78), thin)
 
     size = f["ear_size"]
     if size <= 0:
         return {}
-    base = at(0.93, 0.08, -0.04)
+    base = at(0.87, 0.12, -0.1)
     root = (max(h * 0.11, voxel), h * 0.17 * min(size, 1.4) ** 0.5, h * 0.25 * min(size, 1.4))
     if size <= 1.0:
         tip = base + Vector((h * 0.12, 0, 0))
-        shell = (max(h * 0.12, voxel * 1.2), h * 0.21 * size**0.5, h * 0.32 * size)
-        v.ball(base + Vector((h * 0.1, 0, 0)), shell)
+        # Close to the head and behind its widest point, as an ear lies.
+        shell = (max(h * 0.09, voxel * 1.2), h * 0.2 * size**0.5, h * 0.36 * size)
+        v.ball(base + Vector((h * 0.05, h * 0.05, 0)), shell)
     else:
         extra = size - 1.0
         tip = base + Vector((h * (0.2 + 0.36 * extra), h * 0.12 * extra, h * (0.12 + 0.3 * extra)))
@@ -557,10 +624,65 @@ def head_volumes(v, n, f, marks, voxel):
     return {"ear.L": tip, "ear.R": Vector((-tip.x, tip.y, tip.z))}
 
 
-def remeshed(vertices, faces, voxel):
-    """Union overlapping solids by voxel remesh and return the result as new mesh data."""
+def magnified(points, low, high):
+    """Enlarge everything above the neck (z from low to high) about the body's axis.
+
+    The remesh grid is uniform, so a larger head gets more of it. The scale and the stretch along Z
+    grow smoothly through the neck, which keeps the map one-to-one; reduced() is its inverse.
+    """
+    span = high - low
+    t = np.clip((points[:, 2] - low) / span, 0.0, 1.0)
+    grown = (HEAD_DETAIL - 1) * (span * (t**3 - t**4 / 2) + np.maximum(points[:, 2] - high, 0.0))
+    scale = 1 + (HEAD_DETAIL - 1) * t * t * (3 - 2 * t)
+    return np.column_stack((points[:, 0] * scale, points[:, 1] * scale, points[:, 2] + grown))
+
+
+def reduced(points, low, high):
+    span = high - low
+    z = points[:, 2]
+    top = high + (HEAD_DETAIL - 1) * span / 2  # where the neck's top lands
+    lower, upper = np.zeros(len(z)), np.ones(len(z))
+    for _ in range(40):  # the height through the neck has no closed-form inverse: bisect
+        t = (lower + upper) / 2
+        above = low + span * (t + (HEAD_DETAIL - 1) * (t**3 - t**4 / 2)) < z
+        lower, upper = np.where(above, t, lower), np.where(above, upper, t)
+    t = (lower + upper) / 2
+    height = np.where(z >= top, high + (z - top) / HEAD_DETAIL, low + span * t)
+    height = np.where(z <= low, z, height)
+    scale = 1 + (HEAD_DETAIL - 1) * t * t * (3 - 2 * t)
+    return np.column_stack((points[:, 0] / scale, points[:, 1] / scale, height))
+
+
+def split_through(vertices, faces, low, high):
+    """Cut the solids' long edges between low and high, so that magnifying bends them as it should."""
+    bm = bmesh.new()
+    try:
+        made = [bm.verts.new(v) for v in vertices]
+        for face in faces:
+            bm.faces.new([made[i] for i in face])
+        for _ in range(6):
+            crossing = [
+                e
+                for e in bm.edges
+                if e.calc_length() > (high - low) / 2
+                and min(v.co.z for v in e.verts) < high
+                and max(v.co.z for v in e.verts) > low
+            ]
+            if not crossing:
+                break
+            bmesh.ops.subdivide_edges(bm, edges=crossing, cuts=1)
+        bmesh.ops.triangulate(bm, faces=bm.faces[:])
+        bm.verts.index_update()
+        return np.array([v.co[:] for v in bm.verts]), [[v.index for v in f.verts] for f in bm.faces]
+    finally:
+        bm.free()
+
+
+def remeshed(vertices, faces, voxel, low, high):
+    """Union overlapping solids by voxel remesh, finer above the neck, and return new mesh data."""
+    points, faces = split_through(vertices, faces, low, high)
     source = bpy.data.meshes.new("mcp-humanoid-volumes")
-    source.from_pydata([tuple(v) for v in vertices], [], faces)
+    source.from_pydata(magnified(points, low, high).tolist(), [], faces)
     holder = bpy.data.objects.new("mcp-humanoid-volumes", source)
     bpy.context.scene.collection.objects.link(holder)
     try:
@@ -575,8 +697,14 @@ def remeshed(vertices, faces, voxel):
         bpy.data.meshes.remove(source)
 
 
-def largest_part_and_soften(mesh, passes):
-    """Drop slivers the remesh can leave, then relax the facets."""
+def positions(mesh):
+    co = np.empty(len(mesh.vertices) * 3)
+    mesh.vertices.foreach_get("co", co)
+    return co.reshape(-1, 3)
+
+
+def largest_part(mesh):
+    """Drop slivers the remesh can leave."""
     bm = bmesh.new()
     try:
         bm.from_mesh(mesh)
@@ -595,18 +723,25 @@ def largest_part_and_soften(mesh, passes):
                         seen.add(other)
                         stack.append(other)
             parts.append(part)
-        parts.sort(key=len, reverse=True)
-        bmesh.ops.delete(bm, geom=[vert for part in parts[1:] for vert in part], context="VERTS")
-        for _ in range(passes):
-            bmesh.ops.smooth_vert(bm, verts=bm.verts, factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
-        bm.to_mesh(mesh)
+        if len(parts) > 1:
+            parts.sort(key=len, reverse=True)
+            bmesh.ops.delete(bm, geom=[vert for part in parts[1:] for vert in part], context="VERTS")
+            bm.to_mesh(mesh)
     finally:
         bm.free()
     mesh.update()
 
 
+def soften(mesh, passes):
+    """Relax the remesh's facets and round the creases where solids meet."""
+    co = positions(mesh)
+    relax(mesh, co, 0.5, passes)
+    mesh.vertices.foreach_set("co", co.ravel())
+    mesh.update()
+
+
 def line_distance(px, pz, points):
-    """Distance in the XZ plane from every vertex to a polyline."""
+    """Distance in a plane from every vertex to a polyline."""
     best = np.full(px.shape, np.inf)
     for (ax, az), (bx, bz) in zip(points, points[1:], strict=False):
         dx, dz = bx - ax, bz - az
@@ -615,106 +750,188 @@ def line_distance(px, pz, points):
     return best
 
 
-def relax(mesh, co, weight, passes):
-    """Move vertices toward their neighbours' average, as far as each one's weight says."""
+def edge_ends(mesh):
+    """The two vertex indices of every edge, and how many edges meet at each vertex (at least 1)."""
     edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
     mesh.edges.foreach_get("vertices", edges)
     a, b = edges.reshape(-1, 2).T
-    degree = np.maximum(np.bincount(a, minlength=len(co)) + np.bincount(b, minlength=len(co)), 1)
+    count = len(mesh.vertices)
+    return a, b, np.maximum(np.bincount(a, minlength=count) + np.bincount(b, minlength=count), 1)
+
+
+def averaged(mesh, values, iterations):
+    """Blend a value per vertex with its neighbours' mean, iterations times."""
+    a, b, degree = edge_ends(mesh)
+    values = np.array(values, dtype=float)
+    for _ in range(iterations):
+        total = np.bincount(a, values[b], len(values)) + np.bincount(b, values[a], len(values))
+        values = (values + total / degree) / 2
+    return values
+
+
+def relax(mesh, co, weight, passes):
+    """Move vertices toward their neighbours' average, as far as each one's weight says."""
+    a, b, degree = edge_ends(mesh)
     for _ in range(passes):
         for axis in range(3):
             total = np.bincount(a, co[b, axis], len(co)) + np.bincount(b, co[a, axis], len(co))
             co[:, axis] += weight * (total / degree - co[:, axis])
 
 
-def carve_definition(mesh, n, marks, f, muscle):
-    """Cut muscle and face grooves along the vertex normals; mirrored because they use |x|."""
-    count = len(mesh.vertices)
-    co = np.empty(count * 3)
-    mesh.vertices.foreach_get("co", co)
-    co = co.reshape(-1, 3)
-    normals = np.array([v.normal[:] for v in mesh.vertices])
-    x, y, z = np.abs(co[:, 0]), co[:, 1], co[:, 2]
-    depth = np.zeros(count)
+def ramp(values):
+    t = np.clip(values, 0.0, 1.0)
+    return t * t * (3 - 2 * t)
 
-    def ramp(values):
-        t = np.clip(values, 0.0, 1.0)
-        return t * t * (3 - 2 * t)
 
-    def groove(points, width, amount, weight):
-        t = np.clip(line_distance(x, z, points) / width, 0.0, 1.0)
-        np.maximum(depth, weight * amount * (1 - t * t * (3 - 2 * t)), out=depth)
+def dome(across, up):
+    """A smooth bump: 1 at the centre, 0 from distance 1 outward."""
+    return np.clip(1.0 - across * across - up * up, 0.0, 1.0) ** 2
 
+
+def muscle_grooves(x, z, normals, n, muscle):
+    """Depth of the lines between chest, abdomen and back muscles, per vertex."""
+    depth = np.zeros(len(x))
     chest, upper, spine, pelvis = (n[key][0] for key in ("chest", "upper_chest", "spine", "pelvis"))
     wide, waist = n["chest"][1], n["spine"][1]
     unit = wide / 0.145
-    front = ramp((-normals[:, 1] - 0.2) / 0.5) * ramp((wide * 0.92 - x) / (wide * 0.2))
-    back = ramp((normals[:, 1] - 0.2) / 0.5) * ramp((wide * 0.95 - x) / (wide * 0.2))
+    cut = unit * muscle
+
+    def groove(points, width, amount, weight):
+        t = np.clip(line_distance(x, z, points) / (width * unit), 0.0, 1.0)
+        np.maximum(depth, weight * amount * cut * (1 - t * t * (3 - 2 * t)), out=depth)
+
+    front = ramp((-normals[:, 1] - 0.2) / 0.5) * ramp((wide * 1.0 - x) / (wide * 0.2))
+    back = ramp((normals[:, 1] - 0.2) / 0.5) * ramp((wide * 1.0 - x) / (wide * 0.2))
     pec_z = chest.z + (upper.z - chest.z) * 0.45
     lower = pec_z - wide * 0.3
+    # Lower and outer edge of the pectorals and the line between them.
+    groove(
+        [
+            (0.0, lower + 0.012),
+            (wide * 0.24, lower - 0.008),
+            (wide * 0.56, lower - 0.01),
+            (wide * 0.78, lower + 0.018),
+            (wide * 0.86, pec_z - wide * 0.08),
+        ],
+        0.036,
+        0.0042,
+        front,
+    )
+    groove([(0.0, upper.z - 0.015), (0.0, lower)], 0.024, 0.0036, front)
+    # Abdomen: centre line, three cross lines and the outer edge.
+    top, bottom = lower - 0.014, max(pelvis.z + 0.01, spine.z - (chest.z - spine.z) * 0.5)
+    half = waist * 0.6
+    groove([(0.0, top), (0.0, bottom)], 0.024, 0.0042, front)
+    rows = [top - (top - bottom) * k for k in (0.2, 0.43, 0.66)]
+    for row in rows:
+        groove([(0.0, row), (half * 0.55, row + 0.006), (half, row - 0.006)], 0.024, 0.0034, front)
+    groove(
+        [(half * 0.8, top), (half * 1.08, rows[1]), (half * 0.95, rows[2]), (half * 0.62, bottom - 0.01)],
+        0.028,
+        0.003,
+        front,
+    )
+    groove([(0.0, upper.z + 0.04), (0.0, pelvis.z)], 0.036, 0.0046, back)
+    navel = (rows[2] + rows[1]) / 2 - (rows[1] - rows[2]) * 0.55
+    groove([(0.0, navel), (0.0, navel - 0.006)], 0.016, 0.007, front)
+    return depth
+
+
+def face_relief(x, y, z, normals, n, marks):
+    """How far each vertex of the face sinks into the head (+Y), in head radii, and which vertices are face.
+
+    Sockets, the mouth line and the folds around it. Everything is a sum of
+    smooth bumps and grooves in the frontal plane, so the result is as smooth as the mesh allows.
+    """
+    head, h = n["head"]
+    u, w = x / h, (z - head.z) / h
+    face = ramp((-normals[:, 1] - 0.1) / 0.4) * ((u < 0.9) & (y < head.y - h * 0.3)) * ramp((0.5 - w) / 0.12)
+
+    def groove(points, width, amount):
+        return amount * (1 - ramp(line_distance(u, w, points) / width))
+
+    eye_u, eye_w = marks["eye.L"].x / h, (marks["eye.L"].z - head.z) / h
+    depth = 0.1 * dome((u - eye_u - 0.02) / 0.34, (w - eye_w - 0.03) / 0.24)
+    mouth = -0.745
+    depth += groove([(0.0, mouth + 0.006), (0.18, mouth), (0.34, mouth - 0.025)], 0.07, 0.05) * ramp((0.38 - u) / 0.12)
+    depth += groove([(0.2, -0.4), (0.36, -0.62), (0.42, -0.82)], 0.1, 0.016)
+    depth += groove([(0.0, -0.95), (0.16, -0.94)], 0.1, 0.028)
+    depth += groove([(0.0, -0.5), (0.0, -0.62)], 0.05, 0.014)
+    return depth, face
+
+
+def open_eyes(co, n, marks, voxel):
+    """Shape the lids around each eyeball and open them: an almond in which the eyeball's surface shows.
+
+    Skin inside the almond lies just behind a sphere of the eyeball's radius, the rim just before it and all
+    other skin clear of it, so that sphere (face-parts) shows through the opening only. The corners of the
+    opening reach past the eyeball, as on a real eye, and end in shallow pockets.
+    """
+    centre, radius = marks["eye.L"], EYE_RADIUS * n["head"][1]
+    across, up = (np.abs(co[:, 0]) - centre.x) / radius, (co[:, 2] - centre.z) / radius
+    near = (np.abs(across) < 1.6) & (np.abs(up) < 1.4) & (co[:, 1] < centre.y)
+    # The outer corner sits a little higher than the inner one.
+    span = np.clip(1.0 - (across / EYE_OPENING) ** 2, 0.0, 1.0) ** 0.75
+    # The upper lid covers the top of the iris and the lower one meets its bottom, as in a relaxed eye.
+    top, bottom = 0.07 * across + 0.34 * span, 0.07 * across - 0.38 * span
+    inside = np.minimum(top - up, up - bottom)
+    # Vertices beside the rim slide onto it, so the opening has a clean edge on any grid.
+    band = 0.5 * voxel / HEAD_DETAIL / radius
+    rim = near & (np.abs(inside) < band) & (np.abs(across) < EYE_OPENING)
+    up = np.where(rim, np.where(top - up < up - bottom, top, bottom), up)
+
+    def sphere(scale, floor):
+        return centre.y - radius * scale * np.sqrt(np.maximum(1.0 - (across**2 + up**2) / scale**2, floor**2))
+
+    ball = sphere(1.0, 0.45)
+    depth = np.where(rim, ball - 0.03 * radius, np.where(inside > 0, ball + 0.08 * radius, co[:, 1]))
+    # Lids stay clear of the eyeball, with room for a lid shell between them.
+    co[:, 1] = np.where(near, np.where(rim | (inside > 0), depth, np.minimum(depth, sphere(1.14, 0.0))), co[:, 1])
+    co[:, 2] = np.where(rim, centre.z + up * radius, co[:, 2])
+
+
+def carve_definition(mesh, n, marks, f, muscle, voxel):
+    """Cut muscle, face and ear relief into the remeshed surface; mirrored because it uses |x|."""
+    co = positions(mesh)
+    normals = np.array([v.normal[:] for v in mesh.vertices])
+    x, y, z = np.abs(co[:, 0]), co[:, 1], co[:, 2]
+    depth = np.zeros(len(co))
     if muscle > 0:
-        cut = unit * muscle
-        # Lower and outer edge of the pectorals, and the line between them.
-        groove(
-            [
-                (0.0, lower + 0.012),
-                (wide * 0.22, lower - 0.008),
-                (wide * 0.52, lower - 0.01),
-                (wide * 0.72, lower + 0.018),
-                (wide * 0.8, pec_z - wide * 0.08),
-            ],
-            0.03 * unit,
-            0.0045 * cut,
-            front,
-        )
-        groove([(0.0, upper.z + 0.01), (0.0, lower)], 0.02 * unit, 0.004 * cut, front)
-        groove([(wide * 0.12, upper.z + 0.03), (wide * 0.75, upper.z + 0.012)], 0.016 * unit, 0.004 * cut, front)
-        # Abdomen: centre line, three cross lines and the outer edge.
-        top, bottom = lower - 0.014, max(pelvis.z + 0.01, spine.z - (chest.z - spine.z) * 0.5)
-        half = waist * 0.52
-        groove([(0.0, top), (0.0, bottom)], 0.02 * unit, 0.005 * cut, front)
-        rows = [top - (top - bottom) * k for k in (0.2, 0.43, 0.66)]
-        for row in rows:
-            groove([(0.0, row), (half * 0.55, row + 0.006), (half, row - 0.006)], 0.019 * unit, 0.0045 * cut, front)
-        groove(
-            [(half * 0.8, top), (half * 1.08, rows[1]), (half * 0.95, rows[2]), (half * 0.62, bottom - 0.01)],
-            0.022 * unit,
-            0.0035 * cut,
-            front,
-        )
-        groove([(0.0, upper.z + 0.04), (0.0, pelvis.z)], 0.032 * unit, 0.005 * cut, back)
-        navel = (rows[2] + rows[1]) / 2 - (rows[1] - rows[2]) * 0.55
-        groove([(0.0, navel), (0.0, navel - 0.006)], 0.016 * unit, 0.008 * cut, front)
+        # Blurring turns the cut lines into the soft valleys between muscles.
+        depth = averaged(mesh, muscle_grooves(x, z, normals, n, muscle), 3)
 
     head, h = n["head"]
-    face = ramp((-normals[:, 1] - 0.1) / 0.4) * ((x < h * 0.8) & (y < head.y - h * 0.4) & (z < head.z + h * 0.2))
-    mouth = head.z - 0.61 * h
-    groove([(0.0, mouth + 0.01 * h), (0.22 * h, mouth), (0.38 * h, mouth - 0.04 * h)], 0.1 * h, 0.075 * h, face)
-    eye = marks["eye.L"]
-    groove([(eye.x - 0.09 * h, eye.z - 0.01 * h), (eye.x + 0.09 * h, eye.z)], 0.22 * h, 0.12 * h, face)
-    # A closed lid over an eyeball: a low mound inside each socket.
-    mound = np.hypot((x - eye.x) / (0.19 * h), (z - eye.z + 0.01 * h) / (0.12 * h))
-    depth -= face * 0.085 * h * ramp((1.0 - mound) * 1.6)
     if 0 < f["ear_size"] <= 1:
         # The hollow of a round ear, seen from the side.
-        bowl = np.hypot((y - head.y - 0.06 * h) / (0.12 * h), (z - head.z + 0.03 * h) / (0.2 * h))
-        outer = ramp((normals[:, 0] * np.sign(co[:, 0]) - 0.4) / 0.4) * (x > h * 1.0)
+        bowl = np.hypot((y - head.y - 0.16 * h) / (0.12 * h), (z - head.z + 0.09 * h) / (0.24 * h))
+        outer = ramp((normals[:, 0] * np.sign(co[:, 0]) - 0.4) / 0.4) * (x > h * 0.93)
         np.maximum(depth, outer * 0.09 * h * ramp((1.0 - bowl) * 1.5), out=depth)
     if f["ear_size"] > 1:
         ear = marks["ear.L"]
         root = Vector((head.x + 1.03 * h, head.z - 0.04 * h))
         side = ramp((-normals[:, 1] - 0.3) / 0.4) * ramp((x - h * 1.1) / (h * 0.1))
-        groove(
-            [(root.x, root.y), (root.x + (abs(ear.x) - root.x) * 0.55, root.y + (ear.z - root.y) * 0.55)],
-            0.14 * h,
-            0.07 * h,
-            side,
-        )
-
+        along = [(root.x, root.y), (root.x + (abs(ear.x) - root.x) * 0.55, root.y + (ear.z - root.y) * 0.55)]
+        t = np.clip(line_distance(x, z, along) / (0.14 * h), 0.0, 1.0)
+        np.maximum(depth, side * 0.07 * h * (1 - t * t * (3 - 2 * t)), out=depth)
     co -= normals * depth[:, None]
-    # The lips are close to the voxel size, so their line comes out ragged: relax just around it.
-    around = face * ramp(2.0 - 2.0 * np.hypot(x / (0.5 * h), (z - mouth) / (0.14 * h)))
-    relax(mesh, co, around * 0.6, 4)
+
+    relief, face = face_relief(x, y, z, normals, n, marks)
+    co[:, 1] += face * relief * h
+    # Nostrils: dents in the underside of the nose.
+    under = ramp((-normals[:, 2] - 0.35) / 0.4) * (np.abs(z - head.z + 0.47 * h) < 0.12 * h)
+    co[:, 2] += under * 0.05 * h * dome((x - 0.085 * h) / (0.075 * h), (y - head.y + 1.04 * h) / (0.1 * h))
+    # The lips are close to the grid size, so their seam comes out ragged: relax more around it.
+    lips = ramp(2.0 - 2.0 * np.hypot(x / (0.5 * h), (z - head.z + 0.745 * h) / (0.16 * h)))
+    # So is the crease where the neck meets the shoulders, which the coarser body grid leaves stepped.
+    neck, column = n["neck"]
+    collar = ramp(1.0 - np.abs(z - neck.z + 0.04) / 0.04) * ramp((column * 2.4 - x) / column)
+    relax(mesh, co, np.maximum(face * (0.3 + 0.4 * lips), collar * 0.6), 3)
+    open_eyes(co, n, marks, voxel)
+    # Where the lips are, for a material to colour them: the upper lip is thinner and both taper to the corners.
+    u, w = x / h, (z - head.z) / h + 0.745
+    reach = np.clip(1.0 - (u / 0.34) ** 2, 0.0, 1.0)
+    red = face * ramp(reach * 3) * ramp((0.068 * reach + 0.012 - w) / 0.02) * ramp((w + 0.09 * reach + 0.012) / 0.02)
+    mesh.attributes.new("lips", "FLOAT", "POINT").data.foreach_set("value", red)
     mesh.vertices.foreach_set("co", co.ravel())
     mesh.update()
 
@@ -748,37 +965,26 @@ def build_volumes(nodes, f, detail, muscle, voxel):
     whole = mirrored(nodes)
     marks = landmarks_from(whole, f)
     v = Volumes()
-    torso_volumes(v, whole, f, muscle)
+    torso_volumes(v, whole, f, muscle, voxel)
     arm_volumes(v, whole, muscle)
     fingers = hand_volumes(v, whole, f, voxel)
-    leg_volumes(v, whole, muscle)
+    leg_volumes(v, whole, muscle, voxel)
     foot_volumes(v, whole, f, voxel)
     ears = head_volumes(v, whole, f, marks, voxel)
     marks.update(ears)
     # Centre solids cross X = 0 and side solids lie on +X; symmetrize keeps that half and mirrors it.
-    mesh = remeshed(v.vertices, v.faces, voxel)
+    low, high = whole["neck"][0].z, whole["neck_top"][0].z
+    mesh = remeshed(v.vertices, v.faces, voxel, low, high)
     try:
-        largest_part_and_soften(mesh, SOFTEN[detail])
+        largest_part(mesh)
+        soften(mesh, SOFTEN[detail])
+        mesh.vertices.foreach_set("co", reduced(positions(mesh), low, high).ravel())
         symmetrize(mesh)
-        carve_definition(mesh, whole, marks, f, muscle)
+        carve_definition(mesh, whole, marks, f, muscle, voxel)
     except Exception:
         bpy.data.meshes.remove(mesh)
         raise
     return mesh, {**ears, **fingers}  # landmarks that only the dense body has
-
-
-def smooth_weights_dense(mesh, weights, iterations):
-    """The same neighbour averaging as smooth_weights, fast enough for many passes."""
-    edges = np.empty(len(mesh.edges) * 2, dtype=np.int32)
-    mesh.edges.foreach_get("vertices", edges)
-    a, b = edges.reshape(-1, 2).T
-    values = np.array(weights)
-    degree = np.bincount(a, minlength=len(values)) + np.bincount(b, minlength=len(values))
-    degree = np.maximum(degree, 1)
-    for _ in range(iterations):
-        total = np.bincount(a, values[b], len(values)) + np.bincount(b, values[a], len(values))
-        values = (values + total / degree) / 2
-    return values.tolist()
 
 
 def segment_distance(point, a, b):
@@ -849,7 +1055,7 @@ def landmarks_from(nodes, f):
     marks["chin"] = jaw_position + Vector((0, -jaw_radius * 0.95, -jaw_radius * 0.45))
     for side, sign in (("L", 1), ("R", -1)):
         marks[f"eye.{side}"] = head_position + Vector(
-            (sign * head_radius * 0.38, -head_radius * 0.88, head_radius * 0.05)
+            (sign * head_radius * 0.39, -head_radius * 0.64, head_radius * 0.05)
         )
     marks["sole"] = Vector((0, 0, 0))
     return marks
@@ -1070,7 +1276,7 @@ def humanoid(params):
 
     if dense:
         passes = max(4, round((REGION_BLEND / (VOXEL[detail] * scale)) ** 2 * (scale * scale)))
-        regions = add_regions(obj, scaled_nodes, factors, min(passes, 120), smooth_weights_dense)
+        regions = add_regions(obj, scaled_nodes, factors, min(passes, 120), averaged)
     else:
         regions = add_regions(obj, scaled_nodes, factors, min(MAX_REGION_SMOOTHING, between + levels))
     marks = landmarks_from(scaled_nodes, factors)
