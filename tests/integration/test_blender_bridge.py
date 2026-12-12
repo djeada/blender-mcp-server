@@ -2270,7 +2270,11 @@ import json, struct
 bpy.ops.object.select_all(action='DESELECT')
 for name in args['objects']:
     bpy.data.objects[name].select_set(True)
-bpy.ops.export_scene.gltf(filepath=args['path'], export_format='GLB', use_selection=True)
+# Skins only. Blender 3.6's exporter also crashes on a rig without animation data when the file holds actions
+# that fit its bones, as it does once another test has run humanoid-motion.
+bpy.ops.export_scene.gltf(
+    filepath=args['path'], export_format='GLB', use_selection=True, export_animations=False
+)
 data = open(args['path'], 'rb').read()
 length = struct.unpack('<I', data[12:16])[0]
 document = json.loads(data[20:20 + length])
