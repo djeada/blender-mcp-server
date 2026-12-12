@@ -6,6 +6,15 @@ Install Python 3.10+ and Blender 3.6+. Clone the repository before using the scr
 
 Run `./scripts/setup.sh` to create the virtual environment and enable the add-on. Set `BLENDER_BIN` or pass `--blender /absolute/path/to/blender` when Blender is outside the normal install locations. Start with `./scripts/start.sh codex`, `./scripts/start.sh claude`, or `./scripts/start.sh none`. For permanent MCP client registration, run `./scripts/setup.sh --register claude,codex,claude-desktop`.
 
+For a second Blender window, give it its own port. Each port has its own PID and log files, and `stop.sh` stops only that one:
+
+```bash
+BLENDER_MCP_PORT=9877 ./scripts/start.sh none
+BLENDER_MCP_PORT=9877 ./scripts/stop.sh
+```
+
+Each MCP server process talks to one port, so a client that drives both windows needs one server entry per port.
+
 ## Windows
 
 From the repository root in PowerShell, run the setup, start, and status commands.

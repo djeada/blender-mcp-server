@@ -116,4 +116,15 @@ Prefer the bounded box of `fog-volume` to a world volume, which in Cycles absorb
 | `armature-rig` | Any mesh, from joint positions you give. `weights`: `auto` (bone heat), `distance`, `rigid` (each separate part follows one bone) or `none` |
 | `wheel-rig` | Vehicles: one control, wheels that roll with the distance and steer. Straight travel only |
 
-There is no walk-cycle or motion retargeting recipe.
+`humanoid-motion` animates a walk, run, jump or idle on a humanoid rig; there is no motion retargeting.
+
+<table>
+<tr>
+<td width="50%" valign="top"><img src="showcase/car.gif" alt="A yellow car driving down the wet street with its wheels turning" width="100%"></td>
+<td width="50%" valign="top"><img src="showcase/tentacle.gif" alt="A tentacle swaying on a chain of bones" width="100%"></td>
+</tr>
+<tr>
+<td valign="top"><code>wheel-rig</code>: one control moves the car and the wheels roll by themselves.</td>
+<td valign="top"><code>armature-rig</code>: a 12-bone spine makes a tentacle sway.</td>
+</tr>
+</table>

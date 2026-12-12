@@ -682,16 +682,17 @@ async def walk(studio: Studio) -> None:
     moved = await studio.recipe("humanoid-motion", armature=rig, motion="walk", cycles=3, travel=True, seed=4)
     frames = moved["frame_end"] - moved["frame_start"]
     # On the right sidewalk, a curb above the road, beside the lit shopfronts.
-    await studio.call("object_translate", name=rig, offset=[5.6, -9.0, 0.15])
+    await studio.call("object_translate", name=rig, offset=[5.6, -6.6, 0.15])
     await studio.call("timeline_set", frame_start=1, frame_end=frames)
     await studio.call(
         "camera_create",
         name="Cam",
-        location=[6.5, -12.8, 1.45],  # between the lamp posts at the curb and the shopfronts
-        look_at=[5.6, -9.0, 1.2],
-        lens=50,
+        # On the sidewalk, looking up the street past the figure; this stretch has no lamp post beside the camera.
+        location=[6.1, -11.0, 1.35],
+        look_at=[3.6, -3.6, 1.05],
+        lens=32,
         f_stop=2.0,
-        focus_distance=3.9,
+        focus_distance=4.4,
         set_active=True,
     )
     # The camera backs away as fast as the figure comes, so the walk is seen whole.
@@ -702,15 +703,15 @@ async def walk(studio: Studio) -> None:
         "light_create",
         light_type="AREA",
         name="Shopfront",
-        location=[7.2, -11.5, 2.6],
-        look_at=[5.6, -9.0, 1.4],
+        location=[7.2, -9.1, 2.6],
+        look_at=[5.6, -6.6, 1.4],
         energy=120,
         size=3.0,
         color=[1.0, 0.8, 0.6],
     )
     await studio.call("object_parent", name="Shopfront", parent="Cam", keep_transform=True)
     await studio.call("color_management_set", exposure=0.6)
-    await studio.animation("walk", frames, 432, 540, 64, fps=24, every=2)
+    await studio.animation("walk", frames, 640, 360, 64, fps=24, every=2)
 
 
 async def portrait(studio: Studio) -> None:
