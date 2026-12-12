@@ -444,7 +444,10 @@ _RECIPE_RUN_ORDER = (
     ),
     ("generate-lods", get_recipe("generate-lods").examples[0]),
     # City scenes and rigs for models other than humanoids.
-    *((name, get_recipe(name).examples[0]) for name in ("street-block", "building", "fog-volume")),
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("street-block", "building", "fog-volume", "facade-detail", "place-decals", "street-furniture")
+    ),
     ("place-instances", {**get_recipe("place-instances").examples[0], "source": "Crate"}),
     ("create-mesh", {"mesh_type": "cylinder", "name": "Tail", "size": 1.0, "location": [0, 20, 1]}),
     ("armature-rig", get_recipe("armature-rig").examples[0]),
@@ -453,6 +456,20 @@ _RECIPE_RUN_ORDER = (
         for name, x, y in (("CarBody", 20, 0), ("FL", 21, -1), ("FR", 19, -1), ("RL", 21, 1), ("RR", 19, 1))
     ),
     ("wheel-rig", get_recipe("wheel-rig").examples[0]),
+    # Landscapes: each example uses what the one before made.
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in (
+            "terrain",
+            "terrain-material",
+            "vegetation",
+            "rock-variants",
+            "scatter-on-surface",
+            "ocean-surface",
+            "sky-weather",
+            "cloud-layer",
+        )
+    ),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )
@@ -490,6 +507,17 @@ __result__ = [orb.rigid_body.mass, sorted(m.type for m in ground.modifiers), lis
     assert state["result"] == [2.0, ["COLLISION", "FLUID"], [0, 0, 0], "RecipeCam"]
     with pytest.raises(protocol.BridgeError, match="scatter-objects failed"):
         call("recipe_run", recipe="scatter-objects", arguments={"source": "NoSuchObject"})
+    # The outdoor recipes leave a physical sky and a daylight exposure behind; later tests measure brightness.
+    call(
+        "python_exec",
+        code="""
+scene = bpy.context.scene
+world = bpy.data.worlds.new('AfterRecipes')
+world.use_nodes = True
+scene.world = world
+scene.view_settings.exposure = 0.0
+""",
+    )
 
 
 def test_a_recipe_runs_headless(call, headless_policy):

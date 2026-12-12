@@ -30,6 +30,43 @@ def test_example_parses(path):
     ast.parse(path.read_text(), filename=str(path))
 
 
+LANDSCAPE_SCRIPTS = (
+    "terrain",
+    "terrain_material",
+    "scatter_on_surface",
+    "ocean_surface",
+    "vegetation",
+    "rock_variants",
+)
+
+
+def _top_level_source(script, name):
+    source = (LIBRARY / f"{script}.py").read_text()
+    for node in ast.parse(source).body:
+        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name:
+            return ast.get_source_segment(source, node)
+    return None
+
+
+@pytest.mark.parametrize("helper", ["number", "triangle_count"])
+def test_landscape_scripts_keep_their_copied_helpers_identical(helper):
+    """Recipes are standalone scripts, so shared helpers are copied. The copies must not drift apart."""
+    copies = {script: _top_level_source(script, helper) for script in LANDSCAPE_SCRIPTS}
+    copies = {script: source for script, source in copies.items() if source is not None}
+    assert len(copies) >= 2, helper
+    assert len(set(copies.values())) == 1, {script: hash(source) for script, source in copies.items()}
+
+
+@pytest.mark.parametrize("script", LANDSCAPE_SCRIPTS)
+def test_landscape_scripts_stand_alone(script):
+    """Only the documented injected helpers may be used without a definition, and nothing is imported from the repo."""
+    tree = ast.parse((LIBRARY / f"{script}.py").read_text())
+    imported = {
+        alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
+    } | {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
+    assert not {name for name in imported if name.startswith(("blender_mcp", "addon", "scripts", "tests"))}, script
+
+
 class TestDamBreakDemo:
     def test_demo_scripts_avoid_mesh_primitive_operators(self):
         for filename in ("dam_break_scene.py", "run_dam_break.py"):

@@ -1,5 +1,6 @@
 """Persistent asset projects: definitions, resources and durable build runs."""
 
+import asyncio
 import json
 import time
 from collections.abc import Callable
@@ -9,6 +10,7 @@ from typing import Annotated, Any, Literal
 from mcp.server.fastmcp import Context
 from pydantic import Field
 
+from blender_mcp_server import acquire
 from blender_mcp_server.app import get_connection, headless_executor, mcp
 from blender_mcp_server.headless import PIPELINE_STEP
 from blender_mcp_server.pipeline import compiler, library, resources
@@ -100,7 +102,8 @@ async def pipeline_project(
     description=(
         "Versioned definitions of an asset project: resources (textures, materials, meshes), art-direction "
         "profiles, templates and assets. 'examples' shows runnable definitions and, with 'kind', the JSON schema. "
-        "'data' is the whole definition; 'version' reads one, or guards 'update'."
+        "'data' is the whole definition; 'version' reads one, or guards 'update'. 'find' searches licensed HDRI, PBR "
+        "and model providers; 'acquire' downloads one into a resource when policy allows the network."
     ),
 )
 async def pipeline_library(
@@ -119,6 +122,8 @@ async def pipeline_library(
         "impact",
         "contact_sheet",
         "examples",
+        "find",
+        "acquire",
     ] = "list",
     kind: Kind | None = None,
     id: str | None = None,
@@ -132,8 +137,10 @@ async def pipeline_library(
     if action == "examples":
         get_connection(ctx).policy.require_command("pipeline.read")
         return library.example(id, kind)
-    reading = action in ("list", "get", "verify", "impact")
+    reading = action in ("list", "get", "verify", "impact", "find")
     registry, authorize = _open(ctx, project, "pipeline.read" if reading else "pipeline.write")
+    if action in ("find", "acquire"):
+        return await _acquire(ctx, registry, authorize, action, id, data, query, limit)
     if action == "verify":
         return resources.verify(registry, [id] if id else None)
     if action == "impact":
@@ -156,6 +163,55 @@ async def pipeline_library(
     if action == "delete":
         return library.delete(registry, kind, entity_id)
     return registry.archive(kind, entity_id, archived=action == "archive")
+
+
+_FIND_KEYS = ("provider", "asset_type", "manifest")
+_ACQUIRE_KEYS = ("provider", "asset", "resolution", "format", "accept_license", "manifest")
+
+
+async def _acquire(
+    ctx: Context,
+    registry: Registry,
+    authorize: Authorize,
+    action: str,
+    resource_id: str | None,
+    data: dict[str, Any] | None,
+    query: str | None,
+    limit: int,
+) -> dict[str, Any]:
+    """Search provider catalogs, or download one asset into the project as a resource."""
+    options = data or {}
+    allowed = _FIND_KEYS if action == "find" else _ACQUIRE_KEYS
+    if unknown := sorted(set(options) - set(allowed)):
+        raise protocol.InvalidArgumentsError(
+            f"Action '{action}' takes {', '.join(allowed)} in 'data', not '{unknown[0]}'"
+        )
+    configured = get_connection(ctx).policy
+    provider = options.get("provider", "polyhaven")
+    if action == "find":
+        return await asyncio.to_thread(
+            acquire.find,
+            configured,
+            authorize,
+            provider=provider,
+            query=query,
+            asset_type=options.get("asset_type"),
+            manifest=options.get("manifest"),
+            limit=limit,
+        )
+    return await asyncio.to_thread(
+        acquire.acquire,
+        registry,
+        authorize,
+        configured,
+        resource_id=_require(resource_id, "id", action),
+        provider=provider,
+        asset=_require(options.get("asset"), "data.asset", action),
+        resolution=options.get("resolution", "1k"),
+        fmt=options.get("format"),
+        accept_license=options.get("accept_license"),
+        manifest=options.get("manifest"),
+    )
 
 
 async def _contact_sheet(

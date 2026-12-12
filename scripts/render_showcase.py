@@ -391,6 +391,125 @@ async def city(studio: Studio) -> None:
     await studio.picture("city_night", 1920, 1080, 256)
 
 
+async def street_detail(studio: Studio) -> None:
+    """The wet night street with facade detail, weathering decals, furniture and a car standing on an anchor."""
+    await night_street(studio, wetness=0.85)
+    for row in ("Right", "Left"):
+        await studio.recipe("facade-detail", target=row, style="mixed", seed=6)
+    await studio.recipe(
+        "place-decals",
+        target="Street",
+        name="Wear",
+        preset="wet-night",
+        seed=5,
+        kinds={
+            "crack": 26,
+            "patch": 6,
+            "stain": 7,
+            "puddle": 12,
+            "wet-patch": 8,
+            "manhole": 3,
+            "drain": 6,
+            "curb-wear": 24,
+        },
+    )
+    placed = await studio.recipe(
+        "street-furniture",
+        street="Street",
+        name="Furniture",
+        seed=4,
+        items={"bollard": 8, "bench": 3, "bin": 4, "hydrant": 2, "signpost": 2},
+        anchors={"cars": 1},
+    )
+    anchor = placed["anchors"][0]["name"]
+    car = await studio.python(CAR, name="Parked", color=[0.28, 0.012, 0.016])
+    # The car's origin goes where the anchor is: the anchor is the recipe's contract for an imported model.
+    spot = await studio.python(
+        "__result__ = list(bpy.data.objects[args['name']].matrix_world.translation)", name=anchor
+    )
+    for name in (car["body"], *car["wheels"]):
+        await studio.call("object_translate", name=name, offset=spot)
+    await studio.call(
+        "camera_create",
+        name="Cam",
+        location=[-2.0, -24, 1.45],
+        look_at=[0.6, -2, 2.4],
+        lens=32,
+        f_stop=2.4,
+        focus_distance=9.0,
+        set_active=True,
+    )
+    await studio.call("color_management_set", exposure=0.25)
+    await studio.picture("city_detail", 1920, 1080, 256)
+
+
+async def island(studio: Studio) -> None:
+    """A palm island in open water: terrain, a slope-aware surface, an ocean that meets the shore, scattered plants."""
+    await studio.start()
+    sky = {"mode": "sky", "sun_elevation": 32, "sun_rotation": -35, "sun_intensity": 1.0, "on_conflict": "replace"}
+    try:
+        await studio.call("world_set", sky_type="MULTIPLE_SCATTERING", **sky)
+    except RuntimeError:  # Blender before 5 calls the physical sky NISHITA
+        await studio.call("world_set", sky_type="NISHITA", **sky)
+    await studio.recipe("terrain", name="Isle", size=[420, 420], resolution=256, seed=3)
+    await studio.recipe("terrain-material", object="Isle")
+    await studio.call(
+        "camera_create",
+        name="Cam",
+        location=[-45, -185, 6],
+        look_at=[0, -30, 10],
+        lens=30,
+        set_active=True,
+    )
+    await studio.recipe("ocean-surface", terrain="Isle", camera="Cam", waves={"height": 0.45, "seed": 4})
+    palms = await studio.recipe("vegetation", kind="palm", name="Palm", variants=4, height=9, lod="mid", seed=5)
+    bushes = await studio.recipe("vegetation", kind="bush", name="Bush", variants=3, height=1.6, lod="mid", seed=6)
+    rocks = await studio.recipe("rock-variants", name="Rock", style="angular", variants=4, size=1.8, lod="mid", seed=2)
+    inland = [{"attribute": "shore_distance", "min": 5}]
+    await studio.recipe(
+        "scatter-on-surface",
+        surface="Isle",
+        name="Palms",
+        count=420,
+        seed=7,
+        max_slope=26,
+        masks=inland,
+        min_spacing=2.0,
+        clusters={"count": 14, "radius": 45, "share": 0.8},
+        species=[
+            {"source": f"Palm_{i:02d}", "scale": [0.8, 1.25], "radius": 2.0, "pivot": "base"} for i in range(1, 5)
+        ],
+    )
+    await studio.recipe(
+        "scatter-on-surface",
+        surface="Isle",
+        name="Undergrowth",
+        count=900,
+        seed=8,
+        max_slope=30,
+        masks=inland,
+        species=[{"source": f"Bush_{i:02d}", "scale": [0.7, 1.3], "radius": 0.8, "pivot": "base"} for i in range(1, 4)],
+    )
+    await studio.recipe(
+        "scatter-on-surface",
+        surface="Isle",
+        name="Boulders",
+        count=160,
+        seed=9,
+        max_slope=60,
+        masks=[{"attribute": "shore_distance", "max": 40}],
+        species=[{"source": f"Rock_{i:02d}", "scale": [0.5, 2.2], "align": 0.8, "offset": -0.15} for i in range(1, 5)],
+    )
+    await studio.python(
+        "for name in args['sources']:\n"
+        "    for obj in bpy.data.collections[name].objects:\n"
+        "        obj.hide_render = obj.hide_viewport = True\n",
+        sources=[palms["collection"], bushes["collection"], rocks["collection"]],
+    )
+    await studio.call("color_management_set", exposure=-1.2)
+    await studio.picture("island", 1920, 1080, 128)
+
+
 async def car(studio: Studio) -> None:
     """The wheel rig: the car drives in, its wheels roll with the distance and the front wheels steer."""
     await night_street(studio, wetness=0.8)
@@ -683,7 +802,7 @@ bpy.ops.object.select_all(action='DESELECT')
     await studio.animation("tentacle", frames, 540, 540, 48)
 
 
-SCENES = {scene.__name__: scene for scene in (city, still_life, car, character, hand, tentacle)}
+SCENES = {scene.__name__: scene for scene in (city, street_detail, island, still_life, car, character, hand, tentacle)}
 
 
 async def main(options: argparse.Namespace) -> str | None:

@@ -31,6 +31,11 @@ These are advisory stages and each action is a separate MCP call. Use a scene br
 | `building` | One building or a varied row: recessed windows, lit rooms, floor bands, shopfronts, roofs |
 | `place-instances` | An object or collection along a path or on a grid, with jitter and gaps |
 | `fog-volume` | Bounded fog that thins with height and can be patchy |
+| `facade-detail` | Balconies, doors, blade signs, rooftop equipment, treated back and side walls and window interiors for `building` |
+| `place-decals` | Cracks, patches, stains, puddles, damp patches, manholes, drains and curb wear, aligned to the surface |
+| `street-furniture` | Bollards, benches, hydrants, bins and sign posts without collisions, and anchors for imported cars and people |
+
+Islands, coasts and landscapes add terrain, a slope and shore-aware material, scattering, palms, rocks, an ocean and a sky with a matching sun and clouds. They have their own page: [Landscapes and coasts](landscapes.md).
 
 The picture comes from `python scripts/render_showcase.py city`, which adds a car. The street itself needs only these calls:
 
@@ -46,9 +51,48 @@ blender_camera_create location=[2.2, -31, 1.7] look_at=[-0.3, 5, 4.2] lens=32 f_
 blender_render_still engine="CYCLES" samples=96 denoise=true device="gpu" resolution_x=1280 resolution_y=720
 ```
 
+## Street detail
+
+`street-block` and `building` keep their fast mid-distance look, and their defaults and output are unchanged: a test pins the geometry they generate. They now also record what they made, so the detail recipes can fit it. A building stores `mcp_building` (size, floors, bays, the shop door and which windows are lit) and a street collection stores `mcp_street` (road and sidewalk widths, curb height, lamp positions and crosswalk). Street objects carry `mcp_region` (`road`, `sidewalk` or `markings`), a small step toward semantic regions ([#80](https://github.com/djeada/blender-mcp-server/issues/80)).
+
+![The same wet night street with balconies, blade signs, weathering decals, furniture and a parked car](showcase/city_detail.jpg)
+
+The picture is `python scripts/render_showcase.py street_detail`: the `city` street plus the three recipes below, through the MCP server.
+
+**`facade-detail`** adds one mesh per building, parented to it, so both move together. `style` is `residential` (balconies with railings, fire escapes), `commercial` (blade signs, air conditioners) or `industrial` (pipes, fire escapes), or `mixed`, which picks a style per building by seed. It adds a street door in place of a ground-floor window on buildings without a shopfront, coping on the parapet, a water tank, vents, air conditioners, a stair bulkhead and an antenna on the roof (placed clear of the building's own roof boxes), pipes, small windows and a fire escape on the back wall (`sides` adds the left and right walls), and curtains, plants, lamps and shelves in front of the lit windows. The interior is silhouettes, not a furnished room, because the building's windows are opaque glass. Measured over four seeds, a 14 m, six-floor residential building with its left wall treated gets 2,400 to 3,800 triangles, and a row of five or six buildings gets 10,000 to 14,800; the same row styled commercial costs 50 to 80% as much and industrial 37 to 50%. `max_triangles` (60,000 by default) makes the recipe refuse before it adds anything.
+
+**`place-decals`** casts a ray to find the surface, turns each decal to the normal, and casts four more to check that the whole footprint lies on one flat piece of surface, so nothing hangs over a curb or a sidewalk edge. Overlapping decals sit at different heights above the surface, 0.4 mm apart, so they never share a depth, and the lowest is `offset` (6 mm) above it. A decal is a quad with UVs. Each kind shares one mesh and one procedural material, and the pattern differs per decal. Two choices keep decals visible on real surfaces. `tone` picks light cracks, patches and stains on dark asphalt and dark ones on pale paving, by the surface's viewport colour. Wetness is separate from darkening: a puddle is dark and mirror-smooth (roughness 0.02), a damp patch is half-smooth (0.22) and a stain is only darker (0.55), and the result lists each kind's roughness. `custom` decals take a loaded image by name, with optional roughness and normal images; paths are never read. Decals cost two triangles each and the default cap is 120. At long range in EEVEE, raise `offset` if they flicker.
+
+**`street-furniture`** puts bollards (in short rows), benches, hydrants, bins and sign posts on the sidewalks, facing the road. It keeps clear of the lamps, the crosswalk, the curb, the building line and each other (`clearance`, 0.3 m), and reports what it rejected and why. Copies of a kind share one mesh. `anchors` makes empties for models you bring: cars parked along the curb and people on the sidewalk, each with a footprint size and a facing in its `mcp_anchor` record. Import or instance a model and give it the anchor's pose (`model.matrix_world = anchor.matrix_world`); the recipe does not make vehicles or people.
+
+Materials on the street and buildings are procedural in object space, in real-world metres, so they need no UVs and tile at a fixed scale whatever the mesh size. Decals have UVs from 0 to 1 on a unit quad. To use photographic PBR sets, give them to a surface with `blender_material_set_texture_set`, or lay them over it as `custom` decals.
+
+For a daytime street, use `sky-weather` and the default decal preset, and put the sun along the street so the road is lit:
+
+```text
+blender_recipe_run street-block   {"length": 70, "wetness": 0.15, "crosswalk_at": -17, "seed": 3}
+blender_recipe_run building       {"name": "Right", "row_length": 70, "location": [7.5, 0, 0], "rotation_z": -90, "seed": 4}
+blender_recipe_run facade-detail  {"target": "Right", "style": "residential", "seed": 1}
+blender_recipe_run place-decals   {"target": "Street", "name": "Wear", "seed": 3}
+blender_recipe_run street-furniture {"street": "Street", "anchors": {"cars": 3, "people": 4}}
+blender_recipe_run sky-weather    {"preset": "clear-tropical-midday", "azimuth": 180, "elevation": 58}
+```
+
+For the wet night, raise the street's `wetness`, light the windows, and use the `wet-night` preset, which swaps cracks and stains for puddles and damp patches. Puddles need something to reflect, so keep the lit windows, the lamps and a little sky:
+
+```text
+blender_recipe_run street-block   {"length": 70, "wetness": 0.9, "crosswalk_at": -17, "seed": 3}
+blender_recipe_run building       {"name": "Right", "row_length": 70, "location": [7.5, 0, 0], "rotation_z": -90, "lit_fraction": 0.6, "seed": 4}
+blender_recipe_run facade-detail  {"target": "Right", "style": "mixed", "seed": 6}
+blender_recipe_run place-decals   {"target": "Street", "preset": "wet-night", "seed": 5}
+blender_world_set    mode="color" color=[0.01, 0.018, 0.04] on_conflict="new_world"
+```
+
+One close render of each, 1000 × 640 at 64 Cycles samples with denoising, took 13 s (day) and 17 s (night) on a 20-thread desktop CPU.
+
 ## What it does not do
 
-The recipes give a convincing mid-distance street, not a photograph. They make no vehicles, people, vegetation beyond `create-tree`, or lettering on signs; building sides and backs are plain; and surfaces are procedural, without UVs. For close-up realism, import your own models with `blender_import_file`, and use photo textures and an HDRI.
+The street recipes give a convincing street from the mid distance to a few metres, not a photograph. They make no vehicles, people or lettering on signs (signs are blank glowing boards), and for plants they rely on `create-tree` or the [landscape recipes](landscapes.md). Balconies are slabs with rails and doors do not open. For close-up realism, import your own models with `blender_import_file`, and use photo textures and an HDRI. Modular kits ([#74](https://github.com/djeada/blender-mcp-server/issues/74)) are not built; the anchors and `mcp_building` records are the hooks for them.
 
 ## Importing
 

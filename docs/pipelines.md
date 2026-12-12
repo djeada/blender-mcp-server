@@ -57,6 +57,8 @@ blender_pipeline_run(project=..., action="rebuild")
 
 The rebuild reuses the geometry steps and redoes only what the new material affects. The other examples are `humanoid` (a review checkpoint, rigging and a GLB) and `tile` (a top-down render).
 
+Resources can also come from a licensed catalog. `find` searches without downloading and `acquire` downloads one asset into a resource that keeps its license and provenance; both are off until the policy allows the network. See [acquiring licensed assets](acquisition.md).
+
 ## Definitions
 
 Every definition is versioned. `update` takes the whole new definition and adds a version; pass `version` to refuse the change if someone else got there first. `name@3` pins a version, a plain name means the latest. `examples` with a `kind` returns its JSON schema.
@@ -200,4 +202,4 @@ Several server processes may open one project: changes are transactional, and a 
 
 ## Security
 
-The project holds files and a database that decide what Blender runs. Open only projects you trust. The tools run only reviewed recipes and listed actions, under the policy and the server's `--allow-groups`; there is no SQL or script tool. Imported `.blend` data can carry drivers; headless Blender runs with automatic script execution disabled.
+The project holds files and a database that decide what Blender runs. Open only projects you trust. The tools run only reviewed recipes and listed actions, under the policy and the server's `--allow-groups`; there is no SQL or script tool. Imported `.blend` data can carry drivers; headless Blender runs with automatic script execution disabled. Acquired assets never include `.blend` files or anything executable, and the network is off unless the policy turns it on ([details](acquisition.md#what-is-checked)).

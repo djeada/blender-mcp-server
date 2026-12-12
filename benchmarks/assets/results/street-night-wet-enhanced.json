@@ -1,0 +1,387 @@
+{
+  "brief": "street-night-wet",
+  "variant": "enhanced",
+  "kind": "scene",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "autonomy": {
+    "mode": "scripted",
+    "python": "recipe-only"
+  },
+  "calls": 12,
+  "errors": 0,
+  "retries": 0,
+  "context_bytes": 18781,
+  "runtime_seconds": 0.28,
+  "steps": [
+    "recipe:street-block",
+    "recipe:building",
+    "recipe:building",
+    "recipe:building",
+    "recipe:facade-detail",
+    "recipe:facade-detail",
+    "recipe:place-decals",
+    "recipe:street-furniture",
+    "blender_world_set",
+    "blender_light_create",
+    "recipe:fog-volume",
+    "blender_color_management_set"
+  ],
+  "manifest": {
+    "brief_revision": 1,
+    "camera": {
+      "tool": "blender_camera_create",
+      "arguments": {
+        "name": "Cam",
+        "set_active": true,
+        "location": [
+          -2.0,
+          -24,
+          1.45
+        ],
+        "look_at": [
+          0.6,
+          -2,
+          2.4
+        ],
+        "lens": 32,
+        "f_stop": 2.4,
+        "focus_distance": 9.0
+      }
+    },
+    "stages": [
+      {
+        "stage": "blockout",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "street-block",
+              "arguments": {
+                "length": 70,
+                "wetness": 0.85,
+                "crosswalk_at": -17,
+                "seed": 3
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "Right",
+                "row_length": 70,
+                "location": [
+                  7.5,
+                  0,
+                  0
+                ],
+                "rotation_z": -90,
+                "floors": 6,
+                "seed": 4
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "Left",
+                "row_length": 70,
+                "location": [
+                  -7.5,
+                  0,
+                  0
+                ],
+                "rotation_z": 90,
+                "floors": 5,
+                "seed": 11
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "End",
+                "row_length": 30,
+                "location": [
+                  0,
+                  44,
+                  0
+                ],
+                "floors": 8,
+                "seed": 7
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "materials",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "facade-detail",
+              "arguments": {
+                "target": "Right",
+                "style": "mixed",
+                "seed": 6
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "facade-detail",
+              "arguments": {
+                "target": "Left",
+                "style": "mixed",
+                "seed": 6
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "place-decals",
+              "arguments": {
+                "target": "Street",
+                "name": "Wear",
+                "preset": "wet-night",
+                "seed": 5,
+                "kinds": {
+                  "crack": 20,
+                  "patch": 6,
+                  "stain": 6,
+                  "manhole": 3,
+                  "drain": 6,
+                  "curb-wear": 20,
+                  "puddle": 12,
+                  "wet-patch": 8
+                }
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "street-furniture",
+              "arguments": {
+                "street": "Street",
+                "name": "Furniture",
+                "seed": 4,
+                "items": {
+                  "bollard": 8,
+                  "bench": 3,
+                  "bin": 4,
+                  "hydrant": 2,
+                  "signpost": 2
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "lighting",
+        "calls": [
+          {
+            "tool": "blender_world_set",
+            "arguments": {
+              "mode": "color",
+              "color": [
+                0.012,
+                0.018,
+                0.04
+              ],
+              "strength": 1.0,
+              "on_conflict": "replace"
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "SUN",
+              "name": "Moon",
+              "energy": 0.12,
+              "color": [
+                0.5,
+                0.65,
+                1.0
+              ],
+              "rotation": [
+                50,
+                20,
+                30
+              ]
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "fog-volume",
+              "arguments": {
+                "size": [
+                  26,
+                  90,
+                  16
+                ],
+                "location": [
+                  0,
+                  5,
+                  0
+                ],
+                "density": 0.014,
+                "patchiness": 0.55
+              }
+            }
+          },
+          {
+            "tool": "blender_color_management_set",
+            "arguments": {
+              "exposure": 0.25
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [
+      "building:11",
+      "building:4",
+      "building:7",
+      "facade-detail:6",
+      "place-decals:5",
+      "street-block:3",
+      "street-furniture:4"
+    ],
+    "resources": []
+  },
+  "render_settings": {
+    "engine": "CYCLES",
+    "device": "cpu",
+    "samples": 64,
+    "denoise": true,
+    "resolution": [
+      960,
+      540
+    ],
+    "render_seconds": 27.64
+  },
+  "metrics": {
+    "objects": 137,
+    "triangles": 55298,
+    "materials": 60,
+    "material_fraction": 1.0,
+    "image_fraction": 1.0,
+    "image_megapixels": 0.0,
+    "uv_required": 0,
+    "uv_fraction": 1.0,
+    "contact": {
+      "tolerance": 0.06,
+      "groups": {
+        "Furniture": {
+          "objects": 19,
+          "touching": 19,
+          "median_gap": 0.0
+        }
+      }
+    },
+    "shore": null,
+    "camera": {
+      "present": true,
+      "groups": {
+        "road": {
+          "objects": 1,
+          "visible": 1
+        },
+        "buildings": {
+          "objects": 27,
+          "visible": 23
+        },
+        "furniture": {
+          "objects": 19,
+          "visible": 16
+        }
+      }
+    },
+    "scale": [
+      {
+        "match": "^Street",
+        "axis": "x",
+        "extent": 15.0
+      },
+      {
+        "match": "^(Right|Left|End)",
+        "axis": "z",
+        "extent": 33.459
+      }
+    ],
+    "exposure": {
+      "display_mean": 0.2514,
+      "stops": 3.156,
+      "clipped": 0.0001,
+      "crushed": 0.0
+    },
+    "reproducible": true,
+    "digest": "d393f616eb409215"
+  },
+  "score": {
+    "total": 99.6,
+    "parts": {
+      "budget": 1.0,
+      "contact": 1.0,
+      "scale": 1.0,
+      "materials": 1.0,
+      "camera": 1.0,
+      "exposure": 1.0,
+      "contrast": 0.8853,
+      "clipping": 1.0,
+      "reproducible": 1.0
+    }
+  },
+  "renders": [
+    "renders/street-night-wet-enhanced-final.jpg"
+  ],
+  "previews": [
+    {
+      "stage": "blockout",
+      "path": "renders/street-night-wet-enhanced-blockout.jpg"
+    },
+    {
+      "stage": "materials",
+      "path": "renders/street-night-wet-enhanced-materials.jpg"
+    },
+    {
+      "stage": "lighting",
+      "path": "renders/street-night-wet-enhanced-lighting.jpg"
+    }
+  ],
+  "render_sha256": {
+    "renders/street-night-wet-enhanced-final.jpg": "1b5a72d9389ccef54c2178c005d0c829e22cad63f0b484688cb653c9baeacb7c",
+    "renders/street-night-wet-enhanced-blockout.jpg": "220924825715529724056b001bfe5ee45f8dd745b92782f97096442c7ebc27b6",
+    "renders/street-night-wet-enhanced-materials.jpg": "1639f3221af1d345b035ce1fb00a318d96f9cae5bc9787151984acf728abafac",
+    "renders/street-night-wet-enhanced-lighting.jpg": "f1816577d04862142b71a939872f5c4a1c9afae738a4bf118df399086cc178f4"
+  },
+  "visual_review": {
+    "status": "reviewed",
+    "reviewer": "claude-sonnet-5-5 (a vision model, not a human; looked at the final render only)",
+    "final_sha256": "1b5a72d9389ccef54c2178c005d0c829e22cad63f0b484688cb653c9baeacb7c",
+    "scores": {
+      "composition": 3,
+      "depth": 3,
+      "scale": 2,
+      "materials": 2,
+      "lighting": 2,
+      "atmosphere": 3,
+      "repetition": 2,
+      "artifacts": 1
+    },
+    "notes": "The strongest picture: a vanishing point, mist that softens the distance, lit and unlit windows, warm lamps against cool light, and puddles that mirror signs and windows. Lamp heads give little glow. Overlapping light panels in the lower right look like stacked decals, not puddles."
+  }
+}

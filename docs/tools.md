@@ -17,10 +17,10 @@ Object, material, collection, keyframe and job listings accept `limit` and `offs
 | Tool | Description |
 |---|---|
 | `blender_pipeline_project` | Create (`init`), inspect, back up, export and import an asset project |
-| `blender_pipeline_library` | Versioned resources, profiles, templates and assets; verify, impact and contact sheets |
+| `blender_pipeline_library` | Versioned resources, profiles, templates and assets; verify, impact and contact sheets; `find` and `acquire` licensed HDRIs, PBR sets and models ([acquisition](acquisition.md)) |
 | `blender_pipeline_run` | Plan, start, review, resume, cancel and rebuild headless builds |
 
-See [Asset pipelines](pipelines.md).
+See [Asset pipelines](pipelines.md) and [Acquiring licensed assets](acquisition.md).
 
 ### Scene Inspection
 

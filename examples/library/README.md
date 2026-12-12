@@ -8,6 +8,10 @@ Eight of these scripts, the [mesh modeling scripts](../../docs/mesh-recipes.md) 
 sculpting and optimization scripts below are in the packaged [recipe catalog](../../docs/recipes.md), which runs them
 by ID with validated arguments and works from an installed wheel.
 
+Each script stands alone. Small helpers such as `number()` are copied between scripts on purpose, so a script runs the
+same from a file path, through the catalog or from an installed wheel, with only `mcp_create_mesh` and
+`mcp_output_path` injected. The tests keep the copies in the landscape scripts identical. When you fix one, fix them all.
+
 ## Scripts
 
 | Script | Description |
@@ -56,6 +60,17 @@ by ID with validated arguments and works from an installed wheel.
 | `paint_mask.py` | Paint mask strokes into an attribute or a UV image |
 | `generate_lods.py` | Decimated LOD copies with deviation |
 | `game_readiness.py` | Check objects against game asset profiles |
+| `terrain.py` | Seeded island, coast, hills or mountain grid with elevation, slope and shore-distance attributes |
+| `terrain_material.py` | Sand, soil, grass and rock blended by slope, elevation and shore distance |
+| `scatter_on_surface.py` | Raycast placement of weighted species with slope, water, mask, exclusion and spacing rules |
+| `ocean_surface.py` | Ocean modifier water to the horizon with depth, shore distance, foam and beach masks |
+| `vegetation.py` | Palm, bush, fern and grass variants at three levels of detail |
+| `rock_variants.py` | Boulder, angular and layered rock variants with flat footing |
+| `facade_detail.py` | Balconies, doors, signs, roof equipment, back and side walls and window interiors for buildings |
+| `place_decals.py` | Cracks, patches, stains, puddles, manholes, drains and curb wear aligned to the surface |
+| `street_furniture.py` | Bollards, benches, hydrants, bins and sign posts without collisions, and anchors for imported models |
+| `sky_weather.py` | Physical sky, one matching sun lamp and exposure from a weather preset |
+| `cloud_layer.py` | Seeded cloud cover as a bounded volume or an alpha sheet |
 
 ## Usage
 

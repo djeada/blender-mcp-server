@@ -53,10 +53,10 @@
     "coastal-layout": {
       "id": "layout",
       "requires": ["plan"],
-      "goal": "Block out headlands, shore and a flat water plane at one sea level. Leave room for the horizon.",
-      "guides": ["coastal-terrain#pattern", "landscape-composition#pattern"],
+      "goal": "Block out headlands, shore and a flat water plane at one sea level. A low-resolution terrain works. Leave room for the horizon.",
+      "guides": ["coastal-terrain#pattern", "terrain-modeling#pattern", "landscape-composition#pattern"],
       "actions": ["blender_object_create", "blender_view_capture"],
-      "recipes": ["indexed-mesh"],
+      "recipes": ["terrain", "indexed-mesh"],
       "checkpoint": "The water plane crosses the land at the planned elevation and fills the shot."
     },
     "camera": {
@@ -92,6 +92,15 @@
       "guides": ["environment-art#tradeoffs"],
       "actions": ["blender_material_create", "blender_material_assign", "blender_view_capture"],
       "checkpoint": "Each major surface has a material; the focal area reads in a small preview."
+    },
+    "terrain-palette": {
+      "id": "palette",
+      "requires": ["assets"],
+      "goal": "Surface the terrain by slope, elevation and shore distance, then assign base colors to the rest. Keep value families readable.",
+      "guides": ["terrain-modeling#pattern", "environment-art#tradeoffs"],
+      "actions": ["blender_material_create", "blender_material_assign", "blender_view_capture"],
+      "recipes": ["terrain-material"],
+      "checkpoint": "Sand, grass and rock bands follow the terrain and the focal area reads in a small preview."
     },
     "uvs": {
       "id": "uvs",
@@ -131,6 +140,17 @@
       "styles": ["realistic"],
       "optional": true
     },
+    "street-weathering": {
+      "id": "weathering",
+      "requires": ["materials"],
+      "goal": "Lay cracks, patches, stains, puddles, drains and curb wear on the street. Puddles need lit windows or sky to reflect.",
+      "guides": ["street-detail#pattern", "street-detail#pitfalls"],
+      "actions": ["blender_scene_list_objects", "blender_view_capture"],
+      "recipes": ["place-decals", "layered-material"],
+      "checkpoint": "Decals lie on the surface without flicker. Puddles reflect and stains only darken.",
+      "styles": ["realistic"],
+      "optional": true
+    },
     "detail": {
       "id": "detail",
       "requires": ["materials"],
@@ -139,6 +159,15 @@
       "actions": ["blender_scene_list_objects", "blender_view_capture"],
       "recipes": ["place-instances"],
       "checkpoint": "Check asset contact, collisions, sight lines and the agreed object budget."
+    },
+    "environment-detail": {
+      "id": "detail",
+      "requires": ["materials"],
+      "goal": "Scatter vegetation and rocks on the terrain with weighted species. Keep water, paths and sight lines clear.",
+      "guides": ["ecosystem-scattering#pattern", "scene-building#pitfalls"],
+      "actions": ["blender_scene_list_objects", "blender_view_capture"],
+      "recipes": ["scatter-on-surface", "place-instances"],
+      "checkpoint": "Check ground contact, rejection counts, sight lines and the agreed object budget."
     },
     "lighting": {
       "id": "lighting",
@@ -156,6 +185,25 @@
       "actions": ["blender_lighting_inspect", "blender_render_still"],
       "recipes": ["fog-volume"],
       "checkpoint": "Fog is bounded and adds distance without washing out the foreground.",
+      "optional": true
+    },
+    "sky-lighting": {
+      "id": "lighting",
+      "requires": ["detail"],
+      "goal": "Choose a sky preset for the time of day, then aim the sun and fix exposure. Check the shadow direction.",
+      "guides": ["sky-weather#pattern", "lighting-exposure#checks"],
+      "actions": ["blender_world_set", "blender_lighting_inspect", "blender_render_still"],
+      "recipes": ["sky-weather"],
+      "checkpoint": "One sun source, shadows pointing away from it, and a test render that is neither black nor clipped."
+    },
+    "sky-atmosphere": {
+      "id": "atmosphere",
+      "requires": ["lighting"],
+      "goal": "Add bounded haze and clouds where the brief needs depth. Compare renders with and without them.",
+      "guides": ["sky-weather#tradeoffs", "atmosphere#pitfalls"],
+      "actions": ["blender_lighting_inspect", "blender_render_still"],
+      "recipes": ["fog-volume", "cloud-layer"],
+      "checkpoint": "Haze is bounded and clouds sit above the scene, inside the camera's clip range.",
       "optional": true
     },
     "review": {
@@ -467,21 +515,21 @@
           "id": "buildings",
           "requires": ["blockout-preview"],
           "goal": "Replace proxy road and buildings with the street block and facades. Detail the sides seen by the camera.",
-          "guides": ["modular-modeling#tradeoffs", "scene-building#tradeoffs"],
+          "guides": ["modular-modeling#tradeoffs", "scene-building#tradeoffs", "street-detail#pattern"],
           "actions": ["blender_view_capture"],
-          "recipes": ["street-block", "building", "place-instances"],
+          "recipes": ["street-block", "building", "facade-detail", "place-instances"],
           "checkpoint": "Facade rows fit the setbacks and the camera view has no accidental gaps."
         },
         {
           "id": "assets",
           "requires": ["buildings"],
-          "goal": "Fit vehicles, people and street furniture to the street scale using approved local assets or proxies.",
-          "guides": ["scene-building#tradeoffs"],
+          "goal": "Fit vehicles, people and street furniture to the street scale using approved local assets or proxies. Place imported models at the street's anchors.",
+          "guides": ["scene-building#tradeoffs", "street-detail#pitfalls"],
           "actions": ["blender_import_file", "blender_scene_list_objects"],
-          "recipes": ["place-instances", "create-tree"],
+          "recipes": ["street-furniture", "place-instances", "create-tree"],
           "checkpoint": "Asset heights and path clearances match the brief."
         },
-        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+        "palette", "uvs", "textures", "materials", "street-weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
       ]
     },
     {
@@ -496,13 +544,13 @@
         {
           "id": "assets",
           "requires": ["blockout-preview"],
-          "goal": "Match island landforms to the reference. Fit local palms, canopy and rock assets above the waterline.",
-          "guides": ["coastal-terrain#tradeoffs", "landscape-composition#pitfalls"],
+          "goal": "Build the island, sea, palms and rocks, or fit local assets above the waterline. Match the reference landforms.",
+          "guides": ["terrain-modeling#tradeoffs", "ocean-shoreline#pattern"],
           "actions": ["blender_import_file", "blender_mesh_inspect"],
-          "recipes": ["indexed-mesh"],
+          "recipes": ["terrain", "ocean-surface", "vegetation", "rock-variants", "indexed-mesh"],
           "checkpoint": "Shore assets have ground contact and foliage scale matches the chosen species."
         },
-        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+        "terrain-palette", "uvs", "textures", "materials", "weathering", "environment-detail", "sky-lighting", "sky-atmosphere", "review", "render", "delivery"
       ]
     },
     {
@@ -518,12 +566,12 @@
           "id": "assets",
           "requires": ["blockout-preview"],
           "goal": "Use a coastal terrain mesh and a separate water surface; place shoreline assets from the water intersection.",
-          "guides": ["coastal-terrain#pattern"],
+          "guides": ["coastal-terrain#pattern", "ocean-shoreline#pattern"],
           "actions": ["blender_import_file", "blender_mesh_inspect", "blender_view_capture"],
-          "recipes": ["indexed-mesh"],
+          "recipes": ["terrain", "ocean-surface", "rock-variants", "indexed-mesh"],
           "checkpoint": "Inspect the land/water contact from above and from the camera."
         },
-        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+        "terrain-palette", "uvs", "textures", "materials", "weathering", "environment-detail", "sky-lighting", "sky-atmosphere", "review", "render", "delivery"
       ]
     },
     {
@@ -539,9 +587,9 @@
           "id": "layout",
           "requires": ["plan"],
           "goal": "Lay out near, middle and far terrain masses and a focal landmark at known dimensions.",
-          "guides": ["landscape-composition#pattern"],
+          "guides": ["landscape-composition#pattern", "terrain-modeling#pattern"],
           "actions": ["blender_object_create", "blender_view_capture"],
-          "recipes": ["indexed-mesh"],
+          "recipes": ["terrain", "indexed-mesh"],
           "checkpoint": "Top and side views agree with ground elevations and the landmark scale."
         },
         "camera", "blockout-preview",
@@ -549,12 +597,12 @@
           "id": "assets",
           "requires": ["blockout-preview"],
           "goal": "Replace proxies with editable terrain and ground assets. Check placement on the actual slope.",
-          "guides": ["landscape-composition#pitfalls", "coastal-terrain#tradeoffs"],
+          "guides": ["landscape-composition#pitfalls", "terrain-modeling#tradeoffs"],
           "actions": ["blender_import_file", "blender_mesh_inspect"],
-          "recipes": ["indexed-mesh", "surface-displace", "create-tree"],
+          "recipes": ["terrain", "vegetation", "rock-variants", "surface-displace", "create-tree"],
           "checkpoint": "Terrain bounds and asset contact agree in top and side views."
         },
-        "palette", "uvs", "textures", "materials", "weathering", "detail", "lighting", "atmosphere", "review", "render", "delivery"
+        "terrain-palette", "uvs", "textures", "materials", "weathering", "environment-detail", "sky-lighting", "sky-atmosphere", "review", "render", "delivery"
       ]
     },
     {

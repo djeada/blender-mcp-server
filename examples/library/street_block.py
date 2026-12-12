@@ -19,7 +19,9 @@ Result:
     collection, objects, lamps, building_lines (x and rotation_z for the building recipe on each side),
     materials and notes.
 
-Materials are procedural and need no UVs. Materials named City_* are shared with other city recipes.
+Materials are procedural and need no UVs. Materials named City_* are shared with other city recipes. The collection
+records the street's dimensions and lamp positions in the custom property mcp_street, and its objects carry mcp_region
+(road, sidewalk or markings); the place-decals and street-furniture recipes read both.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -228,6 +230,7 @@ def street_block(params):
         for low, high, index in boxes:
             add_box(vertices, faces, groups, low, high, index)
         obj = mesh_object(f"{name}_{suffix}", vertices, faces, groups, materials, collection, origin)
+        obj["mcp_region"] = suffix.split("_")[0]
         created.append(obj.name)
 
     box_object("road", [((-half, -end, -0.3), (half, end, 0.0), 0)], [asphalt])
@@ -299,6 +302,20 @@ def street_block(params):
             lamps.append(post.name)
 
     line = half + walk
+    collection["mcp_street"] = {
+        "version": 1,
+        "location": origin,
+        "length": length,
+        "road_width": road,
+        "sidewalk_width": walk,
+        "curb_height": CURB,
+        "sidewalk_height": CURB if walk else 0.0,
+        "wetness": wetness,
+        "seed": seed,
+        "crosswalk_at": crosswalk if crosswalk is not None else -1e9,
+        "lamp_xy": [value for post in lamps for value in tuple(bpy.data.objects[post].location)[:2]],
+        "lamp_height": lamp_height,
+    }
     return {
         "collection": collection.name,
         "objects": created,

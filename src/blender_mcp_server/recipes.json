@@ -5996,6 +5996,1934 @@
       "blender_min": "3.6"
     },
     {
+      "id": "facade-detail",
+      "file": "facade_detail.py",
+      "category": "environment",
+      "title": "Building facade detail",
+      "description": "Add balconies, doors, blade signs, rooftop equipment, treated back and side walls and window interiors to buildings from the building recipe, by style and seed.",
+      "tags": [
+        "facade",
+        "building",
+        "balcony",
+        "door",
+        "roof",
+        "parapet",
+        "fire escape",
+        "signage",
+        "sign",
+        "window",
+        "interior",
+        "detail",
+        "close-up",
+        "street",
+        "city",
+        "back wall",
+        "air conditioner",
+        "residential",
+        "commercial",
+        "industrial"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "A building object or the collection of a building row"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "residential",
+              "commercial",
+              "industrial",
+              "mixed"
+            ],
+            "description": "residential, commercial, industrial; mixed picks per building by seed",
+            "default": "mixed"
+          },
+          "balconies": {
+            "type": "number",
+            "description": "Share of upper bays with a balcony; default by style",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "doors": {
+            "type": "boolean",
+            "description": "A street door in place of one ground-floor window on buildings without a shopfront",
+            "default": true
+          },
+          "signs": {
+            "type": "number",
+            "description": "Share of buildings with a blade sign; default by style",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "roof": {
+            "type": "boolean",
+            "description": "Coping, tank, vents, air conditioners, stair bulkhead, antenna",
+            "default": true
+          },
+          "rear": {
+            "type": "boolean",
+            "description": "Pipes, vents, air conditioners, small windows and a fire escape on the back wall",
+            "default": true
+          },
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "maxItems": 2,
+            "description": "Also treat these side walls",
+            "default": []
+          },
+          "interior": {
+            "type": "number",
+            "description": "Share of lit windows given curtains, plants, lamps or shelves",
+            "default": 0.8,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Rebuild details a previous call added",
+            "default": false
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a request that would add more than this",
+            "default": 60000,
+            "minimum": 100,
+            "maximum": 5000000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Varies the details",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "details",
+          "triangles",
+          "materials",
+          "skipped",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "details": {},
+          "triangles": {},
+          "materials": {},
+          "skipped": {},
+          "seed": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one mesh <building>_detail per building, parented to it",
+        "Creates City_* materials if missing"
+      ],
+      "prerequisites": [
+        "The target was made by the building recipe (it has an mcp_building record)"
+      ],
+      "examples": [
+        {
+          "target": "RightRow",
+          "style": "residential",
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "place-decals",
+      "file": "place_decals.py",
+      "category": "environment",
+      "title": "Weathering decals",
+      "description": "Place cracks, patches, stains, puddles, damp patches, manholes, drains and curb wear on streets and other surfaces, aligned to the surface with no z-fighting.",
+      "tags": [
+        "decal",
+        "crack",
+        "patch",
+        "stain",
+        "puddle",
+        "wet",
+        "manhole",
+        "drain",
+        "curb",
+        "weathering",
+        "asphalt",
+        "road",
+        "street"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "minLength": 1,
+            "maxItems": 16,
+            "description": "Street or other collection, or object names"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Decals"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "daytime",
+              "wet-night"
+            ],
+            "description": "daytime or wet-night mix",
+            "default": "daytime"
+          },
+          "kinds": {
+            "type": "object",
+            "description": "Count per kind, replacing the preset; drain and curb-wear need a street",
+            "propertyNames": {
+              "enum": [
+                "crack",
+                "patch",
+                "stain",
+                "puddle",
+                "wet-patch",
+                "manhole",
+                "drain",
+                "curb-wear",
+                "custom"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
+            }
+          },
+          "scale": {
+            "type": "number",
+            "description": "Size multiplier",
+            "default": 1,
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "offset": {
+            "type": "number",
+            "description": "Height above the surface in metres",
+            "default": 0.006,
+            "minimum": 0.0005,
+            "maximum": 0.05
+          },
+          "min_up": {
+            "type": "number",
+            "description": "Smallest upward normal for ground decals",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "dark",
+              "light"
+            ],
+            "description": "Decal tone; auto picks by surface colour",
+            "default": "auto"
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, colour and alpha"
+          },
+          "roughness_image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, roughness"
+          },
+          "normal_image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, normal map"
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Custom decal width and height in metres",
+            "default": [
+              1,
+              1
+            ]
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes where and how the decals land",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "max_decals": {
+            "type": "integer",
+            "description": "Refuse more than this many",
+            "default": 120,
+            "minimum": 1,
+            "maximum": 600
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "counts",
+          "rejected",
+          "layers",
+          "offset_range",
+          "triangles",
+          "materials",
+          "placement_hash",
+          "stopped",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "counts": {},
+          "rejected": {},
+          "layers": {},
+          "offset_range": {},
+          "triangles": {},
+          "materials": {},
+          "placement_hash": {},
+          "stopped": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of decal quads that share one mesh and one material per kind",
+        "Does not change the surfaces they sit on"
+      ],
+      "prerequisites": [
+        "The target has mesh surfaces; drain and curb-wear need a street made by street-block"
+      ],
+      "examples": [
+        {
+          "target": "Street",
+          "name": "Wear",
+          "seed": 3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "street-furniture",
+      "file": "street_furniture.py",
+      "category": "environment",
+      "title": "Street furniture and anchors",
+      "description": "Place bollards, benches, hydrants, bins and sign posts on a street's sidewalks without collisions, and anchors for imported cars and people.",
+      "tags": [
+        "street furniture",
+        "bench",
+        "bollard",
+        "hydrant",
+        "bin",
+        "signpost",
+        "sign post",
+        "anchor",
+        "car",
+        "people",
+        "parking",
+        "sidewalk",
+        "street",
+        "city",
+        "props",
+        "pedestrian",
+        "parked"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "The street collection made by street-block"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Furniture"
+          },
+          "items": {
+            "type": "object",
+            "description": "Count per kind; default 6 bollards, 3 benches, 4 bins, 2 hydrants, 2 sign posts",
+            "properties": {
+              "bollard": {
+                "type": "integer",
+                "description": "bollard",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "bench": {
+                "type": "integer",
+                "description": "bench",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "hydrant": {
+                "type": "integer",
+                "description": "hydrant",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "bin": {
+                "type": "integer",
+                "description": "bin",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "signpost": {
+                "type": "integer",
+                "description": "signpost",
+                "minimum": 0,
+                "maximum": 400
+              }
+            },
+            "additionalProperties": false
+          },
+          "anchors": {
+            "type": "object",
+            "description": "Anchor empties for imported models: cars along the curb, people on the sidewalk",
+            "properties": {
+              "cars": {
+                "type": "integer",
+                "description": "Parked car anchors",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "people": {
+                "type": "integer",
+                "description": "Pedestrian anchors",
+                "minimum": 0,
+                "maximum": 400
+              }
+            },
+            "additionalProperties": false
+          },
+          "clearance": {
+            "type": "number",
+            "description": "Smallest gap between footprints in metres",
+            "default": 0.3,
+            "minimum": 0,
+            "maximum": 3
+          },
+          "max_objects": {
+            "type": "integer",
+            "description": "Refuse a request for more than this",
+            "default": 120,
+            "minimum": 1,
+            "maximum": 400
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes where things go",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "street"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "counts",
+          "anchors",
+          "rejected",
+          "triangles",
+          "placement_hash",
+          "stopped",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "counts": {},
+          "anchors": {},
+          "rejected": {},
+          "triangles": {},
+          "placement_hash": {},
+          "stopped": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of linked furniture copies and anchor empties",
+        "Creates City_* materials if missing"
+      ],
+      "prerequisites": [
+        "The street collection has an mcp_street record from the street-block recipe"
+      ],
+      "examples": [
+        {
+          "street": "Street",
+          "name": "Furniture",
+          "anchors": {
+            "cars": 2,
+            "people": 2
+          },
+          "seed": 1
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "terrain",
+      "file": "terrain.py",
+      "category": "environment",
+      "title": "Procedural terrain",
+      "description": "Seeded islands, coasts, hills and mountains as one editable grid mesh with elevation, slope and shore-distance masks.",
+      "tags": [
+        "terrain",
+        "landscape",
+        "island",
+        "coast",
+        "mountain",
+        "hills",
+        "heightmap",
+        "elevation",
+        "erosion",
+        "shoreline",
+        "sea level",
+        "noise",
+        "landform",
+        "beach"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; must not exist",
+            "default": "Terrain"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Origin of the grid",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 20000
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] metres",
+            "default": [
+              200,
+              200
+            ]
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Cells along the longer side",
+            "default": 128,
+            "minimum": 8,
+            "maximum": 512
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "island",
+              "coast",
+              "hills",
+              "mountains",
+              "plain"
+            ],
+            "description": "Landform",
+            "default": "island"
+          },
+          "elevation_range": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[lowest, highest] height; default by preset"
+          },
+          "sea_level": {
+            "type": "number",
+            "description": "Water height; default 0 for island and coast"
+          },
+          "land_fraction": {
+            "type": "number",
+            "description": "Share of the surface above the sea; needs sea_level",
+            "minimum": 0.02,
+            "maximum": 0.98
+          },
+          "feature_size": {
+            "type": "number",
+            "description": "Largest landform in metres; default half the shorter side",
+            "exclusiveMinimum": 0,
+            "maximum": 100000
+          },
+          "octaves": {
+            "type": "integer",
+            "description": "Layers of finer detail; default by preset",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "ridged": {
+            "type": "number",
+            "description": "0 rounded hills, 1 sharp ridges; default by preset",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shore": {
+            "type": "string",
+            "enum": [
+              "beach",
+              "cliff",
+              "none"
+            ],
+            "description": "Slope through the waterline",
+            "default": "beach"
+          },
+          "shore_edge": {
+            "type": "string",
+            "enum": [
+              "none",
+              "-x",
+              "+x",
+              "-y",
+              "+y"
+            ],
+            "description": "Side where land runs into the sea; coast uses -y"
+          },
+          "erosion": {
+            "type": "object",
+            "description": "Thermal erosion; default by preset",
+            "properties": {
+              "iterations": {
+                "type": "integer",
+                "description": "Passes",
+                "minimum": 0,
+                "maximum": 60
+              },
+              "talus_degrees": {
+                "type": "number",
+                "description": "Steepest stable slope",
+                "minimum": 10,
+                "maximum": 60
+              }
+            },
+            "additionalProperties": false
+          },
+          "heightmap": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Image already in the file, used as the base shape (Non-Color data)"
+          },
+          "detail": {
+            "type": "number",
+            "description": "Noise added over a heightmap, default 0.15",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "size",
+          "cell_size",
+          "elevation_range",
+          "sea_level",
+          "land_fraction",
+          "bounds",
+          "attributes",
+          "height_hash",
+          "seconds",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "vertices": {},
+          "faces": {},
+          "size": {},
+          "cell_size": {},
+          "elevation_range": {},
+          "sea_level": {},
+          "land_fraction": {},
+          "bounds": {},
+          "attributes": {},
+          "height_hash": {},
+          "seconds": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one terrain mesh with UVs and the point attributes elevation, slope and shore_distance",
+        "Sets the custom property mcp_terrain on the object"
+      ],
+      "prerequisites": [
+        "A heightmap, if given, is an image already in the file"
+      ],
+      "examples": [
+        {
+          "name": "Isle",
+          "preset": "island",
+          "size": [
+            300,
+            300
+          ],
+          "seed": 3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "terrain-material",
+      "file": "terrain_material.py",
+      "category": "environment",
+      "title": "Terrain surface material",
+      "description": "Blend sand, soil, grass and rock by slope, elevation and distance to the shore, with real-world texture scale and optional local PBR images.",
+      "tags": [
+        "terrain",
+        "material",
+        "landscape",
+        "rock",
+        "grass",
+        "sand",
+        "soil",
+        "slope",
+        "pbr",
+        "wet sand",
+        "beach",
+        "blend"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Terrain mesh with slope, elevation and shore_distance attributes"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "New material name; default <object>_Terrain"
+          },
+          "texture_scale": {
+            "type": "number",
+            "description": "Metres per image tile and detail patch",
+            "default": 4,
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "grass_max_slope": {
+            "type": "number",
+            "description": "Grass thins above this slope in degrees",
+            "default": 28,
+            "minimum": 1,
+            "maximum": 85
+          },
+          "rock_min_slope": {
+            "type": "number",
+            "description": "Bare rock above this slope in degrees",
+            "default": 40,
+            "minimum": 1,
+            "maximum": 89
+          },
+          "rock_line": {
+            "type": "number",
+            "description": "Share of the elevation range where rock takes over; 1 is off",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "beach_width": {
+            "type": "number",
+            "description": "Metres inland that stay sand; default 2.5% of the larger side",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "wet_width": {
+            "type": "number",
+            "description": "Metres inland that are dark and glossy; default half the beach",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "breakup": {
+            "type": "number",
+            "description": "0 clean contours, 1 ragged and noisy",
+            "default": 0.6,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "layers": {
+            "type": "object",
+            "description": "rock, soil, grass, sand: each color, color_variation, roughness, bump and textures {color, roughness, height} (image names)"
+          },
+          "assign": {
+            "type": "boolean",
+            "description": "Put the material on the terrain",
+            "default": true
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Shifts the noise",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "material",
+          "layers",
+          "attributes",
+          "thresholds",
+          "nodes",
+          "assigned",
+          "engine_notes"
+        ],
+        "properties": {
+          "material": {},
+          "layers": {},
+          "attributes": {},
+          "thresholds": {},
+          "nodes": {},
+          "assigned": {},
+          "engine_notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one material and assigns it to the terrain's first slot unless assign is false"
+      ],
+      "prerequisites": [
+        "The mesh has the point attributes slope, elevation and shore_distance (see terrain)",
+        "Texture images are already in the file"
+      ],
+      "examples": [
+        {
+          "object": "Isle",
+          "texture_scale": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "scatter-on-surface",
+      "file": "scatter_on_surface.py",
+      "category": "environment",
+      "title": "Scatter on a surface",
+      "description": "Plant linked copies on terrain by raycast: weighted species, slope and height limits, water, masks, exclusions, spacing and clusters.",
+      "tags": [
+        "scatter",
+        "terrain",
+        "vegetation",
+        "palms",
+        "rocks",
+        "ground cover",
+        "forest",
+        "raycast",
+        "distribute",
+        "ecosystem",
+        "instance",
+        "surface",
+        "exclusion",
+        "shoreline"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object to place on"
+          },
+          "species": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "align": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "number"
+                },
+                "pivot": {
+                  "type": "string",
+                  "enum": [
+                    "origin",
+                    "base"
+                  ]
+                },
+                "radius": {
+                  "type": "number"
+                },
+                "max_slope": {
+                  "type": "number"
+                },
+                "height_range": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "1-12 things to scatter, by weight: source (object or collection), scale [min, max], align 0-1 to the normal, offset, pivot, radius (clearance), max_slope, height_range"
+          },
+          "count": {
+            "type": "integer",
+            "description": "Copies to place",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "area": {
+            "type": "object",
+            "description": "{center, radius} or {box: [x0, y0, x1, y1]} in world metres; default the whole surface"
+          },
+          "max_slope": {
+            "type": "number",
+            "description": "Steepest ground in degrees",
+            "default": 35,
+            "minimum": 0,
+            "maximum": 90
+          },
+          "water_level": {
+            "type": "number",
+            "description": "World Z of water to stay above; default the terrain's sea level"
+          },
+          "water_margin": {
+            "type": "number",
+            "description": "Metres above the water kept clear",
+            "default": 0.25,
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "masks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 4,
+            "description": "Per-vertex rules {attribute, channel, min, max, soft}; soft makes min to max the chance of keeping a copy"
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 32,
+            "description": "Places to keep clear: {object, margin}, {circle: [x, y, r]} or {box: [x0, y0, x1, y1]}"
+          },
+          "min_spacing": {
+            "type": "number",
+            "description": "Least distance between copies",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "clusters": {
+            "type": "object",
+            "description": "{count, radius, share}: group copies around random centres"
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Stop at this many instanced triangles",
+            "default": 5000000,
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection for the copies; must not exist",
+            "default": "Scatter"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Placement seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "surface",
+          "species"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "requested",
+          "placed",
+          "species",
+          "rejected",
+          "attempts",
+          "bounds",
+          "triangles",
+          "estimated_memory_mb",
+          "placement_hash",
+          "stopped",
+          "names",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "requested": {},
+          "placed": {},
+          "species": {},
+          "rejected": {},
+          "attempts": {},
+          "bounds": {},
+          "triangles": {},
+          "estimated_memory_mb": {},
+          "placement_hash": {},
+          "stopped": {},
+          "names": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of up to 5000 linked copies or collection instances"
+      ],
+      "prerequisites": [
+        "The surface and every source exist",
+        "Attributes named in masks are per-vertex on the surface"
+      ],
+      "examples": [
+        {
+          "surface": "Isle",
+          "count": 200,
+          "species": [
+            {
+              "source": "Palm_01",
+              "weight": 3,
+              "pivot": "base"
+            },
+            {
+              "source": "Rock_01",
+              "align": 1,
+              "offset": -0.1
+            }
+          ],
+          "seed": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "ocean-surface",
+      "file": "ocean_surface.py",
+      "category": "environment",
+      "title": "Ocean and shoreline",
+      "description": "Ocean modifier water out to the horizon with a depth-aware shader, and shore distance, foam and beach masks measured on the terrain.",
+      "tags": [
+        "ocean",
+        "sea",
+        "water",
+        "waves",
+        "shoreline",
+        "coast",
+        "foam",
+        "beach",
+        "wetness",
+        "horizon",
+        "island",
+        "lagoon",
+        "shallow"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; must not exist",
+            "default": "Ocean"
+          },
+          "terrain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Terrain mesh the water meets; omit for open sea"
+          },
+          "sea_level": {
+            "type": "number",
+            "description": "World Z of the water; default the terrain's sea level, else 0"
+          },
+          "extent": {
+            "type": "number",
+            "description": "Side of the finely meshed square; default 1.6x the terrain",
+            "minimum": 10,
+            "maximum": 50000
+          },
+          "horizon": {
+            "type": "number",
+            "description": "Metres from the centre to the farthest water; 0 stops at extent",
+            "minimum": 0,
+            "maximum": 200000
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Cells across extent",
+            "default": 160,
+            "minimum": 16,
+            "maximum": 400
+          },
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to check for water covering the frame below the horizon"
+          },
+          "waves": {
+            "type": "object",
+            "description": "height (significant, m), wind_direction (deg), wind_speed (m/s), choppiness (0-2), seed"
+          },
+          "water": {
+            "type": "object",
+            "description": "ior, roughness, shallow_color, deep_color ([r, g, b]), clarity (m of depth before the bed fades)"
+          },
+          "shore": {
+            "type": "object",
+            "description": "foam (0-1), foam_width (m), breaking (crest foam), beach_width and wet_width (m inland, for terrain masks)"
+          },
+          "animate": {
+            "type": "boolean",
+            "description": "Drive the waves with the frame number",
+            "default": false
+          },
+          "update_terrain": {
+            "type": "boolean",
+            "description": "Write shore_distance, beach and wetness on the terrain",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "material",
+          "sea_level",
+          "vertices",
+          "wave_height",
+          "depth_range",
+          "shoreline",
+          "camera",
+          "terrain_updated",
+          "attributes",
+          "engine_notes"
+        ],
+        "properties": {
+          "name": {},
+          "material": {},
+          "sea_level": {},
+          "vertices": {},
+          "wave_height": {},
+          "depth_range": {},
+          "shoreline": {},
+          "camera": {},
+          "terrain_updated": {},
+          "attributes": {},
+          "engine_notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds an ocean mesh with an Ocean modifier and a water material",
+        "Writes the attributes shore_distance, beach and wetness on the terrain unless update_terrain is false"
+      ],
+      "prerequisites": [
+        "The terrain and camera exist, if given",
+        "A Blender build with the Ocean modifier"
+      ],
+      "examples": [
+        {
+          "terrain": "Isle",
+          "waves": {
+            "height": 0.6,
+            "seed": 2
+          },
+          "shore": {
+            "foam": 0.7
+          }
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "vegetation",
+      "file": "vegetation.py",
+      "category": "environment",
+      "title": "Palms, bushes, ferns and grass",
+      "description": "Seeded vegetation variants at hero, mid and distant detail, with base pivots and shared materials, ready for scatter-on-surface.",
+      "tags": [
+        "vegetation",
+        "palm",
+        "palm tree",
+        "tree",
+        "bush",
+        "shrub",
+        "fern",
+        "grass",
+        "ground cover",
+        "foliage",
+        "tropical",
+        "plants",
+        "lod",
+        "variants"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "palm",
+              "bush",
+              "fern",
+              "grass"
+            ],
+            "description": "Plant",
+            "default": "palm"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; default the kind"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the first variant stands",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Different plants, in a row along X",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 12
+          },
+          "lod": {
+            "type": "string",
+            "enum": [
+              "hero",
+              "mid",
+              "distant"
+            ],
+            "description": "hero: leaflets are geometry; mid: alpha cards; distant: few cards",
+            "default": "mid"
+          },
+          "height": {
+            "type": "number",
+            "description": "Overall metres; default 8, 1.2, 0.9, 0.4 by kind",
+            "minimum": 0.02,
+            "maximum": 100
+          },
+          "spread": {
+            "type": "number",
+            "description": "Crown or clump radius in metres",
+            "minimum": 0.01,
+            "maximum": 100
+          },
+          "density": {
+            "type": "number",
+            "description": "Share of the usual fronds, leaves or blades",
+            "default": 1,
+            "minimum": 0.2,
+            "maximum": 1.5
+          },
+          "lean": {
+            "type": "number",
+            "description": "Trunk curve, or how far blades and fronds arch",
+            "default": 0.35,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a variant over this; default 12000, 3500, 700 by lod",
+            "minimum": 4,
+            "maximum": 200000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "variants",
+          "triangles",
+          "materials",
+          "lod",
+          "kind",
+          "pivot",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "variants": {},
+          "triangles": {},
+          "materials": {},
+          "lod": {},
+          "kind": {},
+          "pivot": {},
+          "seed": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of mesh objects with the custom property mcp_asset",
+        "Creates the materials Palm_Bark, Plant_Stem and <Kind>_Foliage_<lod> if missing"
+      ],
+      "prerequisites": [
+        "The name is not used by a collection or by objects called <name>_*"
+      ],
+      "examples": [
+        {
+          "kind": "palm",
+          "name": "Palm",
+          "lod": "hero",
+          "variants": 3,
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "rock-variants",
+      "file": "rock_variants.py",
+      "category": "environment",
+      "title": "Rock variants",
+      "description": "Boulders, fractured stone or layered outcrops with flat footing and a shared procedural material, ready for scatter-on-surface.",
+      "tags": [
+        "rock",
+        "rocks",
+        "boulder",
+        "stone",
+        "cliff",
+        "outcrop",
+        "geology",
+        "strata",
+        "variants",
+        "lod"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Rock"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the first rock stands",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Different rocks, in a row along X",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 12
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "boulder",
+              "angular",
+              "layered"
+            ],
+            "description": "boulder rounded; angular fractured; layered strata",
+            "default": "boulder"
+          },
+          "size": {
+            "type": "number",
+            "description": "Longest dimension of a typical rock in metres",
+            "default": 1,
+            "minimum": 0.05,
+            "maximum": 50
+          },
+          "flatness": {
+            "type": "number",
+            "description": "0 tall, 1 flat",
+            "default": 0.4,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lod": {
+            "type": "string",
+            "enum": [
+              "hero",
+              "mid",
+              "distant"
+            ],
+            "description": "hero 5120, mid 1280, distant 320 triangles",
+            "default": "mid"
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a rock over this; default by lod",
+            "minimum": 20,
+            "maximum": 100000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "variants",
+          "triangles",
+          "material",
+          "lod",
+          "style",
+          "pivot",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "variants": {},
+          "triangles": {},
+          "material": {},
+          "lod": {},
+          "style": {},
+          "pivot": {},
+          "seed": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of mesh objects with the custom property mcp_asset",
+        "Creates the material Rock_Procedural if missing"
+      ],
+      "prerequisites": [
+        "The name is not used by a collection or by objects called <name>_*"
+      ],
+      "examples": [
+        {
+          "name": "Rock",
+          "style": "layered",
+          "variants": 4,
+          "seed": 1
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sky-weather",
+      "file": "sky_weather.py",
+      "category": "environment",
+      "title": "Sky and weather preset",
+      "description": "Physical sky with a matching sun lamp and exposure from a named preset (clear midday, hazy, golden hour, overcast); counts the sun once and reports what this Blender supports.",
+      "tags": [
+        "sky",
+        "weather",
+        "sun",
+        "daylight",
+        "atmosphere",
+        "physical sky",
+        "nishita",
+        "golden hour",
+        "sunset",
+        "overcast",
+        "haze",
+        "turbidity",
+        "exposure",
+        "time of day",
+        "lighting",
+        "azimuth",
+        "elevation"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Prefix of the sun light and of a new world; the light must be absent or made by this recipe",
+            "default": "Sky"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "clear-tropical-midday",
+              "hazy-humid",
+              "golden-hour",
+              "overcast"
+            ],
+            "description": "Look: clear tropical midday, hazy humid, golden hour or overcast (no sun)",
+            "default": "clear-tropical-midday"
+          },
+          "azimuth": {
+            "type": "number",
+            "description": "Compass direction of the sun in degrees: 0 is +Y, 90 is +X; default by preset",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "elevation": {
+            "type": "number",
+            "description": "Sun height above the horizon in degrees; default by preset",
+            "minimum": 0.5,
+            "maximum": 90
+          },
+          "sun": {
+            "type": "string",
+            "enum": [
+              "lamp",
+              "sky",
+              "none"
+            ],
+            "description": "lamp: a sun light and no sky disc; sky: the disc only (exact in Cycles); none. Default lamp, none for overcast"
+          },
+          "sun_size": {
+            "type": "number",
+            "description": "Angular diameter of the sun in degrees",
+            "default": 0.545,
+            "minimum": 0.05,
+            "maximum": 20
+          },
+          "sun_intensity": {
+            "type": "number",
+            "description": "Multiplier of the sun's strength; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "air": {
+            "type": "number",
+            "description": "Air density of the sky model; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "dust": {
+            "type": "number",
+            "description": "Dust or aerosol density (named aerosol in Blender 5); default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "ozone": {
+            "type": "number",
+            "description": "Ozone density; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "altitude": {
+            "type": "number",
+            "description": "Viewer altitude in metres",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 60000
+          },
+          "exposure": {
+            "type": "number",
+            "description": "Scene exposure in stops; default by preset",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "set_exposure": {
+            "type": "boolean",
+            "description": "Change the scene exposure; false leaves it",
+            "default": true
+          },
+          "new_world": {
+            "type": "boolean",
+            "description": "Give the scene its own new world and keep the current one",
+            "default": false
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "preset",
+          "sky_type",
+          "orientation",
+          "sun",
+          "parameters",
+          "unsupported",
+          "exposure",
+          "fog",
+          "capabilities",
+          "world",
+          "engine_notes",
+          "notes"
+        ],
+        "properties": {
+          "preset": {},
+          "sky_type": {},
+          "orientation": {},
+          "sun": {},
+          "parameters": {},
+          "unsupported": {},
+          "exposure": {},
+          "fog": {},
+          "capabilities": {},
+          "world": {},
+          "engine_notes": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Replaces the sky nodes of the scene's world (or of a new one) and may set the scene exposure",
+        "Adds, updates or removes one SUN light named <name>_sun"
+      ],
+      "prerequisites": [
+        "The world is not shared with another scene and has no custom nodes, or new_world is true",
+        "Blender has a physical sky node (3.6 or later)"
+      ],
+      "examples": [
+        {
+          "preset": "golden-hour",
+          "azimuth": 250
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "cloud-layer",
+      "file": "cloud_layer.py",
+      "category": "environment",
+      "title": "Cloud layer",
+      "description": "Seeded cloud cover as a bounded Cycles volume or a cheap alpha sheet, with coverage, thickness and puff size, confined to its box.",
+      "tags": [
+        "cloud",
+        "clouds",
+        "cumulus",
+        "sky",
+        "cloudscape",
+        "volume",
+        "weather",
+        "atmosphere",
+        "overcast",
+        "cover"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object and material name; neither may exist",
+            "default": "Clouds"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the layer at its base: x, y and the altitude of the base",
+            "default": [
+              0,
+              0,
+              600
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 100,
+              "maximum": 20000
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] of the layer in metres",
+            "default": [
+              3000,
+              3000
+            ]
+          },
+          "thickness": {
+            "type": "number",
+            "description": "Height of the volume box in metres; the sheet ignores it",
+            "default": 250,
+            "minimum": 20,
+            "maximum": 3000
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "volume",
+              "sheet"
+            ],
+            "description": "volume: Cycles, lit and shadowed; sheet: one alpha plane, fast, works in EEVEE",
+            "default": "volume"
+          },
+          "coverage": {
+            "type": "number",
+            "description": "Share of the layer that is cloud",
+            "default": 0.45,
+            "minimum": 0.02,
+            "maximum": 0.98
+          },
+          "density": {
+            "type": "number",
+            "description": "Volume extinction in the core per metre; 0.05 is a dense cumulus",
+            "default": 0.05,
+            "minimum": 0.002,
+            "maximum": 1
+          },
+          "opacity": {
+            "type": "number",
+            "description": "Sheet opacity",
+            "default": 0.9,
+            "minimum": 0.05,
+            "maximum": 1
+          },
+          "feature_size": {
+            "type": "number",
+            "description": "Width of one cloud puff in metres",
+            "default": 400,
+            "minimum": 20,
+            "maximum": 5000
+          },
+          "softness": {
+            "type": "number",
+            "description": "0 hard edges, 1 wispy",
+            "default": 0.5,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes the cloud pattern",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "volume_bounces": {
+            "type": "integer",
+            "description": "Cycles volume bounces: raises the scene value to this, never lowers it; 0 leaves it",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 12
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "material",
+          "bounds",
+          "size",
+          "thickness",
+          "coverage",
+          "optical_depth",
+          "seed",
+          "volume_bounces",
+          "engine_notes",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "mode": {},
+          "material": {},
+          "bounds": {},
+          "size": {},
+          "thickness": {},
+          "coverage": {},
+          "optical_depth": {},
+          "seed": {},
+          "volume_bounces": {},
+          "engine_notes": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a box (volume) or a plane (sheet) with a cloud material",
+        "May raise the scene's Cycles volume bounces"
+      ],
+      "prerequisites": [
+        "The name is not used by an object or a material"
+      ],
+      "examples": [
+        {
+          "name": "Cumulus",
+          "location": [
+            0,
+            0,
+            700
+          ],
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
       "id": "armature-rig",
       "file": "armature_rig.py",
       "category": "rigging",
