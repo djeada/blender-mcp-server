@@ -448,7 +448,12 @@ def test_environment_plans_test_the_shot_before_building_and_surface_in_order(ta
     }
     if workflow == "street-scene":
         assert order[4] == "buildings"
-        assert {"street-block", "building"} <= set(stages["buildings"]["recipes"])
+        assert {"street-block", "building", "facade-detail"} <= set(stages["buildings"]["recipes"])
+        assert "street-furniture" in stages["assets"]["recipes"]
+        assert stages["weathering"]["recipes"] == [
+            "place-decals",
+            "layered-material",
+        ]  # street weathering, not the shared one
     assert "fog-volume" in stages["atmosphere"]["recipes"]
 
 
@@ -476,9 +481,47 @@ def test_environment_guides_are_discoverable():
         ("landscape composition", "landscape-composition"),
         ("coastal terrain", "coastal-terrain"),
         ("photorealism review", "environment-review"),
+        ("procedural terrain heightfield erosion", "terrain-modeling"),
+        ("scatter vegetation and rocks", "ecosystem-scattering"),
+        ("ocean waves shoreline foam", "ocean-shoreline"),
     ]:
         assert search_guides(query, "scene")[0] == expected
+    # The sky guide is a lighting guide, found by weather words with or without the domain.
+    for query in ("golden hour sun azimuth overcast clouds sky weather", "sunset", "physical sky"):
+        assert search_guides(query, "lighting")[0] == search_guides(query)[0] == "sky-weather", query
+    for query in (
+        "street facade balcony decals puddle cracks furniture",
+        "manhole drain curb wear",
+        "z-fighting decal",
+    ):
+        assert search_guides(query, "scene")[0] == search_guides(query)[0] == "street-detail", query
+    assert (
+        search_guides("scatter palm trees on terrain")[0] == "ecosystem-scattering"
+    )  # the street guide stays specific
     assert search_guides("fog")[0] == "atmosphere"
+
+
+def test_landscape_workflows_name_the_recipes_that_build_them():
+    expected = {
+        "tropical-island-scene": {"terrain", "ocean-surface", "vegetation", "rock-variants"},
+        "coastal-scene": {"terrain", "ocean-surface", "rock-variants"},
+        "landscape-scene": {"terrain", "vegetation", "rock-variants"},
+    }
+    for workflow, recipes in expected.items():
+        flow = next(item for item in knowledge.workflows()["workflows"] if item["id"] == workflow)
+        plan = knowledge.select_workflow(flow["title"])
+        stages = {stage["id"]: stage for stage in plan["stages"]}
+        assert "terrain" in stages["layout"]["recipes"]
+        assert recipes <= set(stages["assets"]["recipes"]), workflow
+        assert stages["palette"]["recipes"] == ["terrain-material"]
+        assert "scatter-on-surface" in stages["detail"]["recipes"]
+        # Outdoor scenes get the sky recipes in their lighting and atmosphere stages; the shared ones stay generic.
+        assert stages["lighting"]["recipes"] == ["sky-weather"]
+        assert {"fog-volume", "cloud-layer"} <= set(stages["atmosphere"]["recipes"])
+    street = knowledge.select_workflow("Model a realistic city street with brick, asphalt and midday light")
+    street_recipes = {name for stage in street["stages"] for name in stage.get("recipes", [])}
+    assert not street_recipes & {"terrain", "terrain-material", "scatter-on-surface", "ocean-surface"}
+    assert not street_recipes & {"sky-weather", "cloud-layer"}
 
 
 def test_domains_keep_modeling_requests_unchanged():

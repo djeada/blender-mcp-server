@@ -21,7 +21,9 @@ Args:
 Result:
     name, buildings (name, width, floors, height, wall), collection, windows, lit_windows, faces and notes.
 
-Walls, glass and lights are procedural and need no UVs. Materials named City_* are reused between calls.
+Walls, glass and lights are procedural and need no UVs. Materials named City_* are reused between calls. Each
+building records its layout in the custom property mcp_building (size, floors, bays, shop door and lit windows), which
+the facade-detail recipe reads to add balconies, doors, rooftop equipment and treated sides and backs.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -278,6 +280,7 @@ def building_mesh(spec, rng, materials):
     margin = 0.3
     bay = (width - 2 * margin) / bays
     lit_total = windows = 0
+    lit_flags, door = [], -1
     for x0, x1 in ((left, left + margin), (right - margin, right)):
         builder.front(x0, x1, 0, height, 0.0, wall)
 
@@ -285,6 +288,7 @@ def building_mesh(spec, rng, materials):
         nonlocal lit_total, windows
         windows += 1
         lit = rng.random() < spec["lit_fraction"]
+        lit_flags.append(bool(lit))
         back = rng.choice(materials["rooms"]) if lit else materials["glass"]
         lit_total += lit
         builder.opening(cell, hole, RECESS, wall, back)
@@ -346,11 +350,14 @@ def building_mesh(spec, rng, materials):
     builder.box(left, right, depth - 0.25, depth, height, top, wall)
     builder.box(left, left + 0.25, 0.25, depth - 0.25, height, top, wall)
     builder.box(right - 0.25, right, 0.25, depth - 0.25, height, top, wall)
+    plant = []
     for _ in range(rng.randint(1, 4)):  # plant on the roof
         w, d = rng.uniform(0.7, min(2.5, width / 2)), rng.uniform(0.7, min(2.5, depth / 2))
         x = rng.uniform(left + 0.4, right - 0.4 - w)
         y = rng.uniform(0.4, max(0.5, depth - 0.4 - d))
-        builder.box(x, x + w, y, y + d, height, height + rng.uniform(0.5, 1.6), materials["trim"])
+        rise = rng.uniform(0.5, 1.6)  # drawn last, as before: it was the final argument of the call
+        plant.append([x, y, w, d, rise])
+        builder.box(x, x + w, y, y + d, height, height + rise, materials["trim"])
 
     mesh = bpy.data.meshes.new(spec["name"])
     mesh.from_pydata(builder.vertices, [], builder.faces)
@@ -358,6 +365,18 @@ def building_mesh(spec, rng, materials):
         mesh.materials.append(material)
     mesh.polygons.foreach_set("material_index", builder.groups)
     mesh.update()
+    # What facade-detail needs to know about this building; the first window rows come after the shopfront.
+    spec["layout"] = {
+        "height": height,
+        "bays": bays,
+        "bay": bay,
+        "margin": margin,
+        "first": first,
+        "door_bay": door,
+        "lit": [int(index) for index, flag in enumerate(lit_flags) if flag],
+        "windows": len(lit_flags),
+        "plant": [value for box in plant for value in box],
+    }
     return mesh, height, windows, lit_total
 
 
@@ -458,6 +477,18 @@ def building(params):
         obj.location = (origin[0] + offset * math.cos(turn), origin[1] + offset * math.sin(turn), origin[2])
         obj.rotation_euler = (0, 0, turn)
         collection.objects.link(obj)
+        obj["mcp_building"] = {
+            "version": 1,
+            "width": item["width"],
+            "depth": item["depth"],
+            "floors": item["floors"],
+            "floor_height": item["floor_height"],
+            "ground_height": item["ground_height"],
+            "wall": item["wall"],
+            "shopfront": bool(item["shopfront"]),
+            "recess": RECESS,
+            **item["layout"],
+        }
         windows += count
         lit_windows += lit_count
         faces += len(mesh.polygons)

@@ -4,10 +4,12 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["brief", "variant", "kind", "blender", "server", "runner", "calls", "context_bytes", "metrics", "score", "renders"],
+  "if": {"properties": {"kind": {"const": "scene"}}, "required": ["kind"]},
+  "then": {"required": ["autonomy", "retries", "manifest", "render_settings", "previews", "render_sha256", "visual_review"]},
   "properties": {
     "brief": {"type": "string", "pattern": "^[a-z]+(-[a-z]+)*$"},
     "variant": {"enum": ["baseline", "enhanced", "model"]},
-    "kind": {"enum": ["asset", "lighting"]},
+    "kind": {"enum": ["asset", "lighting", "scene"]},
     "blender": {"type": "string"},
     "server": {"type": "string"},
     "runner": {"type": "string", "description": "scripted, or the model that ran it"},
@@ -53,6 +55,79 @@
             "coverage": {"type": ["number", "null"]},
             "hints": {"type": "array", "items": {"type": "string"}}
           }
+        },
+        {
+          "additionalProperties": false,
+          "required": ["objects", "triangles", "materials", "material_fraction", "image_fraction", "image_megapixels", "uv_required", "uv_fraction", "contact", "shore", "camera", "scale", "exposure", "reproducible", "digest"],
+          "properties": {
+            "objects": {"type": "integer", "minimum": 0},
+            "triangles": {"type": "integer", "minimum": 0},
+            "materials": {"type": "integer", "minimum": 0},
+            "material_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "image_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "image_megapixels": {"type": "number", "minimum": 0},
+            "uv_required": {"type": "integer", "minimum": 0, "description": "Objects whose materials sample an image or a UV map"},
+            "uv_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+            "contact": {
+              "type": "object",
+              "required": ["tolerance", "groups"],
+              "properties": {
+                "tolerance": {"type": "number", "minimum": 0},
+                "groups": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "required": ["objects", "touching", "median_gap"],
+                    "properties": {
+                      "objects": {"type": "integer", "minimum": 0}, "touching": {"type": "integer", "minimum": 0},
+                      "median_gap": {"type": ["number", "null"]}
+                    }
+                  }
+                }
+              }
+            },
+            "shore": {
+              "type": ["object", "null"],
+              "required": ["water", "spans", "covers", "land_fraction"],
+              "properties": {
+                "water": {"type": "boolean"}, "spans": {"type": "boolean"}, "covers": {"type": "boolean"},
+                "land_fraction": {"type": "number", "minimum": 0, "maximum": 1}
+              }
+            },
+            "camera": {
+              "type": "object",
+              "required": ["present", "groups"],
+              "properties": {
+                "present": {"type": "boolean"},
+                "groups": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "object",
+                    "required": ["objects", "visible"],
+                    "properties": {"objects": {"type": "integer", "minimum": 0}, "visible": {"type": "integer", "minimum": 0}}
+                  }
+                }
+              }
+            },
+            "scale": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["match", "axis", "extent"],
+                "properties": {"match": {"type": "string"}, "axis": {"enum": ["x", "y", "z"]}, "extent": {"type": ["number", "null"]}}
+              }
+            },
+            "exposure": {
+              "type": "object",
+              "required": ["display_mean", "stops", "clipped", "crushed"],
+              "properties": {
+                "display_mean": {"type": "number"}, "stops": {"type": "number"},
+                "clipped": {"type": "number", "minimum": 0, "maximum": 1}, "crushed": {"type": "number", "minimum": 0, "maximum": 1}
+              }
+            },
+            "reproducible": {"type": ["boolean", "null"], "description": "A rebuild gave the same scene; null for a model's run"},
+            "digest": {"type": "string"}
+          }
         }
       ]
     },
@@ -65,7 +140,84 @@
         "parts": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0, "maximum": 1}}
       }
     },
-    "renders": {"type": "array", "items": {"type": "string", "pattern": "^renders/[a-z0-9_.-]+\\.png$"}},
+    "renders": {"type": "array", "items": {"type": "string", "pattern": "^renders/[a-z0-9_.-]+\\.(png|jpg)$"}},
+    "previews": {
+      "type": "array",
+      "description": "Scene runs: a small render of the fixed camera after each stage (blockout, materials, lighting)",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["stage", "path"],
+        "properties": {
+          "stage": {"enum": ["blockout", "materials", "lighting"]},
+          "path": {"type": "string", "pattern": "^renders/[a-z0-9_.-]+\\.(png|jpg)$"}
+        }
+      }
+    },
+    "render_sha256": {
+      "type": "object",
+      "description": "Scene runs: the hash of every committed render and preview, so a swapped picture is noticed",
+      "additionalProperties": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+    },
+    "autonomy": {
+      "type": "object",
+      "description": "Scene runs: who did the work. scripted replays a fixed sequence; autonomous is a model from the brief alone",
+      "additionalProperties": false,
+      "required": ["mode", "python"],
+      "properties": {
+        "mode": {"enum": ["scripted", "autonomous"]},
+        "python": {"enum": ["recipe-only", "python-enabled"]}
+      }
+    },
+    "retries": {"type": "integer", "minimum": 0, "description": "Calls repeated after the same failure"},
+    "manifest": {
+      "type": ["object", "null"],
+      "description": "Scene runs: every call with its arguments and seeds, enough to repeat the run without a .blend file",
+      "additionalProperties": false,
+      "required": ["brief_revision", "camera", "stages", "seeds", "resources"],
+      "properties": {
+        "brief_revision": {"type": "integer", "minimum": 1},
+        "camera": {"type": "object"},
+        "stages": {"type": "array", "items": {"type": "object"}},
+        "seeds": {"type": "array", "items": {"type": "string"}},
+        "resources": {
+          "type": "array",
+          "description": "Downloaded assets with their license and sha256 (docs/acquisition.md); procedural scenes have none",
+          "items": {
+            "type": "object",
+            "required": ["resource", "license", "sha256"],
+            "properties": {"resource": {"type": "string"}, "license": {"type": "string"}, "sha256": {"type": "string"}}
+          }
+        }
+      }
+    },
+    "render_settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "device", "samples", "denoise", "resolution", "render_seconds"],
+      "properties": {
+        "engine": {"type": "string"}, "device": {"type": "string"}, "samples": {"type": "integer", "minimum": 1},
+        "denoise": {"type": "boolean"}, "resolution": {"type": "array", "items": {"type": "integer"}, "minItems": 2, "maxItems": 2},
+        "render_seconds": {"type": "number", "minimum": 0}
+      }
+    },
+    "visual_review": {
+      "type": "object",
+      "description": "Scene runs: judgment of the pictures, kept apart from the objective score. unreviewed is a valid state",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {"enum": ["unreviewed", "reviewed"]},
+        "reviewer": {"type": "string", "description": "A person, or the vision model and that it is a model"},
+        "final_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "scores": {
+          "type": "object",
+          "description": "0 unacceptable, 1 weak, 2 acceptable, 3 convincing",
+          "additionalProperties": {"type": "integer", "minimum": 0, "maximum": 3}
+        },
+        "notes": {"type": "string"}
+      }
+    },
     "review": {
       "type": "object",
       "description": "Optional human review against the rubric in docs/benchmarks.md; not scored in CI",

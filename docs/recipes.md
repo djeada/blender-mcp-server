@@ -18,7 +18,8 @@ More recipes, each family on its own page:
 | Family | Recipes | Page |
 |---|---|---|
 | Mesh modeling | Custom vertices and faces, extrusions with insets, sweeps, lofts, soft deformation, symmetry, bevels, booleans, voxel remeshing | [Mesh modeling recipes](mesh-recipes.md) |
-| Scenes and rigs | Streets, buildings, instances, fog, rigs for any mesh and for vehicles | [Whole scenes](scenes.md) |
+| Scenes and rigs | Streets, buildings, facade detail, decals, street furniture, instances, fog, rigs for any mesh and for vehicles | [Whole scenes](scenes.md) |
+| Landscapes | Seeded terrain, terrain materials, scattering on slopes, palms and rocks, ocean and shoreline, sky, sun and clouds | [Landscapes and coasts](landscapes.md) |
 | Sculpting | Brush strokes into reversible layers, surface analysis, local refinement, masked displacement and smoothing, template fitting | [Sculpting through data](sculpting.md) |
 | Characters | Humanoid base mesh, proportions, rig and weights, rig checks, pose tests, armor | [Character recipes](character-recipes.md) |
 | Texturing | UV inspection and unwrapping, baking, layered materials, curvature and painted masks | [UV, baking and material recipes](texturing-recipes.md) |

@@ -1,0 +1,1975 @@
+{
+  "brief": "tropical-island",
+  "variant": "baseline",
+  "kind": "scene",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "autonomy": {
+    "mode": "scripted",
+    "python": "recipe-only"
+  },
+  "calls": 172,
+  "errors": 0,
+  "retries": 0,
+  "context_bytes": 34421,
+  "runtime_seconds": 1.1,
+  "steps": [
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_create",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_material_create",
+    "blender_material_create",
+    "blender_material_create",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_world_set",
+    "blender_light_create"
+  ],
+  "manifest": {
+    "brief_revision": 1,
+    "camera": {
+      "tool": "blender_camera_create",
+      "arguments": {
+        "name": "Cam",
+        "set_active": true,
+        "location": [
+          -45,
+          -185,
+          6
+        ],
+        "look_at": [
+          0,
+          -30,
+          10
+        ],
+        "lens": 30
+      }
+    },
+    "stages": [
+      {
+        "stage": "blockout",
+        "calls": [
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "sphere",
+              "name": "Isle",
+              "location": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Isle",
+              "scale": [
+                150.0,
+                130.0,
+                12.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "plane",
+              "name": "Ocean",
+              "location": [
+                0,
+                0,
+                0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Ocean",
+              "scale": [
+                420,
+                420,
+                1
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_create",
+            "arguments": {
+              "name": "Palms"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_01",
+              "location": [
+                -42.28,
+                -72.623,
+                12.361
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_01",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_01"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_02",
+              "location": [
+                36.224,
+                -88.933,
+                11.259
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_02",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_02"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_03",
+              "location": [
+                8.612,
+                -27.937,
+                14.699
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_03",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_03"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_04",
+              "location": [
+                -106.08,
+                1.547,
+                11.483
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_04",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_04"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_05",
+              "location": [
+                -111.001,
+                -13.802,
+                10.97
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_05",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_05"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_06",
+              "location": [
+                -18.115,
+                67.985,
+                13.125
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_06",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_06"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_07",
+              "location": [
+                -90.288,
+                -57.566,
+                10.974
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_07",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_07"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_08",
+              "location": [
+                30.584,
+                93.123,
+                11.008
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_08",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_08"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_09",
+              "location": [
+                18.505,
+                -21.49,
+                14.742
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_09",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_09"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_10",
+              "location": [
+                86.032,
+                -43.761,
+                11.962
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_10",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_10"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_11",
+              "location": [
+                -85.379,
+                -79.499,
+                9.595
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_11",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_11"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_12",
+              "location": [
+                -45.964,
+                65.754,
+                12.677
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_12",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_12"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_13",
+              "location": [
+                -76.626,
+                16.973,
+                13.196
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_13",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_13"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_14",
+              "location": [
+                33.339,
+                -26.541,
+                14.44
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_14",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_14"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_15",
+              "location": [
+                11.459,
+                -90.94,
+                11.526
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_15",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_15"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_16",
+              "location": [
+                -105.696,
+                -61.161,
+                9.374
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_16",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_16"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_17",
+              "location": [
+                43.296,
+                -15.061,
+                14.405
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_17",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_17"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_18",
+              "location": [
+                -44.605,
+                17.797,
+                14.339
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_18",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_18"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_19",
+              "location": [
+                -11.236,
+                -41.648,
+                14.332
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_19",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_19"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_20",
+              "location": [
+                70.651,
+                41.391,
+                12.872
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_20",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_20"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_21",
+              "location": [
+                -61.417,
+                15.48,
+                13.854
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_21",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_21"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_22",
+              "location": [
+                6.047,
+                78.029,
+                12.586
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_22",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_22"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_23",
+              "location": [
+                55.067,
+                -44.109,
+                13.393
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_23",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_23"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_24",
+              "location": [
+                -19.651,
+                53.485,
+                13.824
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_24",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_24"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_25",
+              "location": [
+                -83.524,
+                -2.296,
+                12.965
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_25",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_25"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_26",
+              "location": [
+                -110.59,
+                34.989,
+                10.436
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_26",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_26"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_27",
+              "location": [
+                63.497,
+                15.189,
+                13.781
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_27",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_27"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_28",
+              "location": [
+                90.115,
+                -38.741,
+                11.902
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_28",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_28"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_29",
+              "location": [
+                46.871,
+                19.629,
+                14.254
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_29",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_29"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_30",
+              "location": [
+                19.175,
+                -9.109,
+                14.872
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_30",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_30"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_31",
+              "location": [
+                -6.216,
+                34.144,
+                14.568
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_31",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_31"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_32",
+              "location": [
+                -105.439,
+                41.91,
+                10.608
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_32",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_32"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_33",
+              "location": [
+                35.311,
+                102.564,
+                9.811
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_33",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_33"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_34",
+              "location": [
+                77.262,
+                -44.804,
+                12.418
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_34",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_34"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_35",
+              "location": [
+                -27.41,
+                35.08,
+                14.345
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_35",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_35"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_36",
+              "location": [
+                -114.585,
+                -7.967,
+                10.709
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_36",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_36"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_37",
+              "location": [
+                -79.668,
+                -79.644,
+                10.024
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_37",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_37"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_38",
+              "location": [
+                -105.851,
+                55.792,
+                9.765
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_38",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_38"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_39",
+              "location": [
+                -88.958,
+                -52.496,
+                11.359
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_39",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_39"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cone",
+              "name": "Palm_40",
+              "location": [
+                -26.172,
+                77.256,
+                12.421
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Palm_40",
+              "scale": [
+                0.8,
+                0.8,
+                3.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Palms",
+              "object": "Palm_40"
+            }
+          }
+        ]
+      },
+      {
+        "stage": "materials",
+        "calls": [
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Sand",
+              "color": [
+                0.55,
+                0.45,
+                0.3
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Sea",
+              "color": [
+                0.02,
+                0.2,
+                0.3
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Leaf",
+              "color": [
+                0.08,
+                0.3,
+                0.06
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Isle",
+              "material": "Sand"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Ocean",
+              "material": "Sea"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_01",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_02",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_03",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_04",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_05",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_06",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_07",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_08",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_09",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_10",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_11",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_12",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_13",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_14",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_15",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_16",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_17",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_18",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_19",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_20",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_21",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_22",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_23",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_24",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_25",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_26",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_27",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_28",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_29",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_30",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_31",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_32",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_33",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_34",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_35",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_36",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_37",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_38",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_39",
+              "material": "Leaf"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Palm_40",
+              "material": "Leaf"
+            }
+          }
+        ]
+      },
+      {
+        "stage": "lighting",
+        "calls": [
+          {
+            "tool": "blender_world_set",
+            "arguments": {
+              "mode": "color",
+              "color": [
+                0.45,
+                0.6,
+                0.85
+              ],
+              "strength": 0.8,
+              "on_conflict": "replace"
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "SUN",
+              "name": "Sun",
+              "energy": 4.0,
+              "rotation": [
+                55,
+                0,
+                -35
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [],
+    "resources": []
+  },
+  "render_settings": {
+    "engine": "CYCLES",
+    "device": "cpu",
+    "samples": 64,
+    "denoise": true,
+    "resolution": [
+      960,
+      540
+    ],
+    "render_seconds": 2.58
+  },
+  "metrics": {
+    "objects": 42,
+    "triangles": 2370,
+    "materials": 3,
+    "material_fraction": 1.0,
+    "image_fraction": 1.0,
+    "image_megapixels": 0.0,
+    "uv_required": 0,
+    "uv_fraction": 1.0,
+    "contact": {
+      "tolerance": 0.4,
+      "groups": {
+        "Palms": {
+          "objects": 40,
+          "touching": 40,
+          "median_gap": 0.1113
+        },
+        "Undergrowth": {
+          "objects": 0,
+          "touching": 0,
+          "median_gap": null
+        },
+        "Boulders": {
+          "objects": 0,
+          "touching": 0,
+          "median_gap": null
+        }
+      }
+    },
+    "shore": {
+      "water": true,
+      "spans": true,
+      "covers": true,
+      "land_fraction": 0.5451
+    },
+    "camera": {
+      "present": true,
+      "groups": {
+        "island": {
+          "objects": 1,
+          "visible": 1
+        },
+        "ocean": {
+          "objects": 1,
+          "visible": 1
+        },
+        "palms": {
+          "objects": 40,
+          "visible": 31
+        }
+      }
+    },
+    "scale": [
+      {
+        "match": "^Isle$",
+        "axis": "x",
+        "extent": 300.0
+      },
+      {
+        "match": "^Palms$",
+        "axis": "z",
+        "extent": 6.0
+      }
+    ],
+    "exposure": {
+      "display_mean": 0.6234,
+      "stops": 0.505,
+      "clipped": 0.0,
+      "crushed": 0.0
+    },
+    "reproducible": true,
+    "digest": "6476b719c2a2e332"
+  },
+  "score": {
+    "total": 82.1,
+    "parts": {
+      "budget": 0.0133,
+      "contact": 1.0,
+      "shore": 1.0,
+      "scale": 1.0,
+      "materials": 0.9,
+      "camera": 1.0,
+      "exposure": 1.0,
+      "contrast": 0.1683,
+      "clipping": 1.0,
+      "reproducible": 1.0
+    }
+  },
+  "renders": [
+    "renders/tropical-island-baseline-final.jpg"
+  ],
+  "previews": [
+    {
+      "stage": "blockout",
+      "path": "renders/tropical-island-baseline-blockout.jpg"
+    },
+    {
+      "stage": "materials",
+      "path": "renders/tropical-island-baseline-materials.jpg"
+    },
+    {
+      "stage": "lighting",
+      "path": "renders/tropical-island-baseline-lighting.jpg"
+    }
+  ],
+  "render_sha256": {
+    "renders/tropical-island-baseline-final.jpg": "2187f074e7fd5e87528151b1e52bd252037ed486c1ea0f2da6a9b96eebc7dd69",
+    "renders/tropical-island-baseline-blockout.jpg": "b32a09bb7fec468276ed988a586482060a53315b531b8e3086144842964d13e5",
+    "renders/tropical-island-baseline-materials.jpg": "36cf48e5b6d9772d46057288e89f4a41da1ce6168d430d64c1d485c4d49e95d1",
+    "renders/tropical-island-baseline-lighting.jpg": "1bb4239eee2738dbf30cad05f0d4e0c1a6016e562a0d15f8d1fddb38e92286e3"
+  },
+  "visual_review": {
+    "status": "reviewed",
+    "reviewer": "claude-sonnet-5-5 (a vision model, not a human; looked at the final render only)",
+    "final_sha256": "2187f074e7fd5e87528151b1e52bd252037ed486c1ea0f2da6a9b96eebc7dd69",
+    "scores": {
+      "composition": 1,
+      "depth": 0,
+      "scale": 1,
+      "materials": 0,
+      "vegetation": 0,
+      "lighting": 1,
+      "atmosphere": 1,
+      "repetition": 0,
+      "artifacts": 2
+    },
+    "notes": "A flat beige mound, a blue plane and identical green cones. No beach, slope, shoreline or vegetation to speak of."
+  }
+}

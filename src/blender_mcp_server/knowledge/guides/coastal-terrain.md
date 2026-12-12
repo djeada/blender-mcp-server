@@ -12,7 +12,7 @@ The task is to tune an existing water material or run a fluid simulation.
 
 ## Tradeoffs
 - A simple plane at sea level and a coarse terrain mesh are enough to test composition and shore contact.
-- Use an approved local terrain mesh, or supply vertices and faces to `indexed-mesh`. Small-scale displacement can refine a mesh while preserving the approved landform. Recheck contact after changing elevations.
+- Use an approved local terrain mesh, a seeded `terrain` with its `ocean-surface`, or supply vertices and faces to `indexed-mesh`. Small-scale displacement can refine a mesh while preserving the approved landform. Recheck contact after changing elevations.
 - Use image textures with prepared UVs or real-scale procedural mapping. Keep rock, dry sand and wet sand separate enough to tune roughness and normal detail.
 - Use licensed local plants and rocks for recognizable foreground species and geology. Place them at measured contact points on slopes.
 

@@ -17,9 +17,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Staged environment workflows for streets, landscapes, coasts and tropical islands, with early camera and light
   tests, saved review checkpoints and four offline environment guides (#93).
 
+- Landscape recipes (#94-#97): `terrain` (seeded island, coast, hills, mountains or a heightmap, with `elevation`, `slope` and
+  `shore_distance` attributes), `terrain-material` (sand, soil, grass and rock by slope, elevation and shore distance),
+  `scatter-on-surface` (raycast placement of weighted species with slope, water, mask, exclusion and spacing rules),
+  `ocean-surface` (Ocean modifier water to the horizon with measured depth, shore distance and foam), `vegetation` (palm,
+  bush, fern and grass at three levels of detail) and `rock-variants`. Three guides, `terrain-modeling`,
+  `ecosystem-scattering` and `ocean-shoreline`, and the island, coast and landscape workflows use them. See
+  `docs/landscapes.md`. `scripts/render_showcase.py island` renders the new showcase picture.
+- Street detail recipes (#98): `facade-detail` (balconies, doors, blade signs, roof equipment, back and side walls,
+  window interiors, by style and seed), `place-decals` (cracks, patches, stains, puddles, manholes, drains and curb
+  wear aligned to the surface, with layered heights against z-fighting, tone chosen from the surface and wetness kept
+  apart from darkening) and `street-furniture` (collision-free furniture and anchors for imported cars and people).
+  `building` and `street-block` now record `mcp_building` and `mcp_street` layouts; their defaults and geometry are
+  unchanged. `scripts/render_showcase.py street_detail` renders the new picture.
+- Sky and weather recipes (#99): `sky-weather` (clear midday, hazy, golden hour and overcast presets; one sun counted
+  once as a lamp or the sky's disc; exposure; capability report across Blender 3.6 to 5; a haze density for
+  `fog-volume`) and `cloud-layer` (a bounded volume or an alpha sheet). The `sky-weather` guide and the outdoor
+  workflows' lighting and atmosphere stages use them.
+- Licensed asset acquisition (#100): the `find` and `acquire` actions of `blender_pipeline_library` search Poly Haven
+  or an offline manifest and register a downloaded HDRI, PBR set or single-file model as a project resource with its
+  license, authors and source. The network is off until the policy sets `allow_network`; `allowed_licenses` (CC0 by
+  default), `network_hosts`, `max_download_bytes` and `download_timeout` bound it. Downloads are https-only, checked
+  against published hashes and size budgets, and archives are refused for path traversal, links and bombs. Nothing
+  executable or `.blend` is acquired. See `docs/acquisition.md`.
+- Scene benchmarks (#101): three versioned briefs (`street-day`, `street-night-wet`, `tropical-island`) with fixed
+  cameras, real-world scale, look and budgets, in `scripts/asset_benchmark.py` with `scripts/scene_benchmark.py`.
+  Scripted baseline and enhanced runs are staged with previews, rendered from the fixed camera, measured (budgets,
+  ground contact, shore alignment, materials, UVs, camera coverage, scale, exposure and clipping), rebuilt to prove
+  reproducibility, and stored as manifests with hashes instead of `.blend` files. A visual review is kept apart from the
+  objective score and may be `unreviewed`; the committed reviews are by a vision model and say so. The autonomous
+  `model` mode accepts scene briefs, but no autonomous scene result is committed. See `docs/benchmarks.md`.
+
 ### Changed
-- The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.0 KB (full, 83 tools).
+- The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.1 KB (full, 83 tools).
 - The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
+- The policy file accepts `allow_network`, `network_hosts`, `allowed_licenses`, `max_download_bytes` and
+  `download_timeout`, and `blender_status` reports them.
 
 ### Fixed
 - Whole-scene briefs select the scene workflow even when they mention modeling, textures and lighting (#92).

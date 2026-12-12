@@ -1,0 +1,342 @@
+{
+  "brief": "street-day",
+  "variant": "enhanced",
+  "kind": "scene",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "autonomy": {
+    "mode": "scripted",
+    "python": "recipe-only"
+  },
+  "calls": 10,
+  "errors": 0,
+  "retries": 0,
+  "context_bytes": 18231,
+  "runtime_seconds": 0.27,
+  "steps": [
+    "recipe:street-block",
+    "recipe:building",
+    "recipe:building",
+    "recipe:building",
+    "recipe:facade-detail",
+    "recipe:facade-detail",
+    "recipe:place-decals",
+    "recipe:street-furniture",
+    "recipe:sky-weather",
+    "blender_color_management_set"
+  ],
+  "manifest": {
+    "brief_revision": 1,
+    "camera": {
+      "tool": "blender_camera_create",
+      "arguments": {
+        "name": "Cam",
+        "set_active": true,
+        "location": [
+          -2.0,
+          -24,
+          1.45
+        ],
+        "look_at": [
+          0.6,
+          -2,
+          2.4
+        ],
+        "lens": 32,
+        "f_stop": 2.8,
+        "focus_distance": 9.0
+      }
+    },
+    "stages": [
+      {
+        "stage": "blockout",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "street-block",
+              "arguments": {
+                "length": 70,
+                "wetness": 0.05,
+                "crosswalk_at": -17,
+                "seed": 3
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "Right",
+                "row_length": 70,
+                "location": [
+                  7.5,
+                  0,
+                  0
+                ],
+                "rotation_z": -90,
+                "floors": 6,
+                "seed": 4
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "Left",
+                "row_length": 70,
+                "location": [
+                  -7.5,
+                  0,
+                  0
+                ],
+                "rotation_z": 90,
+                "floors": 5,
+                "seed": 11
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "building",
+              "arguments": {
+                "name": "End",
+                "row_length": 30,
+                "location": [
+                  0,
+                  44,
+                  0
+                ],
+                "floors": 8,
+                "seed": 7
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "materials",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "facade-detail",
+              "arguments": {
+                "target": "Right",
+                "style": "mixed",
+                "seed": 6
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "facade-detail",
+              "arguments": {
+                "target": "Left",
+                "style": "mixed",
+                "seed": 6
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "place-decals",
+              "arguments": {
+                "target": "Street",
+                "name": "Wear",
+                "preset": "daytime",
+                "seed": 5,
+                "kinds": {
+                  "crack": 20,
+                  "patch": 6,
+                  "stain": 6,
+                  "manhole": 3,
+                  "drain": 6,
+                  "curb-wear": 20
+                }
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "street-furniture",
+              "arguments": {
+                "street": "Street",
+                "name": "Furniture",
+                "seed": 4,
+                "items": {
+                  "bollard": 8,
+                  "bench": 3,
+                  "bin": 4,
+                  "hydrant": 2,
+                  "signpost": 2
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "lighting",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "sky-weather",
+              "arguments": {
+                "preset": "clear-tropical-midday",
+                "azimuth": 200
+              }
+            }
+          },
+          {
+            "tool": "blender_color_management_set",
+            "arguments": {
+              "exposure": -3.5
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [
+      "building:11",
+      "building:4",
+      "building:7",
+      "facade-detail:6",
+      "place-decals:5",
+      "street-block:3",
+      "street-furniture:4"
+    ],
+    "resources": []
+  },
+  "render_settings": {
+    "engine": "CYCLES",
+    "device": "cpu",
+    "samples": 64,
+    "denoise": true,
+    "resolution": [
+      960,
+      540
+    ],
+    "render_seconds": 13.03
+  },
+  "metrics": {
+    "objects": 116,
+    "triangles": 55246,
+    "materials": 57,
+    "material_fraction": 1.0,
+    "image_fraction": 1.0,
+    "image_megapixels": 0.0,
+    "uv_required": 0,
+    "uv_fraction": 1.0,
+    "contact": {
+      "tolerance": 0.06,
+      "groups": {
+        "Furniture": {
+          "objects": 19,
+          "touching": 19,
+          "median_gap": 0.0
+        }
+      }
+    },
+    "shore": null,
+    "camera": {
+      "present": true,
+      "groups": {
+        "road": {
+          "objects": 1,
+          "visible": 1
+        },
+        "buildings": {
+          "objects": 27,
+          "visible": 23
+        },
+        "furniture": {
+          "objects": 19,
+          "visible": 16
+        }
+      }
+    },
+    "scale": [
+      {
+        "match": "^Street",
+        "axis": "x",
+        "extent": 15.0
+      },
+      {
+        "match": "^(Right|Left|End)",
+        "axis": "z",
+        "extent": 33.459
+      }
+    ],
+    "exposure": {
+      "display_mean": 0.3297,
+      "stops": 5.764,
+      "clipped": 0.0,
+      "crushed": 0.0179
+    },
+    "reproducible": true,
+    "digest": "3addc8aab02b1495"
+  },
+  "score": {
+    "total": 100.0,
+    "parts": {
+      "budget": 1.0,
+      "contact": 1.0,
+      "scale": 1.0,
+      "materials": 1.0,
+      "camera": 1.0,
+      "exposure": 1.0,
+      "contrast": 1.0,
+      "clipping": 1.0,
+      "reproducible": 1.0
+    }
+  },
+  "renders": [
+    "renders/street-day-enhanced-final.jpg"
+  ],
+  "previews": [
+    {
+      "stage": "blockout",
+      "path": "renders/street-day-enhanced-blockout.jpg"
+    },
+    {
+      "stage": "materials",
+      "path": "renders/street-day-enhanced-materials.jpg"
+    },
+    {
+      "stage": "lighting",
+      "path": "renders/street-day-enhanced-lighting.jpg"
+    }
+  ],
+  "render_sha256": {
+    "renders/street-day-enhanced-final.jpg": "36ef872f56478862a76cd13b453c7267ca15766d13eb5063faf62283d6723be2",
+    "renders/street-day-enhanced-blockout.jpg": "220924825715529724056b001bfe5ee45f8dd745b92782f97096442c7ebc27b6",
+    "renders/street-day-enhanced-materials.jpg": "8c198fb6b7337fcfca9b8a29d5b122614fe213fc79dcb724c22590e27b3e5e81",
+    "renders/street-day-enhanced-lighting.jpg": "cab5b257eced364f6280cc7538a0eba30dccc92e6c1279d73f00977bd3ffd51e"
+  },
+  "visual_review": {
+    "status": "reviewed",
+    "reviewer": "claude-sonnet-5-5 (a vision model, not a human; looked at the final render only)",
+    "final_sha256": "36ef872f56478862a76cd13b453c7267ca15766d13eb5063faf62283d6723be2",
+    "scores": {
+      "composition": 2,
+      "depth": 2,
+      "scale": 2,
+      "materials": 2,
+      "lighting": 2,
+      "atmosphere": 1,
+      "repetition": 2,
+      "artifacts": 1
+    },
+    "notes": "Reads as a city street: storeys, balconies, shopfronts, a crosswalk and a building closing the view. Exposed for the shade, so it is even and soft rather than sunlit; the sky is a sliver. Shop signs are saturated and a grey patch decal lies flat across the crosswalk edge. Surfaces are clean for a worn street; no haze or dust."
+  }
+}

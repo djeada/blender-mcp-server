@@ -10,6 +10,7 @@ without Blender or paid model calls.
     python scripts/asset_benchmark.py score benchmarks/assets/results/barrel-enhanced.json
     python scripts/asset_benchmark.py run --briefs barrel,material-chart --live
     python scripts/asset_benchmark.py model --briefs barrel --model qwen3:4b --allow-python --live
+    python scripts/asset_benchmark.py run --briefs street-day,street-night-wet,tropical-island --live
 
 `run` replays scripted workflows through the MCP server: `baseline` uses only primitives and basic
 tools, as before the recipe catalog; `enhanced` uses recipes, lighting rigs and checks. `model` lets a
@@ -18,16 +19,22 @@ local model build the brief and measures what it made. Both need a running Blend
 
 The numbers measure what can be measured. They do not judge how an asset looks: the saved renders and
 the optional human `review` in each result are for that.
+
+Scene briefs (kind "scene": streets and an island) add staged sequences with previews, a fixed camera, a rebuild to
+prove reproducibility and scene-level checks; see scripts/scene_benchmark.py. Their `visual_review` is kept apart
+from the objective score and stays `unreviewed` until someone looks.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -48,6 +55,16 @@ def briefs() -> dict[str, dict]:
     return {brief["id"]: brief for brief in json.loads(BRIEFS.read_text())["briefs"]}
 
 
+def _scenes():
+    """The scene-level parts, imported when needed so asset and lighting runs do not depend on them."""
+    here = str(Path(__file__).resolve().parent)
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import scene_benchmark
+
+    return scene_benchmark
+
+
 # --- scoring -------------------------------------------------------------------------------------
 
 
@@ -60,6 +77,8 @@ def _within(value: float | None, low: float, high: float, slack: float) -> float
 
 
 def score(brief: dict, metrics: dict) -> dict:
+    if brief["kind"] == "scene":
+        return _scenes().score(brief, metrics)
     criteria = brief["criteria"]
     if brief["kind"] == "asset":
         low, high = criteria["triangles"]
@@ -107,10 +126,13 @@ def validate(paths: list[Path] | None = None) -> list[str]:
     for brief in known.values():
         if brief["kind"] == "asset" and brief["criteria"]["triangles"][0] >= brief["criteria"]["triangles"][1]:
             problems.append(f"{brief['id']}: triangle range is empty")
+        if brief["kind"] == "scene":
+            problems += _scenes().check_brief(brief)
     validator = Draft202012Validator(json.loads(SCHEMA.read_text()))
     for path in paths if paths is not None else sorted(RESULTS.glob("*.json")):
         result = json.loads(path.read_text())
-        problems += [f"{path.name}: {error.message}" for error in validator.iter_errors(result)]
+        shape = [f"{path.name}: {error.message}" for error in validator.iter_errors(result)]
+        problems += shape
         brief = known.get(result.get("brief"))
         if brief is None:
             problems.append(f"{path.name}: unknown brief {result.get('brief')!r}")
@@ -125,9 +147,11 @@ def validate(paths: list[Path] | None = None) -> list[str]:
             continue
         if expected != result.get("score"):
             problems.append(f"{path.name}: score {result.get('score')} differs from the rubric's {expected}")
-        for render in result.get("renders", []):
+        for render in result.get("renders", []) + [p["path"] for p in result.get("previews", [])]:
             if not (BENCH / render).is_file():
                 problems.append(f"{path.name}: missing {render}")
+        if brief["kind"] == "scene" and not shape:  # the scene checks read fields the schema guarantees
+            problems += [f"{path.name}: {problem}" for problem in _scenes().check_result(brief, result, BENCH)]
     return problems
 
 
@@ -151,6 +175,12 @@ def _barrel_radius(z: float) -> float:
 
 def workflow(brief_id: str, variant: str) -> tuple[list[tuple[str, dict]], dict]:
     """Tool calls for a scripted run, and extra arguments for the measurement (readiness exceptions)."""
+    brief = briefs().get(brief_id, {})
+    if brief.get("kind") == "scene":
+        stages = _scenes().sequence(brief, variant)
+        return [call for _, calls in stages for call in calls], {
+            "stages": [(name, len(calls)) for name, calls in stages]
+        }
     if brief_id == "barrel" and variant == "baseline":
         return [
             ("blender_object_create", {"mesh_type": "cylinder", "name": "Barrel", "location": [0, 0, 0.55]}),
@@ -464,11 +494,172 @@ async def measure(brief: dict, extra: dict, label: str) -> tuple[dict, list[str]
     return metrics, renders, blender
 
 
+def _publish(png: Path, name: str) -> str:
+    """Copy a render into the repository as a small JPEG (or the PNG when ffmpeg is missing); returns its path."""
+    RENDERS.mkdir(parents=True, exist_ok=True)
+    if shutil.which("ffmpeg"):
+        target = RENDERS / f"{name}.jpg"
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(png), "-q:v", "4", str(target)], check=True)
+    else:
+        target = RENDERS / f"{name}.png"
+        shutil.copyfile(png, target)
+    return f"renders/{target.name}"
+
+
+async def _render(session, brief: dict, path: Path, *, preview: bool, stage: str | None = None) -> None:
+    """One still of the fixed camera. The blockout is unlit, so its preview is a flat Workbench render of the form."""
+    settings = brief["render"]
+    width, height = settings["preview_resolution" if preview else "resolution"]
+    arguments = {"output_path": str(path), "resolution_x": width, "resolution_y": height}
+    if stage == "blockout":
+        arguments["engine"] = "WORKBENCH"
+    else:
+        arguments |= {
+            "engine": settings["engine"],
+            "samples": settings["preview_samples" if preview else "samples"],
+            "denoise": settings["denoise"],
+            "device": settings["device"],
+        }
+    await _tool(session, "blender_render_still", arguments)
+
+
+async def _build_scene(cb, brief: dict, variant: str, metrics, scratch: Path, label: str, previews: list | None):
+    """Reset, place the fixed camera and run the staged sequence. Previews are taken between stages, unmeasured."""
+    scenes = _scenes()
+    steps: list[str] = []
+    seconds = 0.0
+    await cb.blender_python(scenes.RESET)
+    async with cb.open_session("full", cb.Metrics("fixture", "full")) as helper:
+        await _tool(helper, *scenes.camera_call(brief))
+        async with cb.open_session("full", metrics) as session:
+            for stage, calls in scenes.sequence(brief, variant):
+                started = time.monotonic()
+                for name, arguments in calls:
+                    ok, text = await session.call(name, arguments)
+                    steps.append(name if name != "blender_recipe_run" else f"recipe:{arguments['recipe']}")
+                    if not ok:
+                        raise RuntimeError(f"{label} {stage}: {name} failed: {text[:400]}")
+                seconds += time.monotonic() - started
+                if previews is not None:
+                    png = scratch / f"{label}-{stage}.png"
+                    await _render(helper, brief, png, preview=True, stage=stage)
+                    previews.append({"stage": stage, "path": _publish(png, f"{label}-{stage}")})
+    return steps, round(seconds, 2)
+
+
+async def run_scene(brief: dict, variant: str, options) -> dict:
+    """A scene brief: build (scripted or by a model), preview each stage, render the fixed camera, measure, rebuild."""
+    from importlib.metadata import version
+
+    import context_benchmark as cb
+
+    scenes = _scenes()
+    label = f"{brief['id']}-{variant}"
+    scratch = Path(tempfile.mkdtemp(prefix="scene-benchmark-"))
+    previews: list[dict] = []
+    try:
+        metrics = cb.Metrics(brief["id"], "full")
+        runner, retries, python = "scripted", 0, "recipe-only"
+        if variant == "model":
+            await cb.blender_python(scenes.RESET)
+            where = brief["camera"]
+            prompt = (
+                f"{brief['prompt']} The render camera will be placed for you after you finish, at "
+                f"{where['location']} looking at {where['look_at']}; build for that view."
+            )
+            task = cb.Task(brief["id"], prompt, (), "__result__ = {'finished': True}")
+            started = time.monotonic()
+            outcome = await cb.run_model(task, options.profile, options.budget, options)
+            seconds = round(time.monotonic() - started, 2)
+            metrics.calls, metrics.errors = outcome["calls"], outcome["errors"]
+            context_bytes = outcome["context_bytes"]
+            retries = outcome.get("repeated_failures", 0)
+            steps = [entry.get("tool", "") for entry in outcome["transcript"] if isinstance(entry, dict)][:200]
+            runner = f"{options.model} ({outcome['outcome']})"
+            python = "python-enabled" if options.allow_python else "recipe-only"
+            async with cb.open_session("full", cb.Metrics("fixture", "full")) as helper:
+                await _tool(helper, *scenes.camera_call(brief))
+            manifest = None
+        else:
+            steps, seconds = await _build_scene(cb, brief, variant, metrics, scratch, label, previews)
+            context_bytes = metrics.context_bytes
+            retries = metrics.repeated_failures
+            manifest = json.loads(json.dumps(scenes.manifest(brief, variant)))
+        geometry = await cb.blender_python(scenes.measure_code(brief))
+        final = scratch / f"{label}-final.png"
+        started = time.monotonic()
+        async with cb.open_session("full", cb.Metrics("render", "full")) as helper:
+            await _render(helper, brief, final, preview=False)
+        render_seconds = round(time.monotonic() - started, 2)
+        exposure = await cb.blender_python(scenes.exposure_code(str(final)))
+        blender = await cb.blender_python("__result__ = bpy.app.version_string")
+        reproducible = None
+        if variant != "model":
+            await _build_scene(cb, brief, variant, cb.Metrics(brief["id"], "full"), scratch, label, None)
+            again = await cb.blender_python(scenes.measure_code(brief))
+            reproducible = again["digest"] == geometry["digest"]
+        renders = [_publish(final, f"{label}-final")]
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+    measured = {
+        **{k: geometry[k] for k in ("objects", "triangles", "materials", "material_fraction", "image_fraction")},
+        "image_megapixels": geometry["image_megapixels"],
+        "uv_required": geometry["uv_required"],
+        "uv_fraction": geometry["uv_fraction"],
+        "contact": geometry.get("contact", {"tolerance": 0.0, "groups": {}}),
+        "shore": geometry.get("shore"),
+        "camera": geometry["camera"],
+        "scale": geometry["scale"],
+        "exposure": {k: exposure[k] for k in ("display_mean", "stops", "clipped", "crushed")},
+        "reproducible": reproducible,
+        "digest": geometry["digest"],
+    }
+    settings = brief["render"]
+    result = {
+        "brief": brief["id"],
+        "variant": variant,
+        "kind": "scene",
+        "blender": blender,
+        "server": version("blender-mcp-server"),
+        "runner": runner,
+        "autonomy": {"mode": "autonomous" if variant == "model" else "scripted", "python": python},
+        "calls": metrics.calls,
+        "errors": metrics.errors,
+        "retries": retries,
+        "context_bytes": context_bytes,
+        "runtime_seconds": seconds,
+        "steps": steps,
+        "manifest": manifest,
+        "render_settings": {
+            **{k: settings[k] for k in ("engine", "device", "samples", "denoise")},
+            "resolution": settings["resolution"],
+            "render_seconds": render_seconds,
+        },
+        "metrics": measured,
+        "score": score(brief, measured),
+        "renders": renders,
+        "previews": previews,
+        "render_sha256": {
+            path: hashlib.sha256((BENCH / path).read_bytes()).hexdigest()
+            for path in [*renders, *(item["path"] for item in previews)]
+        },
+        "visual_review": scenes.unreviewed(),
+    }
+    previous = RESULTS / f"{brief['id']}-{variant}.json"
+    if previous.is_file():
+        old = json.loads(previous.read_text()).get("visual_review", {})
+        if old.get("status") == "reviewed" and old.get("final_sha256") == result["render_sha256"][renders[0]]:
+            result["visual_review"] = old  # the same picture that was reviewed
+    return result
+
+
 async def run_brief(brief: dict, variant: str, options) -> dict:
     from importlib.metadata import version
 
     import context_benchmark as cb
 
+    if brief["kind"] == "scene":
+        return await run_scene(brief, variant, options)
     await cb.blender_python(RESET)
     if brief["id"] in FIXTURES:
         await cb.blender_python(FIXTURES[brief["id"]])
