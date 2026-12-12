@@ -64,7 +64,7 @@ Blender 3.6 to 5.x bake with the same settings. EEVEE cannot bake.
 
 Any mask takes `invert` and `breakup` (noise that breaks up its edge, with `amount` and `size`).
 
-- **Presets.** `skin`, `leather`, `weathered_metal`, `painted_metal`, `wood`, `stone` and `fabric` fill the base and layers; values you give override them, and `layers` replaces the preset's layers.
+- **Presets.** `skin`, `leather`, `weathered_metal`, `painted_metal`, `wood`, `stone` and `fabric` fill the base and layers; values you give override them, and `layers` replaces the preset's layers. A base `color` given without a `color_variation` recolors the preset's variation with it, so `fabric` in blue has blue shading, not the preset's red. `skin` colours the lips where the mesh has a `lips` attribute, which the anatomical `humanoid-base-mesh` writes.
 - **Style.** `realistic`, or `stylized`: masks and variation fall into three flat bands and the bump is halved, for hand-painted looks.
 - **Scale and seeds.** With `mapping="object"` sizes are in object units, meters for unscaled objects, so a material keeps its scale across meshes. `seed` offsets every pattern: the same seed gives the same material, and different seeds keep copies from looking identical.
 

@@ -524,7 +524,7 @@ def _pin(registry: Registry, slot: str, selector: Any, spec: dict) -> dict:
     return pinned
 
 
-def _resolved_profile(registry: Registry, chain: list[dict], merge: _Merge) -> None:
+def _resolved_profile(chain: list[dict], merge: _Merge) -> None:
     for record in chain:
         layer = f"profile '{record['id']}'"
         data = record["data"]
@@ -556,7 +556,7 @@ def _apply_template_layers(chain: list[dict], merge: _Merge) -> dict[str, dict]:
 def compile_profile(registry: Registry, profile_id: str, data: dict) -> None:
     """Check that a profile merges with what it extends and names existing resources."""
     merge = _Merge()
-    _resolved_profile(registry, _chain(registry, "profile", None, (profile_id, data)), merge)
+    _resolved_profile(_chain(registry, "profile", None, (profile_id, data)), merge)
     for slot, selector in data.get("resources", {}).items():
         _pin(registry, slot, selector, {})
 
@@ -586,7 +586,7 @@ def compile_plan(
     profiles = _chain(registry, "profile", profile_ref)
 
     merge = _Merge()
-    _resolved_profile(registry, profiles, merge)
+    _resolved_profile(profiles, merge)
     slots = _apply_template_layers(templates, merge)
 
     # The asset layer: overrides are explicit, checked against locks and recorded.

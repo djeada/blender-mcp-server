@@ -39,7 +39,6 @@ MAX_PARALLEL_RUNS = 2
 MAX_RESULT_BYTES = 16 * 1024
 MAX_EVIDENCE_FILES = 8
 BUSY_RETRIES = 60
-FINISHED = ("succeeded", "failed", "cancelled", "interrupted")
 RESUMABLE = ("failed", "cancelled", "interrupted")
 SCENE_STEPS = ("recipe", "command", "material")
 DELIVERY_STEPS = ("export", "render", "save")

@@ -52,11 +52,16 @@ The implementation is split by responsibility:
 | `runtime.py` | Compose settings, dispatch, script execution, jobs, and server lifecycle |
 | `settings.py`, `paths.py`, `auth.py` | Preferences, file-access policy, and token authentication |
 | `commands.py` | One command registry defining handlers, validators, undo behavior, and worker-thread eligibility |
-| `scene.py`, `objects.py`, `mesh.py`, `capture.py`, `materials.py`, `pbr.py`, `shader_graph.py`, `material_diagnostics.py`, `material_preview.py`, `images.py`, `rigs.py`, `camera.py`, `lighting.py`, `animation.py`, `collections.py`, `rendering.py` | Blender operations grouped by feature |
+| `scene.py`, `project.py`, `objects.py`, `modifiers.py`, `placement.py`, `collections.py`, `mesh.py`, `history.py`, `batch.py` | Scene, file, object and mesh operations |
+| `materials.py`, `material_slots.py`, `pbr.py`, `shader_graph.py`, `material_diagnostics.py`, `material_preview.py`, `images.py`, `image_stats.py` | Materials, textures and their checks |
+| `camera.py`, `lighting.py`, `lighting_report.py`, `rigs.py`, `world.py`, `color_management.py` | Cameras, lights, lighting rigs, the world and exposure |
+| `animation.py`, `capture.py`, `rendering.py`, `importing.py` | Timeline and keyframes, viewport captures, renders, exports and imports |
+| `pipeline.py`, `headless_runner.py` | Build steps of asset pipelines and the entry point of background Blender |
 | `execution.py`, `jobs.py` | Shared script-source checks, execution, output capture, cancellation, and job status |
 | `transport.py` | TCP framing and the main-thread request queue |
 | `ui.py` | Blender preferences, panel, operators, and registration |
-| `models.py`, `geometry.py` | Dependency-free parameter validation and primitive vertex/face data |
+| `models.py`, `geometry.py`, `paging.py` | Dependency-free parameter validation, primitive vertex/face data and paged listings |
+| `protocol.py`, `policy.py` | The wire contract and the file-access and network policy, shared with the server |
 
 Each runtime owns its mutable settings, job table, and last-execution status.
 Feature handlers do not import the UI, transport, or add-on entrypoint. The
@@ -107,23 +112,25 @@ thread through a `bpy.app.timers` queue.
 }
 ```
 
-## Tool Namespaces
+## Tool Names
 
-| Namespace | Description |
+Tools are named `blender_<area>_<action>`. [docs/tools.md](tools.md) lists every one with its arguments.
+
+| Prefix | Description |
 |---|---|
-| `blender.scene.*` | Scene info, object listing |
-| `blender.object.*` | Create, transform, delete objects |
-| `blender.material.*` | Create, assign, modify materials |
-| `blender.camera.*` | Create and configure cameras |
-| `blender.light.*` | Create and configure lights |
-| `blender.timeline.*` | Query and change the timeline |
-| `blender.keyframe.*` | Insert, inspect, and remove transform keyframes |
-| `blender.collection.*` | Create, rename, and organize collections |
-| `blender.render.*` | Render stills and animations |
-| `blender.export.*` | Export to glTF, OBJ, FBX |
-| `blender.history.*` | Undo/redo operations |
-| `blender.python.*` | Execute Python scripts (sync and async) |
-| `blender.job.*` | Query, cancel, and list async jobs |
+| `blender_status`, `blender_scene_*`, `blender_project_*` | Bridge state, scene info, object listing, batches, and saving, opening and reverting the file |
+| `blender_object_*`, `blender_collection_*`, `blender_mesh_inspect` | Create, transform, parent and delete objects, modifiers, collections, mesh checks |
+| `blender_material_*`, `blender_shader_graph_*` | Materials, slots, textures, previews, diagnostics and node graphs |
+| `blender_camera_*`, `blender_light_*`, `blender_lighting_*`, `blender_world_*`, `blender_color_management_set` | Cameras, lights, lighting rigs and reports, the world and exposure |
+| `blender_timeline_*`, `blender_keyframe_*` | The timeline and transform keyframes |
+| `blender_view_capture`, `blender_render_*` | Viewport captures and rendered stills and animations |
+| `blender_import_file`, `blender_export_*` | Model import, and export to glTF, OBJ and FBX |
+| `blender_history_*` | Undo and redo |
+| `blender_python_*`, `blender_job_*` | Python scripts (sync and async) and their jobs |
+| `blender_recipe_*`, `blender_guide_*`, `blender_workflow` | The recipe catalog, the offline guides and staged workflows |
+| `blender_pipeline_*` | Asset projects, their library and runs |
+
+On the wire the add-on's commands use dotted names such as `scene.list_objects`.
 
 ## Python Script Execution
 

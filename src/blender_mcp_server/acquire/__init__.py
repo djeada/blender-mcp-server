@@ -31,7 +31,6 @@ if TYPE_CHECKING:
     from blender_mcp_server.shared import policy
 
 SIDECAR = "acquired.json"
-DEFAULT_LIMIT = 10
 PROVIDERS = ("polyhaven", "manifest")
 
 
@@ -130,7 +129,7 @@ def acquire(
         return held
 
     directory = _cache_dir(registry, source.name, asset, resolution, fmt)
-    cached = None if provider == "manifest" else _read_sidecar(directory, configured)
+    cached = None if provider == "manifest" else _read_sidecar(directory)
     if cached is not None:
         resolved, files, origin = cached
         _require_accepted(resolved["license"], accept_license, configured)
@@ -323,9 +322,7 @@ def _write_sidecar(directory: Path, provenance: dict[str, Any], files: dict[str,
     os.replace(staged, directory / SIDECAR)
 
 
-def _read_sidecar(
-    directory: Path, configured: policy.Policy
-) -> tuple[dict[str, Any], dict[str, dict[str, Any]], str] | None:
+def _read_sidecar(directory: Path) -> tuple[dict[str, Any], dict[str, dict[str, Any]], str] | None:
     """A previous acquisition whose files are all still intact, so no network is needed."""
     path = directory / SIDECAR
     if not path.is_file():

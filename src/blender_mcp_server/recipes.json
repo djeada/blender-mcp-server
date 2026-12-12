@@ -4604,11 +4604,14 @@
       "id": "face-parts",
       "file": "face_parts.py",
       "category": "characters",
-      "title": "Eyes and eyebrows",
-      "description": "Add separate eyes and eyebrows to a humanoid from its landmarks, parented to the head bone when rigged.",
+      "title": "Eyes, lids, lashes and eyebrows",
+      "description": "Add eyes that can turn, lids that can blink, lashes and strand eyebrows to a humanoid from its landmarks, parented to the head bone when rigged.",
       "tags": [
         "face",
         "eyes",
+        "eyelids",
+        "blink",
+        "gaze",
         "brows",
         "character",
         "humanoid"
@@ -4628,11 +4631,13 @@
               "type": "string",
               "enum": [
                 "eyes",
+                "lids",
+                "lashes",
                 "brows"
               ]
             },
             "minItems": 1,
-            "maxItems": 2,
+            "maxItems": 4,
             "default": [
               "eyes"
             ],
@@ -4691,15 +4696,392 @@
         "Adds mesh objects and materials, parented to the head bone or to the figure"
       ],
       "prerequisites": [
-        "fit_to from humanoid-base-mesh, best with body anatomical; finish shaping it first"
+        "fit_to from humanoid-base-mesh, best with body anatomical; finish shaping it and assign its skin material first"
       ],
       "examples": [
         {
           "fit_to": "Orc",
           "parts": [
             "eyes",
+            "lids",
             "brows"
           ]
+        }
+      ],
+      "version": 3,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-clothing",
+      "file": "humanoid_clothing.py",
+      "category": "characters",
+      "title": "Dress a rigged humanoid",
+      "description": "Make a T-shirt, long-sleeved shirt, trousers, shorts or shoes from the body's own surface, with its bone weights, so the garment bends exactly as the body does.",
+      "tags": [
+        "clothing",
+        "clothes",
+        "shirt",
+        "tshirt",
+        "trousers",
+        "shorts",
+        "shoes",
+        "garment",
+        "character",
+        "humanoid",
+        "dress"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Rigged humanoid mesh to dress"
+          },
+          "garment": {
+            "type": "string",
+            "enum": [
+              "tshirt",
+              "long_sleeve",
+              "trousers",
+              "shorts",
+              "shoes"
+            ],
+            "description": "What to make"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; default <fit_to>_<Garment>"
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB"
+          },
+          "offset": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.05,
+            "description": "Gap between skin and cloth, meters; default by garment"
+          },
+          "loose": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.7,
+            "description": "Shirts: 0 follows the body, 1 hangs straight from the chest"
+          },
+          "hide_body": {
+            "type": "boolean",
+            "default": true,
+            "description": "Mask the skin under the garment so it cannot poke through"
+          }
+        },
+        "required": [
+          "fit_to",
+          "garment"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "garment",
+          "material",
+          "vertices",
+          "faces",
+          "hidden_vertices",
+          "notes"
+        ],
+        "properties": {
+          "object": {},
+          "garment": {},
+          "material": {},
+          "vertices": {},
+          "faces": {},
+          "hidden_vertices": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a mesh object and a material; with hide_body, a vertex group and a Mask modifier on the figure"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh (body anatomical), rigged with humanoid-rig and in its rest pose"
+      ],
+      "examples": [
+        {
+          "fit_to": "Orc",
+          "garment": "trousers"
+        }
+      ],
+      "version": 2,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-hair",
+      "file": "humanoid_hair.py",
+      "category": "characters",
+      "title": "Strand hair for a humanoid",
+      "description": "Grow hair on a humanoid's scalp as hair curves, inside a natural hairline and gathered in tufts: a crop, a buzz cut or swept back. Follows the head bone when rigged.",
+      "tags": [
+        "hair",
+        "hairstyle",
+        "strands",
+        "curves",
+        "scalp",
+        "haircut",
+        "character",
+        "humanoid",
+        "head"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Humanoid mesh in its rest pose"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "crop",
+              "buzz",
+              "swept"
+            ],
+            "default": "crop",
+            "description": "crop: short sides, textured top; buzz: millimetres all over; swept: longer, combed back"
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 3,
+            "default": 1,
+            "description": "Multiplies the style's lengths"
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Hair colour, linear RGB; default dark brown"
+          },
+          "strands": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 150000,
+            "default": 40000,
+            "description": "Number of strands"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Which strands and tufts"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; default <fit_to>_Hair"
+          }
+        },
+        "required": [
+          "fit_to"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "style",
+          "strands",
+          "points",
+          "material",
+          "attached_to",
+          "notes"
+        ],
+        "properties": {
+          "object": {},
+          "style": {},
+          "strands": {},
+          "points": {},
+          "material": {},
+          "attached_to": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a Curves object and a material; parents it to the head bone or the figure"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh in its rest pose; rig it first so the hair follows the head"
+      ],
+      "examples": [
+        {
+          "fit_to": "Orc",
+          "style": "crop"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-motion",
+      "file": "humanoid_motion.py",
+      "category": "characters",
+      "title": "Walk, run, jump or idle animation",
+      "description": "Key a walk, run, jump or idle on a humanoid rig from measured gait: planted feet, swinging arms, turning trunk, level head, and eyes that glance and blink.",
+      "tags": [
+        "animation",
+        "walk",
+        "run",
+        "jump",
+        "idle",
+        "cycle",
+        "gait",
+        "locomotion",
+        "blink",
+        "gaze",
+        "character",
+        "humanoid",
+        "keyframes"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature with humanoid bone names"
+          },
+          "motion": {
+            "type": "string",
+            "enum": [
+              "walk",
+              "run",
+              "jump",
+              "idle"
+            ],
+            "default": "walk",
+            "description": "Which movement to key"
+          },
+          "cycles": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 2,
+            "description": "Strides, jumps or idle periods"
+          },
+          "cycle_frames": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 400,
+            "description": "Frames in one cycle; default by motion and frame rate"
+          },
+          "frame_start": {
+            "type": "integer",
+            "default": 1,
+            "description": "First frame of the action"
+          },
+          "travel": {
+            "type": "boolean",
+            "default": false,
+            "description": "walk, run: move the root forward by what the planted feet cover"
+          },
+          "distance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "default": 0,
+            "description": "jump: meters covered in the air"
+          },
+          "energy": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 1.5,
+            "default": 1,
+            "description": "Multiplies the swing of legs, arms and trunk"
+          },
+          "gaze": {
+            "type": "boolean",
+            "default": true,
+            "description": "Glance with eyes and head, and blink"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0,
+            "description": "Varies the glances"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Replace existing animation of the rig and its eyes"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "motion",
+          "action",
+          "frame_start",
+          "frame_end",
+          "cycle_frames",
+          "distance",
+          "animated",
+          "loops",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "motion": {},
+          "action": {},
+          "frame_start": {},
+          "frame_end": {},
+          "cycle_frames": {},
+          "distance": {},
+          "animated": {},
+          "loops": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds an action to the armature and to its eye and lid objects; sets pose bones to quaternion rotation"
+      ],
+      "prerequisites": [
+        "Rig from humanoid-rig without IK; eyes and lids from face-parts for gaze"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig",
+          "motion": "walk",
+          "cycles": 2
         }
       ],
       "version": 1,
@@ -4748,7 +5130,7 @@
               "minItems": 3,
               "maxItems": 3
             },
-            "description": "Object-space points on the surface; one point is a dab"
+            "description": "Object-space points; one is a dab"
           },
           "radius": {
             "type": "number",
@@ -4770,7 +5152,7 @@
           },
           "strength": {
             "type": "number",
-            "description": "Height for draw, inflate, crease (negative carves); 0-1 for flatten, smooth; multiplier for grab"
+            "description": "Height (negative carves); 0-1 for flatten, smooth; multiplier for grab"
           },
           "direction": {
             "type": "array",
@@ -4808,6 +5190,19 @@
             "maxItems": 64,
             "description": "0-1 values along the path"
           },
+          "taper": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1
+            },
+            "description": "Radius multipliers along the path"
+          },
+          "curve": {
+            "type": "boolean",
+            "description": "Round the path's corners"
+          },
           "distance": {
             "type": "string",
             "enum": [
@@ -4815,7 +5210,7 @@
               "straight"
             ],
             "default": "surface",
-            "description": "Reach along the surface or through space"
+            "description": "Along the surface or through space"
           },
           "symmetry": {
             "type": "string",
@@ -4851,7 +5246,7 @@
               "apply"
             ],
             "default": "shape_key",
-            "description": "Write a layer or move vertices"
+            "description": "Layer or move vertices"
           },
           "layer": {
             "type": "string",
@@ -4867,7 +5262,7 @@
               "basis"
             ],
             "default": "mix",
-            "description": "mix: the shape you see; basis: ignore shape keys"
+            "description": "basis ignores shape keys"
           },
           "dry_run": {
             "type": "boolean",
@@ -4955,7 +5350,7 @@
           "symmetry": "x"
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {

@@ -8,7 +8,7 @@ Tested on Blender 3.6, 4.5 and 5.0 in CI and 5.1 locally, through the bridge and
 
 | Operation | How | Notes |
 |---|---|---|
-| Draw, carve, inflate, crease, grab, flatten, smooth | `sculpt-stroke` | Along a 3D path, with pressure and symmetry, into a layer |
+| Draw, carve, inflate, crease, grab, flatten, smooth | `sculpt-stroke` | Along a straight or curved 3D path, with pressure, taper and symmetry, into a layer |
 | Preview, merge, commit, discard | `sculpt-layer` | Layers are relative shape keys |
 | Measure and probe before sculpting | `sculpt-analyze` | Read-only: density, parts, curvature, thickness, regions, landmarks |
 | Local subdivision, dense working copy | `sculpt-refine` | To a target edge length within a face budget |
@@ -29,7 +29,7 @@ Tested on Blender 3.6, 4.5 and 5.0 in CI and 5.1 locally, through the bridge and
 
 1. **Analyze** with `sculpt-analyze`. `edge_length` says how fine a brush the mesh can carry (aim for a radius of at least three edges), `components` which surfaces are separate, and `convex`, `concave`, `regions` and `landmarks` where things are. Pass `points` to snap rough coordinates onto the surface.
 2. **Plan** large forms first: grab and inflate, then draw, then crease. Decide a layer for each feature, and call `sculpt-refine` where detail needs more vertices.
-3. **Sculpt** one stroke at a time with `sculpt-stroke`. `dry_run` reports reach and quality without changing anything.
+3. **Sculpt** one stroke at a time with `sculpt-stroke`. `dry_run` reports reach and quality without changing anything. `curve=true` bends the path into a smooth curve through its points, so three or four points draw a brow or a lip without corners. `taper` multiplies the radius along the path as `pressure` multiplies the effect: `[0.2, 1, 0.2]` is a spindle, like a muscle.
 4. **Inspect** the result's `quality` and `warnings`, then look at it with `blender_view_capture` from at least two views.
 5. **Refine**: lower a layer with `sculpt-layer` `set`, discard what did not work, and `commit` what did.
 

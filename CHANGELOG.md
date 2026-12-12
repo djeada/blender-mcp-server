@@ -8,6 +8,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- `humanoid-motion` recipe: a walk, run, jump or idle keyed on a humanoid rig from measured gait. The hips are placed
+  so the lower foot always touches the ground; with `travel` the root advances by what the planted foot covers, so
+  feet do not slide. Arms swing against the legs, the chest turns against the hips, the eyes glance, the head follows
+  and the lids blink. A jump stays in the air for as long as gravity allows for its height.
+- `humanoid-hair` recipe: strand hair as a Curves object, 40,000 strands inside a natural hairline, laid away from a
+  whorl and gathered in tufts, as a crop, a buzz cut or swept back. It follows the head bone.
+- `humanoid-clothing` recipe: T-shirt, long-sleeved shirt, trousers, shorts and shoes made from the
+  body's own surface with its bone weights, so a garment bends exactly as the body does. Hems are straight, and a
+  Mask modifier hides the skin underneath.
+- `sculpt-stroke` takes `curve` (a smooth curve through the path's points) and `taper` (radius multipliers along
+  the path, for strokes that start or end narrow).
+- `scripts/render_showcase.py walk`, `portrait` and `jump` render the new README animations.
+
 - Asset pipelines (#66-#69): a project directory with a SQLite registry of resources, art-direction profiles,
   versioned templates, assets and runs. Templates mandate materials and textures by version and hash, lock settings,
   record overrides and compile to a checked build plan of reviewed recipes, typed actions, quality gates and review
@@ -49,6 +62,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `model` mode accepts scene briefs, but no autonomous scene result is committed. See `docs/benchmarks.md`.
 
 ### Changed
+- The anatomical `humanoid-base-mesh` has a rebuilt figure: a head built as one egg (the hull of skull, brow,
+  cheekbones, jaw corners and chin) with the eyes at half its height, about seven and a half heads to the body,
+  wider shoulders, a trunk that ends below the hip joints, fuller arms, a rib cage and waist with a side profile, larger
+  pectorals and glutes, collarbones, kneecaps, calf heads and ankle bones, a nose with wings and nostrils, lips with a
+  clean seam, ears that lie close to the head, and open eyelids around an eyeball surface. The head is remeshed on a
+  grid 1.7 times finer than the body's, so the face holds at every `detail`; faces grow by about a fifth. The
+  `eye.L/R` landmarks are now the eyeball centres, and a `lips` attribute marks the lips.
+- `face-parts` makes two eyeballs that turn (`<prefix>_Eye.L/.R`, replacing `_Eyes` and `_Irises`) with a
+  material that draws pupil, iris and white, optional `lids` that blink, `lashes` that frame the eye, and brows of
+  fine strands instead of a tube.
+- `layered-material`: the `skin` preset is less glossy, has finer pores and colours the lips; a base `color` given
+  without a `color_variation` now recolors the preset's variation instead of keeping the preset's hue.
+- The README showcase replaces the bronze pose animation with a person walking a night street, a portrait and a jump.
 - The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.1 KB (full, 83 tools).
 - The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
 - The policy file accepts `allow_network`, `network_hosts`, `allowed_licenses`, `max_download_bytes` and
@@ -56,6 +82,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - Whole-scene briefs select the scene workflow even when they mention modeling, textures and lighting (#92).
+- `humanoid-base-mesh` (anatomical): a limb pointing nearly straight down had the width and depth of its muscle
+  volumes swapped, which could weld heavy thighs together.
+
+### Removed
+- Unused constants and parameters in the add-on, the acquisition and pipeline packages and a benchmark script.
 
 ## [0.4.0] — 2026-12-07
 

@@ -23,7 +23,6 @@ from .protocol import BridgeError, MissingResourceError, UnsupportedError
 if TYPE_CHECKING:
     from .paths import PathPolicy
 
-MIN_RESOLUTION, MAX_RESOLUTION = 64, 1024
 MAX_VIEWS = 6
 MAX_MEMBERS = 5_000
 MAX_LISTED_EXCLUSIONS = 20

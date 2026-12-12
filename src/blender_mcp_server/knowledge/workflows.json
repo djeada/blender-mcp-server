@@ -312,7 +312,7 @@
       "stages": [
         {"id": "prepare", "goal": "Check the mesh: applied scale, separate rigid parts, loops at joints.", "guides": ["rigging#use-when", "rigging#pitfalls"], "actions": ["blender_mesh_inspect", "blender_view_capture"], "checkpoint": "You know which parts bend and which move rigidly.", "recipes": ["apply-transforms"]},
         {"id": "bind", "goal": "Build the skeleton and bind: humanoid-base-mesh bodies, any other mesh, or a vehicle's wheels.", "guides": ["rigging#tradeoffs"], "actions": ["blender_view_capture"], "checkpoint": "Every vertex is weighted and the rest pose is unchanged.", "recipes": ["armature-rig", "humanoid-rig", "wheel-rig"]},
-        {"id": "test", "goal": "Pose each joint and inspect weights.", "guides": ["rigging#checks"], "actions": ["blender_view_capture", "blender_keyframe_add"], "checkpoint": "Joints keep their volume and nothing unrelated moves.", "recipes": ["rig-inspect", "rig-pose-test"]}
+        {"id": "test", "goal": "Pose each joint and inspect weights.", "guides": ["rigging#checks"], "actions": ["blender_view_capture", "blender_keyframe_add"], "checkpoint": "Joints keep their volume and nothing unrelated moves.", "recipes": ["rig-inspect", "rig-pose-test", "humanoid-motion"]}
       ]
     },
     {
