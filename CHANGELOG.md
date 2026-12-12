@@ -74,7 +74,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   fine strands instead of a tube.
 - `layered-material`: the `skin` preset is less glossy, has finer pores and colours the lips; a base `color` given
   without a `color_variation` now recolors the preset's variation instead of keeping the preset's hue.
-- The README showcase replaces the bronze pose animation with a person walking a night street, a portrait and a jump.
+- The README is rewritten: it leads with a person walking a night street, a portrait, a jump and two stills, and is
+  about half as long. The setup details, the rig animations and the guidance text moved to the pages under `docs/`.
+- The README links images and pages by relative path, so it reads right on every branch and fork;
+  `hatch-fancy-pypi-readme` points the copy published to PyPI at the repository.
 - The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.1 KB (full, 83 tools).
 - The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
 - The policy file accepts `allow_network`, `network_hosts`, `allowed_licenses`, `max_download_bytes` and

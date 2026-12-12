@@ -1,12 +1,12 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-fancy-pypi-readme"]
 build-backend = "hatchling.build"
 
 [project]
 name = "blender-mcp-server"
 version = "0.4.0"
 description = "MCP server for controlling Blender via AI assistants"
-readme = "README.md"
+dynamic = ["readme"]
 license = "MIT"
 requires-python = ">=3.10"
 authors = [
@@ -112,6 +112,22 @@ only-include = [
 ]
 sources = {"src" = "", "addon" = "blender_mcp_server/_addon", "examples/library" = "blender_mcp_server/_recipes"}
 dev-mode-dirs = [".", "src"]
+
+# The README links images and pages by relative path, so it reads right on every branch and fork.
+# PyPI cannot resolve those, so the published copy points at the repository instead.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.fragments]]
+path = "README.md"
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="(docs/[^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/djeada/blender-mcp-server/main/\1"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?://|#)([^)]+)\)'
+replacement = '](https://github.com/djeada/blender-mcp-server/blob/main/\1)'
 
 [tool.hatch.build.targets.sdist]
 include = [
