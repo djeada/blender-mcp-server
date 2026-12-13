@@ -4,7 +4,9 @@ Each variant is its own mesh with the origin at the middle of its flat base (Z =
 scatter-on-surface can plant it directly. The same seed always builds the same rocks.
 
 Args:
-    name (str): Collection name and object prefix; neither may exist. Default: Rock
+    name (str): Collection name and object prefix; neither may exist unless on_exists is replace. Default: Rock
+    on_exists (str): error, or replace: remove the rocks this recipe made under that name and build again. Things
+        added to the collection since stay. Default: error
     location (list[float]): Where the first rock stands. Default: [0, 0, 0]
     variants (int): Different rocks, 1 to 12, placed in a row along X. Default: 4
     style (str): boulder (rounded, weathered), angular (fractured planes) or layered (strata, as in sandstone and
@@ -26,6 +28,9 @@ are better for close foreground shots: import them with blender_import_file and 
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
+import array
+import hashlib
+import json
 import math
 import random
 
@@ -37,6 +42,137 @@ from mathutils import Matrix, Vector, noise
 LODS = {"hero": (5, 8000), "mid": (4, 2000), "distant": (3, 500)}
 STYLES = ("boulder", "angular", "layered")
 MATERIAL = "Rock_Procedural"
+
+
+OWNER = "mcp_recipe"  # custom property on what a recipe makes: {recipe, run, sig}
+UNSTABLE = {"location", "width", "height", "dimensions", "select", "hide", "show_options", "show_preview"}
+UNSTABLE |= {"show_texture", "width_hidden", "show_expanded", "is_active", "is_override_data", "color_ramp"}
+
+
+def run_hash(params):
+    """Same arguments, same hash. on_exists says what to do with old output; it is not part of what is built."""
+    spec = {key: value for key, value in params.items() if key != "on_exists"}
+    return hashlib.sha1(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def read_on_exists(params, allowed=("error", "replace")):
+    mode = params.get("on_exists", "error")
+    if mode not in allowed:
+        raise ValueError(f"on_exists must be one of {', '.join(allowed)}")
+    return mode
+
+
+def plain(value):
+    if isinstance(value, float):
+        return round(value, 5)
+    if isinstance(value, (bool, int, str)):
+        return value
+    try:
+        items = [plain(entry) for entry in value]
+    except TypeError:
+        return str(value)
+    return sorted(items, key=str) if isinstance(value, set) else items
+
+
+def settings_of(struct):
+    """The plain settings of a modifier or node: numbers, flags, names and vectors, not links to other data."""
+    return [
+        (prop.identifier, plain(getattr(struct, prop.identifier)))
+        for prop in struct.bl_rna.properties
+        if prop.identifier != "rna_type"
+        and prop.identifier not in UNSTABLE
+        and prop.type not in ("POINTER", "COLLECTION")
+    ]
+
+
+def edit_signature(item):
+    """A fingerprint of what a recipe made, so that a later edit is noticed: a mesh's shape and modifiers, or a
+    material's nodes, settings and links. Where an object stands is not an edit."""
+    digest = hashlib.sha1()
+    if isinstance(item, bpy.types.Object) and item.type == "MESH":
+        points = array.array("f", bytes(12 * len(item.data.vertices)))
+        item.data.vertices.foreach_get("co", points)
+        digest.update(points.tobytes())
+        digest.update(str(len(item.data.polygons)).encode())
+        for modifier in item.modifiers:
+            digest.update(repr(settings_of(modifier)).encode())
+    elif isinstance(item, bpy.types.Material) and item.node_tree is not None:
+        tree = item.node_tree
+        for node in sorted(tree.nodes, key=lambda entry: entry.name):
+            digest.update(repr(settings_of(node)).encode())
+            for socket in node.inputs:
+                if hasattr(socket, "default_value") and not socket.is_linked:
+                    digest.update(repr(plain(socket.default_value)).encode())
+            ramp = getattr(node, "color_ramp", None)
+            if ramp is not None:
+                digest.update(repr([(plain(e.position), plain(e.color)) for e in ramp.elements]).encode())
+        links = [
+            (k.from_node.name, k.from_socket.identifier, k.to_node.name, k.to_socket.identifier) for k in tree.links
+        ]
+        digest.update(repr(sorted(links)).encode())
+    return digest.hexdigest()[:12]
+
+
+def mark_owned(item, recipe, params):
+    item[OWNER] = {"recipe": recipe, "run": run_hash(params), "sig": edit_signature(item)}
+
+
+def earlier_output(recipe, found):
+    """Check that what holds the requested names is this recipe's own output and has not been edited since.
+
+    `found` lists (kind, datablock) pairs, kind being object, material or collection. Raises, changing nothing,
+    when one is someone else's or has been changed."""
+    for kind, item in found:
+        record = item.get(OWNER)
+        if record is None or record.get("recipe") != recipe:
+            raise ValueError(
+                f"The {kind} '{item.name}' was not made by {recipe}, so on_exists replace leaves it alone; "
+                "delete it yourself or choose another name"
+            )
+        if kind != "collection" and record.get("sig") != edit_signature(item):
+            raise ValueError(
+                f"The {kind} '{item.name}' was edited after {recipe} made it, so on_exists replace keeps it; "
+                "delete it yourself or choose another name"
+            )
+    return found
+
+
+def drop_object(obj):
+    data = obj.data
+    bpy.data.objects.remove(obj)
+    if isinstance(data, bpy.types.Mesh) and data.users == 0:
+        bpy.data.meshes.remove(data)
+
+
+def remove_earlier(found):
+    """Delete output that earlier_output approved. A collection loses only the objects its recipe placed (they carry
+    mcp_run) and stays, to be built into again, when someone put something else in it.
+
+    Returns what was removed, what was kept, and the collections to reuse by name."""
+    removed, kept, reuse = [], [], {}
+    for kind, item in found:
+        if kind == "collection":
+            made = [obj for obj in item.objects if obj.get("mcp_run") is not None or obj.get(OWNER) is not None]
+            for obj in made:
+                drop_object(obj)
+            removed.append(f"{len(made)} objects of collection '{item.name}'")
+            if item.objects or item.children:
+                kept.append(f"collection '{item.name}': it also holds {len(item.objects)} item(s) added later")
+                reuse[item.name] = item
+            else:
+                bpy.data.collections.remove(item)
+            continue
+        removed.append(f"{kind} '{item.name}'")
+        if kind == "object":
+            drop_object(item)
+        else:
+            bpy.data.materials.remove(item)
+    return removed, kept, reuse
+
+
+def replaced_report(outcome):
+    removed, kept, _ = outcome
+    return {"replaced": {"removed": removed, "kept": kept}} if removed or kept else {}
 
 
 def number(value, label, low, high):
@@ -125,8 +261,16 @@ def triangle_count(mesh):
 
 def build(params):
     name = params.get("name") or "Rock"
-    if name in bpy.data.collections or any(item.name.startswith(f"{name}_") for item in bpy.data.objects):
-        raise ValueError(f"'{name}' is already used by a collection or by objects named {name}_*")
+    mode_on_exists = read_on_exists(params)
+    taken = [("collection", bpy.data.collections[name])] if name in bpy.data.collections else []
+    inside = set(taken[0][1].objects) if taken else set()
+    taken += [("object", item) for item in bpy.data.objects if item.name.startswith(f"{name}_") and item not in inside]
+    if taken and mode_on_exists == "error":
+        raise ValueError(
+            f"'{name}' is already used by a collection or by objects named {name}_*; choose another name, delete "
+            "them or pass on_exists replace"
+        )
+    earlier = earlier_output("rock-variants", taken)
     location = params.get("location", [0, 0, 0])
     if not isinstance(location, (list, tuple)) or len(location) != 3:
         raise ValueError("location must be three numbers")
@@ -149,8 +293,12 @@ def build(params):
 
     created_material = MATERIAL not in bpy.data.materials
     material = rock_material()
-    collection = bpy.data.collections.new(name)
-    bpy.context.scene.collection.children.link(collection)
+    replaced = remove_earlier(earlier)
+    collection = replaced[2].get(name)  # kept because someone added to it: the rocks go back in
+    if collection is None:
+        collection = bpy.data.collections.new(name)
+        bpy.context.scene.collection.children.link(collection)
+    made_objects = []
     variants, cursor, triangles = [], 0.0, 0
     try:
         for index in range(count):
@@ -183,6 +331,8 @@ def build(params):
             mesh.materials.append(material)
             obj = bpy.data.objects.new(label, mesh)
             collection.objects.link(obj)
+            obj["mcp_run"] = run_hash(params)
+            made_objects.append(obj)
             cursor += half
             obj.location = (location[0] + cursor, location[1], location[2])
             cursor += half + 0.25 * size
@@ -207,18 +357,21 @@ def build(params):
                 }
             )
     except Exception:
-        for item in list(collection.objects):
+        for item in made_objects:
             mesh = item.data
             bpy.data.objects.remove(item)
             bpy.data.meshes.remove(mesh)
-        bpy.data.collections.remove(collection)
+        if not collection.objects and not collection.children:
+            bpy.data.collections.remove(collection)
         if created_material:
             bpy.data.materials.remove(material)
         raise
+    mark_owned(collection, "rock-variants", params)
     return {
         "collection": collection.name,
         "variants": variants,
         "triangles": triangles,
+        **replaced_report(replaced),
         "material": material.name,
         "lod": lod,
         "style": style,

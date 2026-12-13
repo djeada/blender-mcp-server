@@ -188,6 +188,25 @@ Two things went wrong while building this and are why the checks are written as 
 - The island is a height grid with no overhangs, and the water and sky are shading approximations (see [Landscapes](landscapes.md)).
 - Only these three briefs exist. They cover one camera each and say nothing about other angles, times of day or Blender versions other than 5.1.1.
 
+## Baked sky against live clouds
+
+Volumetric clouds are the most expensive thing in a sea-level island shot, and they are paid for again on every frame of an animation. `sky-bake` renders the sky and the clouds once into an equirectangular picture that camera rays show, and the clouds are then hidden from rendering. The test scene is a 300 m island (`terrain`, `terrain-material`), an animated ocean, one palm, a `sky-weather` sky and a `cloud-layer` cumulus layer (20 km × 7 km, 500 m thick, 9 km away), seen by a 28 mm camera and rendered with Cycles on the CPU at 960 × 540, 32 samples and denoising. The same three frames (1, 9 and 17) are timed in both runs. Measured on Blender 5.1.1; [full data](benchmarks/sky-bake.json).
+
+| | Seconds per frame (3 frames) | Mean |
+|---|---|---:|
+| Live cloud volume | 26.56, 26.68, 26.3 | 26.51 |
+| Baked sky picture | 6.59, 6.4, 6.32 | 6.44 |
+
+The baked frame costs 24% of the live one (4.12× faster). The bake itself took 14.86 s at 2048 × 1024 and 32 samples, wrote a 1.1 MB EXR and needed an estimated 224 MB of buffers, so it paid for itself on the first frame. A 48-frame animation takes about 324 s that way and about 1272 s with live volumes. The last live and baked frames were compared by eye and by the sky: over the top 18% of the picture the mean display value is 0.400 live and 0.400 baked, and the mean absolute difference per pixel is 0.004.
+
+This is one machine and one scene, and the ratio depends on how much of the frame the clouds fill and on the volume settings. The absolute times will differ on another computer; compare the two rows. Reproduce it with:
+
+```sh
+blender -b --factory-startup --python scripts/sky_bake_benchmark.py -- --out sky-bake-benchmark.json
+```
+
+The first version of this benchmark exposed two defects in `sky-bake`, now fixed and covered by tests: the bake camera kept Blender's 100 m clip end, so clouds kilometres away were missing from the picture, and a sun lamp that was not listed left the baked clouds lit by the sky alone (the recipe now says so in its notes).
+
 ## Sculpting
 
 `scripts/sculpt_benchmark.py` checks organic forms, surface isolation and smoothing shrinkage. See [Sculpting through data](sculpting.md#benchmark).

@@ -11,7 +11,7 @@ import pytest
 
 from blender_mcp_server.shared import protocol
 from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
-from tests.integration.test_mesh_recipes import _python, _run
+from tests.integration.test_mesh_recipes import _python, _rejected, _run
 
 # A flat ground, a tall pole and a camera straight above them, rendered small. The ground reads the sun's direction
 # from the pole's shadow and its strength from its own brightness.
@@ -456,7 +456,7 @@ def test_cloud_volume_and_sheet_fill_exactly_their_bounds(call, empty):
     assert volume["bounds"] == {"min": [-900, -550, 700], "max": [1100, 450, 1000]}
     assert volume["thickness"] == 300 and volume["optical_depth"] == pytest.approx(0.05 * 300 * 0.5, abs=1e-3)
     assert state["display"] == "BOUNDS" and state["vertices"] == 8 and state["outputs"] == ["Volume"]
-    assert state["props"] == {"mode": "volume", "coverage": 0.45, "seed": 0}
+    assert state["props"] == {"mode": "volume", "style": "layer", "coverage": 0.45, "seed": 0}
 
     sheet = _run(
         call, "cloud-layer", name="Sheet", mode="sheet", location=[0, 0, 900], size=[2000, 2000], thickness=3000
@@ -567,3 +567,131 @@ def test_cloud_rejections_change_nothing(call, empty):
     # A material of the same name blocks it too, without leaving anything behind.
     _python(call, "bpy.data.materials.new('Taken'); __result__ = True")
     _refused(call, "cloud-layer", "already exists", name="Taken")
+
+
+_CLOUD_INVENTORY = """
+__result__ = {
+    'objects': sorted(o.name for o in bpy.data.objects),
+    'meshes': sorted(m.name for m in bpy.data.meshes),
+    'materials': sorted(m.name for m in bpy.data.materials),
+}
+"""
+
+
+def test_a_cloud_layer_is_rebuilt_and_an_edited_one_is_kept(call, empty):
+    first = _run(call, "cloud-layer", name="Cu", seed=3)
+    inventory = _python(call, _CLOUD_INVENTORY)
+    _rejected(call, "cloud-layer", "already exists.*on_exists replace", name="Cu", seed=3)
+
+    again = _run(call, "cloud-layer", name="Cu", seed=3, on_exists="replace")
+    assert again["replaced"] == {"removed": ["object 'Cu'", "material 'Cu'"], "kept": []}
+    assert again["bounds"] == first["bounds"] and _python(call, _CLOUD_INVENTORY) == inventory
+
+    # Switching to a sheet replaces the volume under the same name.
+    sheet = _run(call, "cloud-layer", name="Cu", seed=3, mode="sheet", on_exists="replace")
+    assert sheet["mode"] == "sheet" and _python(call, _CLOUD_INVENTORY) == inventory
+
+    _python(call, "bpy.data.objects['Cu'].modifiers.new('Wiggle', 'SUBSURF')\n__result__ = True")
+    _rejected(call, "cloud-layer", "edited after cloud-layer made it", name="Cu", on_exists="replace")
+    assert _python(call, _CLOUD_INVENTORY) == inventory
+
+
+_WORLD_NODES = """
+tree = bpy.context.scene.world.node_tree
+sky = next((n for n in tree.nodes if n.get('mcp_world_role') == 'sky'), None)
+__result__ = {
+    'nodes': sorted(n.name for n in tree.nodes),
+    'links': sorted((l.from_node.name, l.from_socket.identifier, l.to_node.name, l.to_socket.identifier) for l in tree.links),
+    'elevation': round(math.degrees(sky.sun_elevation), 3) if sky else None,
+    'roles': sorted(n['mcp_world_role'] for n in tree.nodes if n.get('mcp_world_role')),
+    'worlds': sorted(w.name for w in bpy.data.worlds),
+}
+"""
+_WORLD_NODES_CODE = "import math\n" + _WORLD_NODES
+
+_ADD_GRADE = """
+tree = bpy.context.scene.world.node_tree
+lighting = next(n for n in tree.nodes if n.get('mcp_world_role') == 'lighting')
+output = next(n for n in tree.nodes if n.type == 'OUTPUT_WORLD')
+grade = tree.nodes.new('ShaderNodeHueSaturation')
+grade.name = 'Grade'
+grade.inputs['Saturation'].default_value = 1.7
+for link in list(output.inputs['Surface'].links):
+    tree.links.remove(link)
+mix = tree.nodes.new('ShaderNodeMixShader')
+mix.name = 'Mine'
+tree.links.new(lighting.outputs['Background'], mix.inputs[1])
+tree.links.new(mix.outputs['Shader'], output.inputs['Surface'])
+sky = next(n for n in tree.nodes if n.get('mcp_world_role') == 'sky')
+for link in list(lighting.inputs['Color'].links):
+    tree.links.remove(link)
+tree.links.new(sky.outputs['Color'], grade.inputs['Color'])
+tree.links.new(grade.outputs['Color'], lighting.inputs['Color'])
+__result__ = True
+"""
+
+
+def test_sky_weather_update_changes_only_its_own_sky_and_replace_keeps_the_links_to_other_nodes(call, empty):
+    _run(call, "sky-weather", preset="golden-hour", elevation=20)
+    _python(call, _ADD_GRADE)
+    mine = _python(call, _WORLD_NODES_CODE)
+    assert {"Grade", "Mine"} <= set(mine["nodes"])
+
+    # The default still refuses a world that someone has wired their own nodes into.
+    _refused(call, "sky-weather", "custom node setup", preset="golden-hour", elevation=20)
+    assert _python(call, _WORLD_NODES_CODE) == mine
+
+    # Same arguments, update: nothing changes, not even a node name.
+    result = _run(call, "sky-weather", preset="golden-hour", elevation=20, on_exists="update")
+    assert result["world_nodes"] == "updated" and _python(call, _WORLD_NODES_CODE) == mine
+
+    # A new sun position moves the sky node; the user's nodes and every link stay.
+    _run(call, "sky-weather", preset="golden-hour", elevation=35, on_exists="update")
+    moved = _python(call, _WORLD_NODES_CODE)
+    assert moved["elevation"] == pytest.approx(35, abs=1e-3)
+    assert moved["links"] == mine["links"] and moved["nodes"] == mine["nodes"] and moved["worlds"] == mine["worlds"]
+
+    # Replace rebuilds this recipe's nodes and puts back the links around them.
+    rebuilt = _run(call, "sky-weather", preset="golden-hour", elevation=35, on_exists="replace")
+    assert rebuilt["world_nodes"] == "rebuilt"
+    again = _python(call, _WORLD_NODES_CODE)
+    assert (
+        again["nodes"] == mine["nodes"]
+        and again["links"] == moved["links"]
+        and again["elevation"] == moved["elevation"]
+    )
+
+    # Switching to the overcast dome replaces the sky nodes and keeps the user's, which stay wired to the lighting node.
+    dome = _run(call, "sky-weather", preset="overcast", on_exists="replace")
+    state = _python(call, _WORLD_NODES_CODE)
+    assert dome["world_nodes"] == "rebuilt" and "sky" not in state["roles"] and "dome-tint" in state["roles"]
+    assert {"Grade", "Mine"} <= set(state["nodes"])
+    links = state["links"]
+    assert any(link[0] == "MCP lighting" and link[1] == "Background" and link[2] == "Mine" for link in links)
+    # The dome feeds the lighting node itself: the Grade node it used to pass through has no input now and is skipped.
+    assert [link for link in links if link[2] == "MCP lighting" and link[3] == "Color"] == [
+        ["MCP dome-tint", "Result_Color", "MCP lighting", "Color"]
+    ]
+    # update cannot change a sky into a dome: it says so and changes nothing.
+    before = _python(call, _WORLD_NODES_CODE)
+    _refused(call, "sky-weather", "no physical sky made by this recipe", preset="golden-hour", on_exists="update")
+    assert _python(call, _WORLD_NODES_CODE) == before
+
+
+def test_sky_weather_update_needs_nothing_to_start_and_never_touches_a_world_it_did_not_build(call, empty):
+    # On a world without nodes of its own, update and replace simply build the sky.
+    built = _run(call, "sky-weather", preset="hazy-humid", on_exists="update")
+    assert built["world_nodes"] == "built"
+    assert _run(call, "sky-weather", preset="hazy-humid", on_exists="update")["world_nodes"] == "updated"
+
+    # A hand-made world is refused for every mode: the nodes are not this recipe's to change.
+    _python(
+        call,
+        "w = bpy.data.worlds.new('Hand')\nw.use_nodes = True\nt = w.node_tree\n"
+        "t.links.new(t.nodes.new('ShaderNodeTexNoise').outputs['Color'], t.nodes['Background'].inputs['Color'])\n"
+        "bpy.context.scene.world = w\n__result__ = True",
+    )
+    before = _python(call, _WORLD_NODES_CODE)
+    for mode in ("error", "update", "replace"):
+        _refused(call, "sky-weather", "custom node setup", preset="hazy-humid", on_exists=mode)
+        assert _python(call, _WORLD_NODES_CODE) == before

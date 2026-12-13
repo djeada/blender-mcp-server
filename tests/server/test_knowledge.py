@@ -208,7 +208,7 @@ async def test_resources_and_prompt(serve):
             "blender://guides/{guide_id}/{section}",
         ]
         index = json.loads((await client.read_resource("blender://guides")).contents[0].text)
-        assert index["library_version"] == knowledge.workflows()["version"] == 6
+        assert index["library_version"] == knowledge.workflows()["version"] == 7
         whole = (await client.read_resource("blender://guides/rigging")).contents[0]
         assert whole.mimeType == "text/markdown" and whole.text == knowledge.guides()["rigging"].markdown
         section = (await client.read_resource("blender://guides/rigging/checks")).contents[0]
@@ -607,3 +607,143 @@ async def test_the_engine_filter_combines_with_stage_and_target():
 def test_only_engine_guides_declare_engines():
     declared = {guide.id: guide.engines for guide in knowledge.guides().values() if guide.engines}
     assert declared == {f"engine-{name}": (name,) for name in ("unity", "unreal", "godot")}
+
+
+ISLAND_BRIEF = (
+    "Tropical island cove matching a reference image: sandy beach, clear turquoise shallow water with submerged "
+    "rocks, granite boulders, jungle-covered rocky hill, coconut palms, blue sky with cumulus clouds, midday sun"
+)
+
+
+@pytest.mark.parametrize(
+    "task",
+    [
+        ISLAND_BRIEF,
+        "Tropical island cove matching a reference image",
+        "tropical island cove",
+        "Build a tropical island cove like the photo",
+        "a tropical island resembling Bora Bora",
+    ],
+)
+def test_a_shorter_or_reworded_island_brief_reaches_the_same_plan(task):
+    # The cove and the "matching a reference image" tail used to hide the island from the router, so only the
+    # long brief, which happened to end in "beach", found its plan.
+    plan = knowledge.select_workflow(task, "realistic", "render")
+    assert (plan["domain"], plan["workflow"], plan["matched"]) == ("scene", "tropical-island-scene", True)
+
+
+@pytest.mark.parametrize(
+    ("task", "domain", "workflow"),
+    [
+        ("a calm harbor at dawn", "scene", "coastal-scene"),
+        ("a reef and a cove with turquoise water", "scene", "coastal-scene"),
+        ("a jungle canyon", "scene", "landscape-scene"),
+        ("model a lake house", "modeling", "building"),
+        ("model a beach hut like a shed", "modeling", "building"),
+    ],
+)
+def test_coves_and_other_places_are_scenes_but_things_named_after_them_are_not(task, domain, workflow):
+    plan = knowledge.select_workflow(task)
+    assert (plan["domain"], plan["workflow"]) == (domain, workflow)
+
+
+def test_a_plan_id_skips_routing_and_keeps_the_plans_own_defaults():
+    plan = knowledge.select_workflow("sword", workflow="tropical-island-scene")
+    assert (plan["domain"], plan["workflow"], plan["matched"]) == ("scene", "tropical-island-scene", True)
+    assert "layout" in [stage["id"] for stage in plan["stages"]]
+    creature = next(flow for flow in knowledge.workflows()["workflows"] if flow["id"] == "creature")
+    assert knowledge.select_workflow(None, workflow="creature")["style"] == creature["default_style"] != "lowpoly"
+    assert knowledge.select_workflow(None, "lowpoly", "game", workflow="creature")["style"] == "lowpoly"
+    assert knowledge.select_workflow(None, workflow="general")["matched"] is False
+    assert (
+        knowledge.select_workflow("anything", workflow="general-scene", domain="scene")["workflow"] == "general-scene"
+    )
+    with pytest.raises(ValueError, match="Unknown workflow 'nope'. Choose from: creature,"):
+        knowledge.select_workflow("sword", workflow="nope")
+    with pytest.raises(ValueError, match="in the scene domain, not lighting"):
+        knowledge.select_workflow("sword", domain="lighting", workflow="street-scene")
+
+
+def test_plans_with_a_stage_are_ordered_by_the_task():
+    assert knowledge.plans_with_stage("layout", ISLAND_BRIEF)[0] == "tropical-island-scene"
+    assert knowledge.plans_with_stage("layout", "a rainy streetscape")[0] == "street-scene"
+    assert knowledge.plans_with_stage("coastal-layout") == []  # stage IDs are the resolved ones
+    assert knowledge.plans_with_stage("nope", "island") == []
+
+
+@pytest.mark.asyncio
+async def test_stage_calls_follow_the_plan_id_not_the_wording(serve):
+    async with serve("full") as client:
+        first = await _text(
+            client, "blender_workflow", {"task": ISLAND_BRIEF, "style": "realistic", "target": "render"}
+        )
+        assert first["workflow"] == "tropical-island-scene" and first["current"]["id"] == "plan"
+        for task in (None, "Tropical island cove matching a reference image", "an unrelated sentence about swords"):
+            arguments = {"workflow": first["workflow"], "stage": "layout", "style": "realistic", "target": "render"}
+            reply = await _text(client, "blender_workflow", {**arguments, **({"task": task} if task else {})}, 1_200)
+            assert reply["workflow"] == "tropical-island-scene" and reply["current"]["id"] == "layout"
+            assert reply["stage_ids"] == first["stage_ids"] and reply["next_stage"] == "camera"
+            assert "note" not in reply
+
+
+@pytest.mark.asyncio
+async def test_a_stage_the_routed_plan_lacks_names_that_plan_and_the_ones_that_have_it(serve):
+    async with serve("full") as client:
+        result = await client.call_tool("blender_workflow", {"task": "model a sword", "stage": "layout"})
+        message = result.structuredContent["error"]["message"]
+        assert result.structuredContent["error"]["code"] == "invalid_arguments"
+        assert "routed to plan 'weapon-prop'" in message and "'layout' is in " in message
+        assert "pass workflow='" in message
+        # Ranked by the task, so an island brief points at the island plan whatever plan it was routed to.
+        result = await client.call_tool(
+            "blender_workflow", {"task": ISLAND_BRIEF, "workflow": "general", "stage": "layout"}
+        )
+        message = result.structuredContent["error"]["message"]
+        assert "Plan 'general' has no stage 'layout'" in message
+        assert "pass workflow='tropical-island-scene'" in message
+        # A plan ID the client chose is not blamed on routing.
+        assert "routed" not in message
+        result = await client.call_tool("blender_workflow", {"workflow": "creature", "stage": "nonexistent"})
+        assert "No plan has a stage 'nonexistent'" in result.structuredContent["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_unknown_ids_and_missing_arguments_are_rejected_with_the_valid_choices(serve):
+    async with serve("full") as client:
+        result = await client.call_tool("blender_workflow", {"task": "a sword", "workflow": "pirate-cove"})
+        error = result.structuredContent["error"]
+        assert error["code"] == "invalid_arguments"
+        assert all(flow in error["message"] for flow in ("creature", "tropical-island-scene", "general-lighting"))
+        result = await client.call_tool("blender_workflow", {"stage": "layout"})
+        assert result.structuredContent["error"]["code"] == "invalid_arguments"
+        assert "'task'" in result.structuredContent["error"]["message"]
+        result = await client.call_tool("blender_workflow", {"workflow": "street-scene", "domain": "lighting"})
+        assert "not lighting" in result.structuredContent["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_generic_fallback_says_so_in_the_reply(serve):
+    async with serve("full") as client:
+        fallback = await _text(client, "blender_workflow", {"task": "something abstract"})
+        assert fallback["workflow"] == "general" and fallback["matched"] is False
+        assert "No specific plan matched" in fallback["note"] and "creature" in fallback["note"]
+        assert "general'" in fallback["note"] and "general," not in fallback["note"] and "summary" not in fallback
+        staged = await _text(client, "blender_workflow", {"task": "something abstract", "stage": "materials"})
+        assert staged["workflow"] == "general" and "nothing matched" in staged["note"]
+        matched = await _text(client, "blender_workflow", {"task": "low poly orc for a game"})
+        assert matched["matched"] is True and "note" not in matched
+        chosen = await _text(client, "blender_workflow", {"workflow": "general"})
+        assert chosen["workflow"] == "general" and "note" not in chosen
+
+
+def test_the_island_review_measures_against_the_reference_and_other_scenes_keep_the_plain_review():
+    island = knowledge.select_workflow("a tropical island matching a reference image", "realistic", "render")
+    review = next(stage for stage in island["stages"] if stage["id"] == "review")
+    assert {"blender_reference_set", "blender_reference_compare"} <= set(review["actions"])
+    assert "save_regions" in review["checkpoint"] and "region_set" in review["checkpoint"]
+    assert review["requires"] == ["lighting"] and review["max_revisions"] == 2
+    ids = [stage["id"] for stage in island["stages"]]
+    assert ids.index("review") < ids.index("render")
+    coast = knowledge.select_workflow("a calm harbor at dawn", "realistic", "render")
+    plain = next(stage for stage in coast["stages"] if stage["id"] == "review")
+    assert "blender_reference_compare" not in plain["actions"]

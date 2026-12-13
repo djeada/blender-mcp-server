@@ -167,34 +167,80 @@ async def guide_get(guide: str, section: str | None = None) -> dict[str, Any]:
     }
 
 
+MAX_STAGE_SUGGESTIONS = 4
+
+
+def _missing_stage(plan: dict[str, Any], stage: str, ids: list[str], task: str | None, routed: bool) -> str:
+    """Say what the chosen plan lacks and where the stage lives, so the client can pass the plan's ID."""
+    elsewhere = [flow for flow in knowledge.plans_with_stage(stage, task) if flow != plan["workflow"]]
+    if routed:
+        message = f"The task was routed to plan '{plan['workflow']}', which has no stage '{stage}'."
+    else:
+        message = (
+            f"Plan '{plan['workflow']}' has no stage '{stage}' for style {plan['style']} and target {plan['target']}."
+        )
+    message += f" Its stages: {', '.join(ids)}."
+    if elsewhere:
+        shown = elsewhere[:MAX_STAGE_SUGGESTIONS]
+        more = f" and {len(elsewhere) - len(shown)} more" if len(elsewhere) > len(shown) else ""
+        message += f" '{stage}' is in {', '.join(shown)}{more}; pass workflow='{shown[0]}' to use it."
+    else:
+        message += f" No plan has a stage '{stage}'."
+    return message
+
+
 @mcp.tool(
     name="blender_workflow",
     description=(
         "Plan work on a city street, tropical island, single asset or lighting setup. Returns stage IDs plus the "
-        "current goal, guide sections, actions and checkpoint. Pass 'stage' to move on or 'domain' to force "
-        "modeling, surfacing, lighting or scene."
+        "current goal, guide sections, actions and checkpoint. Pass the reply's 'workflow' ID back with 'stage' to "
+        "move on, or 'domain' to force modeling, surfacing, lighting or scene."
     ),
 )
 async def workflow(
-    task: Annotated[str, Field(min_length=1, max_length=500)],
+    task: Annotated[str | None, Field(min_length=1, max_length=500)] = None,
     style: Style | None = None,
     target: Target | None = None,
     stage: str | None = None,
     domain: Domain | None = None,
+    workflow: str | None = None,
 ) -> dict[str, Any]:
-    plan = knowledge.select_workflow(task, style, target, domain)
+    if task is None and workflow is None:
+        raise protocol.InvalidArgumentsError("Pass 'task' to choose a plan, or 'workflow' with a plan ID")
+    try:
+        plan = knowledge.select_workflow(task, style, target, domain, workflow)
+    except ValueError as exc:
+        raise protocol.InvalidArgumentsError(str(exc)) from exc
     stages = plan.pop("stages")
     ids = [item["id"] for item in stages]
     if stage is not None and stage not in ids:
-        raise protocol.InvalidArgumentsError(f"This plan has no stage '{stage}'. Stages: {', '.join(ids)}")
+        raise protocol.InvalidArgumentsError(_missing_stage(plan, stage, ids, task, workflow is None))
     position = ids.index(stage) if stage is not None else 0
     current = {key: value for key, value in stages[position].items() if key not in {"styles", "targets"}}
-    return {
+    reply = {
         **plan,
         "stage_ids": ids,
         "current": current,
         "next_stage": ids[position + 1] if position + 1 < len(ids) else None,
     }
+    if workflow is None and not plan["matched"]:
+        # Nothing matched: say so where the client reads, instead of the generic plan's boilerplate summary.
+        del reply["summary"]
+        if stage is not None:
+            reply["note"] = (
+                f"Generic '{plan['workflow']}' plan: nothing matched the task. Pass workflow to use another."
+            )
+        else:
+            others = [
+                flow["id"]
+                for flow in knowledge.workflows()["workflows"]
+                if flow["domain"] == plan["domain"] and flow["id"] != plan["workflow"]
+            ]
+            reply["note"] = (
+                f"No specific plan matched, so this is the generic '{plan['workflow']}' plan. "
+                f"For another, pass workflow: {', '.join(others)}."
+            )
+    return reply
 
 
 @mcp.resource("blender://guides", name="guide-index", mime_type="application/json", description="Modeling guide index")

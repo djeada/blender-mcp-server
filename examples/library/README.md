@@ -71,6 +71,9 @@ same from a file path, through the catalog or from an installed wheel, with only
 | `street_furniture.py` | Bollards, benches, hydrants, bins and sign posts without collisions, and anchors for imported models |
 | `sky_weather.py` | Physical sky, one matching sun lamp and exposure from a weather preset |
 | `cloud_layer.py` | Seeded cloud cover as a bounded volume or an alpha sheet |
+| `sky_bake.py` | Renders the sky and named cloud objects once to an equirectangular picture and shows it to camera rays, so animation frames skip the clouds |
+| `camera_flight.py` | Camera along timed waypoints with smoothing, quaternion keys, speed and turn tables, clearance and a contact-sheet preview |
+| `render_frames.py` | Frame ranges that skip what exists, write atomically, report seconds and memory, and stop on cancel or high memory |
 
 ## Usage
 

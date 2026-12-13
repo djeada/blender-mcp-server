@@ -8,6 +8,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Epic #106, the gaps found building a tropical island scene.
+- `blender_scene_query` (#108): read-only questions about a scene, answered without a script: ground height and slope
+  at points, distance to shore, rays, bounds, clearance between objects, camera projection, frame coverage and what
+  is visible or occluded. Bounded, with the numbers a script would have computed by hand.
+- Placement at named positions (#109): `scatter-on-surface` takes `placements`, an exact list of positions with
+  rotation, scale and the source to use, instead of a random scatter.
+- Resource safety (#110): render memory is estimated before a render starts (`memory_budget_mb`, `transport: "auto"`),
+  headless runs have a memory cap, progress and cancellation, and `render-frames` renders long ranges in resumable
+  parts. See `docs/resource-safety.md`.
+- `camera-flight` recipe (#111): keyed camera paths through named points with ease, banking, look-at targets and a
+  preview, checked against the scene so the camera does not pass through objects.
+- `blender_render_settings`, `blender_light_link` and `blender_driver` (#112): sampling, light paths, film, motion blur
+  and compute devices, each checked against Blender's range before anything is set; light and shadow linking with its
+  own collections; and drivers from validated expressions of the frame, variables and listed math functions. Version
+  differences are in `docs/compatibility.md`.
+- `blender_reference_set` and `blender_reference_compare` (#113): attach a reference picture to a camera, save named
+  regions with the project, and measure a render against the reference per region (luminance and colour ratios,
+  histogram distance, side-by-side, overlay and edge pictures). The island workflow's `review` stage uses them.
+- Recipes own their output (#114): `cloud-layer`, `terrain`, `ocean-surface`, `vegetation`, `rock-variants`,
+  `sky-weather`, `scatter-on-surface` and `terrain-material` take `on_exists` (`error` or `replace`). A rerun
+  removes only its own unedited output and refuses an object somebody edited.
+- Ground-level clouds and a baked sky (#115): `cloud-layer` `style: "cumulus"` makes separate heaps with flat bases, a
+  bluish underside and clear sky between them, and `camera` checks the result with a small transparent render and says
+  whether it reads as heaps, a flat block, a thin band or an overcast sheet. `sky-bake` renders the sky and chosen
+  objects once to an equirectangular EXR and shows it to camera rays (`blender_world_set` `camera_background_image`),
+  so an animation stops paying for volumes every frame: 26.5 s against 6.4 s per frame in the benchmark in
+  `docs/benchmarks.md`, reproduced by `scripts/sky_bake_benchmark.py`.
+- A journal of recipe runs and scripts (#116): an append-only JSON Lines file next to the saved project records recipe
+  runs (version, source hash, arguments, seed, result hashes), scripts by path and SHA-256, renders and saves. Nothing
+  is written while the project is unsaved, secrets and inline code are never stored, and `blender_journal_get` pages it
+  or exports a manifest. `blender_journal_replay` rebuilds the scene in headless Blender from an empty file or a base
+  `.blend`, runs only what the journal names, and stops at the first entry that fails or returns other hashes. See
+  `docs/tools.md`.
 - `humanoid-motion` recipe: a walk, run, jump or idle keyed on a humanoid rig from measured gait. The hips are placed
   so the lower foot always touches the ground; with `travel` the root advances by what the planted foot covers, so
   feet do not slide. Arms swing against the legs, the chest turns against the hips, the eyes glance, the head follows
@@ -78,12 +111,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   about half as long. The setup details, the rig animations and the guidance text moved to the pages under `docs/`.
 - The README links images and pages by relative path, so it reads right on every branch and fork;
   `hatch-fancy-pypi-readme` points the copy published to PyPI at the repository.
-- The tool lists are now 5.9 KB (compact), 61.1 KB (standard) and 73.1 KB (full, 83 tools).
+- The tool lists are now 5.9 KB (compact, unchanged), 72.9 KB (standard, 76 tools) and 89.2 KB (full, 91 tools). The
+  eight tools below cost about 15 KB; the compact profile reaches them through `blender_capability_search`. The limits in
+  `tests/context_budgets.json` were raised to match, and `recipe_card` to 4,400 bytes and `workflow_stage` to 950: the island
+  recipes carry `on_exists`, many options and an output record, and the island `review` stage names the two reference tools.
+- `blender_world_set` takes `camera_background_image` and `camera_background_rotation`; `blender_world_get` reports them.
+- `cloud-layer` takes `style`, `base_tint` and `camera`; `scatter-on-surface` takes `placements`; the recipes that make
+  objects take `on_exists` (see Added).
+- The policy's `allowed_commands` also takes `journal.read` and `journal.replay`.
+- `blender_render_still`, `blender_render_animation` and `blender_python_exec` check an estimate first and can refuse
+  (see Added: resource safety).
+- The `pipeline.step` command accepts `report_failure` and per-operation `expect`, used by the journal replay.
 - The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
 - The policy file accepts `allow_network`, `network_hosts`, `allowed_licenses`, `max_download_bytes` and
   `download_timeout`, and `blender_status` reports them.
 
 ### Fixed
+- `blender_workflow` no longer sends a brief that names several domains to the wrong workflow, and a later call with a
+  complete-scene brief re-routes to the scene workflow (#107).
 - Whole-scene briefs select the scene workflow even when they mention modeling, textures and lighting (#92).
 - `humanoid-base-mesh` (anatomical): a limb pointing nearly straight down had the width and depth of its muscle
   volumes swapped, which could weld heavy thighs together.

@@ -1,5 +1,5 @@
 {
-  "version": 6,
+  "version": 7,
   "note": "Stages apply to every style and target unless they list some. 'optional' stages may be skipped.",
   "styles": ["lowpoly", "stylized", "realistic"],
   "targets": ["render", "game"],
@@ -20,7 +20,8 @@
       "avenue", "boulevard", "town", "old town", "town square", "public square", "plaza", "village",
       "landscape", "countryside", "forest", "forest clearing", "woodland", "rainforest", "valley", "hillside",
       "hills", "mountains", "mountain range", "meadow", "desert",
-      "island", "islands", "archipelago", "atoll", "lagoon",
+      "island", "islands", "archipelago", "atoll", "lagoon", "cove", "inlet", "harbor", "harbour", "reef", "fjord",
+      "jungle", "canyon", "lake",
       "coast", "coastline", "coastal cliff", "shore", "shoreline", "seashore", "seaside", "beach",
       "beachfront", "ocean", "bay", "seafront"
     ],
@@ -550,7 +551,17 @@
           "recipes": ["terrain", "ocean-surface", "vegetation", "rock-variants", "indexed-mesh"],
           "checkpoint": "Shore assets have ground contact and foliage scale matches the chosen species."
         },
-        "terrain-palette", "uvs", "textures", "materials", "weathering", "environment-detail", "sky-lighting", "sky-atmosphere", "review", "render", "delivery"
+        "terrain-palette", "uvs", "textures", "materials", "weathering", "environment-detail", "sky-lighting", "sky-atmosphere",
+        {
+          "id": "review",
+          "requires": ["lighting"],
+          "goal": "Measure the render against the reference by region; fix the largest gaps.",
+          "guides": ["environment-review#checks"],
+          "actions": ["blender_reference_set", "blender_reference_compare", "blender_render_still", "blender_view_capture", "blender_lighting_inspect", "blender_project_save"],
+          "checkpoint": "Save regions once (blender_reference_set save_regions), then rerun blender_reference_compare with region_set. A ratio far from 1 is a lead, not a verdict.",
+          "max_revisions": 2
+        },
+        "render", "delivery"
       ]
     },
     {
@@ -558,7 +569,7 @@
       "domain": "scene",
       "title": "Coastal scene",
       "summary": "Align shore and sea at real scale, then refine water, beach and cliff materials.",
-      "keywords": ["coast", "coastal", "coastline", "coastal town", "coastal village", "shore", "shoreline", "seashore", "seaside", "seaside town", "seaside village", "beach", "beachfront", "ocean", "bay", "seafront"],
+      "keywords": ["coast", "coastal", "coastline", "coastal town", "coastal village", "shore", "shoreline", "seashore", "seaside", "seaside town", "seaside village", "beach", "beachfront", "ocean", "bay", "seafront", "cove", "inlet", "harbor", "harbour", "reef", "fjord"],
       "default_style": "realistic",
       "stages": [
         "plan", "coastal-layout", "camera", "blockout-preview",
@@ -579,7 +590,7 @@
       "domain": "scene",
       "title": "Landscape scene",
       "summary": "Test terrain masses and depth from the shot before placing surface detail or vegetation.",
-      "keywords": ["landscape", "countryside", "forest", "woodland", "rainforest", "valley", "mountain", "hillside", "hill", "clearing", "meadow", "desert"],
+      "keywords": ["landscape", "countryside", "forest", "woodland", "rainforest", "valley", "mountain", "hillside", "hill", "clearing", "meadow", "desert", "jungle", "canyon", "lake"],
       "default_style": "realistic",
       "stages": [
         "plan",

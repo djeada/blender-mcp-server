@@ -17,7 +17,7 @@ from typing import TYPE_CHECKING, Any
 import bpy
 
 from . import material_preview, project
-from .protocol import BridgeError, MissingResourceError
+from .protocol import BridgeError, MissingResourceError, command_error
 
 if TYPE_CHECKING:
     from .commands import CommandHandler
@@ -301,10 +301,57 @@ def _keep_unused() -> None:
                 item.use_fake_user = True
 
 
+def _differences(result: Any, expect: dict | None) -> str | None:
+    """What an operation returned that is not what the caller expected, or None. Only named result fields count."""
+    if not expect:
+        return None
+    if not isinstance(result, dict):
+        return "the operation returned no fields to compare"
+    wrong = [
+        f"{key}: expected {value}, got {result.get(key)}" for key, value in expect.items() if result.get(key) != value
+    ]
+    return "; ".join(wrong)[:600] or None
+
+
+def _digest(result: Any) -> dict:
+    """The part of an operation's result a replay keeps: its hash fields and the names of the rest."""
+    if not isinstance(result, dict):
+        return {"type": type(result).__name__}
+    return {
+        "hashes": {k: v for k, v in result.items() if k.endswith("_hash") and isinstance(v, str) and len(v) <= 80},
+        "keys": sorted(result)[:30],
+    }
+
+
+def _run_reporting(handler: CommandHandler, request: dict) -> dict:
+    """Like `run`, but the step ends with a report instead of an exception when an operation fails or returns other
+    values than its `expect` says, so a caller replaying a long list learns which operation stopped it and what the
+    earlier ones returned. Nothing is saved after a stop."""
+    results: list[dict] = []
+    failed: dict | None = None
+    for index, operation in enumerate(request["operations"]):
+        try:
+            result = _perform(handler, operation)
+        except Exception as exc:  # reported with its place in the list, the same code the caller would have seen
+            error = command_error(exc, "pipeline.step", None)
+            failed = {"operation": index, "code": error.code, "error": str(error)[:600]}
+            break
+        results.append(_digest(result))
+        if (difference := _differences(result, operation.get("expect"))) is not None:
+            failed = {"operation": index, "code": "diverged", "error": difference}
+            break
+    if failed is None and (target := request.get("save_to")):
+        _keep_unused()
+        project.save({"filepath": target}, policy=handler.policy, protect_source=True)
+    return {"results": results, "failed": failed, "blender_version": str(bpy.app.version_string)}
+
+
 def run(handler: CommandHandler, request: dict) -> dict:
     """Perform the operations in order, stopping at the first failure, then save the scene if asked."""
     if request.get("start_empty"):
         bpy.ops.wm.read_factory_settings(use_empty=True)
+    if request.get("report_failure"):
+        return _run_reporting(handler, request)
     results = [_perform(handler, operation) for operation in request["operations"]]
     if target := request.get("save_to"):
         _keep_unused()

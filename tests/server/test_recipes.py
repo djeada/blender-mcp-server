@@ -316,6 +316,7 @@ def test_every_environment_recipe_is_documented_where_it_is_used():
         "rock-variants",
         "sky-weather",
         "cloud-layer",
+        "sky-bake",
     }
     for recipe in catalog().values():
         if recipe.category == "environment":

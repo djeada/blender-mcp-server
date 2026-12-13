@@ -1,5 +1,7 @@
 """MCP tools for animation."""
 
+from typing import Literal
+
 from mcp.server.fastmcp import Context
 
 from blender_mcp_server.app import bridge, mcp, page_limit
@@ -80,3 +82,42 @@ async def keyframe_list(
 )
 async def keyframe_remove(ctx: Context, name: str, property: str, frame: int) -> str:
     return await bridge(ctx, "keyframe.remove", name=name, property=property, frame=frame)
+
+
+@mcp.tool(
+    name="blender_driver",
+    description=(
+        "List, add or remove drivers: a property that follows an expression. add needs id_type (OBJECT, MATERIAL, "
+        'WORLD, CAMERA, LIGHT, SCENE, MESH), name, path (location[2], modifiers["Ocean"].time, '
+        'node_tree.nodes["Mapping"].inputs[1].default_value), index for array values, and expression: simple '
+        "arithmetic of frame, numbers, variables and math functions only (frame / 24, sin(frame * 0.1)), never "
+        "Python. variables: [{name, id, path, id_type}] read one property each. replace changes an existing driver."
+    ),
+)
+async def driver(
+    ctx: Context,
+    operation: Literal["list", "add", "remove"] = "list",
+    id_type: Literal["OBJECT", "MATERIAL", "WORLD", "CAMERA", "LIGHT", "SCENE", "MESH"] | None = None,
+    name: str | None = None,
+    path: str | None = None,
+    index: int | None = None,
+    expression: str | None = None,
+    variables: list[dict[str, str]] | None = None,
+    replace: bool = False,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> str:
+    if operation == "list":
+        return await bridge(ctx, "driver.list", name=name, id_type=id_type, limit=page_limit(limit), offset=offset)
+    return await bridge(
+        ctx,
+        "driver.edit",
+        operation=operation,
+        id_type=id_type,
+        name=name,
+        path=path,
+        index=index,
+        expression=expression,
+        variables=variables,
+        replace=replace,
+    )

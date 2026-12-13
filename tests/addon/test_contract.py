@@ -24,6 +24,94 @@ class TestServerAddonContract:
         ("object_update_modifier", {"name": "Cube", "modifier_name": "Edge", "properties": {"width": 0.1}}),
         ("object_remove_modifier", {"name": "Cube", "modifier_name": "Edge"}),
         ("scene_list_objects", {"type": "MESH", "limit": 5, "offset": 5}),
+        (
+            "scene_query",
+            {
+                "operation": "clearance",
+                "points": [[0, 0, 1], [4, 0, 1]],
+                "objects": ["Cube"],
+                "surfaces": ["Ground"],
+                "camera": "Camera",
+                "water_level": 0.5,
+                "water": "Sea",
+                "attributes": ["elevation"],
+                "occlusion": True,
+                "anchor": "base",
+                "margin": 1.0,
+                "step": 0.5,
+                "mesh": True,
+                "resolution": [1280, 720],
+                "engine": "CYCLES",
+                "limit": 5,
+                "offset": 1,
+            },
+        ),
+        ("render_settings", {"operation": "get", "groups": ["sampling"], "ranges": True}),
+        ("render_settings", {"operation": "set", "settings": {"samples": 32, "denoise": False}}),
+        ("render_settings", {"operation": "devices", "device_type": "NONE", "enable": ["all"]}),
+        ("reference_set", {"operation": "list", "camera": "Cam"}),
+        (
+            "reference_set",
+            {
+                "operation": "attach",
+                "filepath": "/tmp/ref.png",
+                "opacity": 0.4,
+                "scale": 2,
+                "offset": [0.1, -0.1],
+                "display": "BACK",
+                "frame": "CROP",
+            },
+        ),
+        (
+            "reference_set",
+            {
+                "operation": "save_regions",
+                "name": "shore",
+                "regions": [{"name": "sky", "box": [0, 0, 1, 0.5]}],
+                "replace": True,
+            },
+        ),
+        (
+            "reference_compare",
+            {
+                "render": "/tmp/render.png",
+                "reference": "/tmp/ref.png",
+                "regions": [{"name": "sky", "box": [0, 0, 1, 0.5]}],
+                "images": ["overlay"],
+                "fit": "crop",
+                "opacity": 0.3,
+                "image_size": 256,
+                "max_bytes": 100000,
+            },
+        ),
+        (
+            "reference_compare",
+            {
+                "camera": "Cam",
+                "region_set": "shore",
+                "resolution": 128,
+                "samples": 8,
+                "draw_regions": False,
+                "include_images": False,
+                "save_directory": "/tmp/out",
+            },
+        ),
+        ("light_link", {"operation": "list", "light": "Fill", "limit": 5, "offset": 1}),
+        ("light_link", {"operation": "set", "light": "Fill", "receivers": ["A"], "blockers": [], "replace": True}),
+        ("driver", {"operation": "list", "id_type": "OBJECT", "name": "Water", "limit": 5, "offset": 1}),
+        (
+            "driver",
+            {
+                "operation": "add",
+                "id_type": "OBJECT",
+                "name": "Water",
+                "path": "location",
+                "index": 2,
+                "expression": "frame / 24 + a",
+                "variables": [{"name": "a", "id": "Cube", "path": "location[0]"}],
+                "replace": True,
+            },
+        ),
         ("material_list", {"limit": 5, "offset": 5}),
         ("collection_list", {"limit": 5, "offset": 5}),
         ("object_get_transform", {"name": "Cube"}),
@@ -204,8 +292,8 @@ class TestServerAddonContract:
             if action == "blender_status" or not any(name == "ctx" for name in parameters):
                 continue
             validated_arguments = tool.fn_metadata.arg_model.model_validate(arguments).model_dump_one_level()
-            if action.startswith("blender_pipeline_"):
-                continue  # they write project files; the integration suite runs their examples
+            if action.startswith("blender_pipeline_") or action.startswith("blender_journal_"):
+                continue  # they write project files or read the journal; the integration suite runs their examples
             await tool.fn(ctx, **validated_arguments)
             if not connection.send_command.await_args:
                 continue
@@ -221,6 +309,8 @@ class TestServerAddonContract:
         offline |= {"blender_recipe_search", "blender_recipe_get"}
         # The asset registry lives in the server; builds use their own headless process.
         offline |= {"blender_pipeline_project", "blender_pipeline_library", "blender_pipeline_run"}
+        # The journal is a file next to the project; replay starts its own headless Blender.
+        offline |= {"blender_journal_get", "blender_journal_replay"}
         assert checked == set(TOOL_GROUPS) - offline
 
     def test_every_bridge_command_is_handled(self, runtime):

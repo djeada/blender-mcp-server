@@ -23,6 +23,11 @@ Args:
     exposure (float): Scene exposure in stops. Default: by preset; with set_exposure false it is left alone
     set_exposure (bool): Change the scene's exposure. Default: true
     new_world (bool): Give the scene its own new world and keep the current one. Default: false
+    on_exists (str): error: a world with nodes this recipe did not make is refused. update: change only this recipe's
+        own sky node in place, so nodes and links someone added around it stay; a rerun with the same arguments changes
+        nothing. replace: rebuild this recipe's own nodes (to switch between the physical sky and the overcast dome) and
+        put back the links between them and anyone else's; a node that was fed by the old sky is left unwired. On a
+        world this recipe has not built yet, both just build it. Default: error
 
 Result:
     preset, sky_type, orientation (azimuth, elevation, direction), sun (mode, lamp, strength, color, angle),
@@ -216,8 +221,19 @@ def capabilities(sky):
     }
 
 
-def world_problem(world, scene):
-    """Why this world should not be rebuilt in place, or None. Mirrors blender_world_set."""
+def has_own_nodes(world):
+    return (
+        world is not None
+        and world.use_nodes
+        and world.node_tree is not None
+        and any(node.get(TAG) for node in world.node_tree.nodes)
+    )
+
+
+def world_problem(world, scene, own_nodes=False):
+    """Why this world should not be rebuilt in place, or None. Mirrors blender_world_set.
+
+    With own_nodes, the world may hold nodes of someone else's as well: they are left alone."""
     if world is None:
         return None
     others = [other.name for other in bpy.data.scenes if other.world == world and other != scene]
@@ -225,7 +241,7 @@ def world_problem(world, scene):
         return f"World '{world.name}' is shared with scene(s) {', '.join(sorted(others)[:5])}"
     if world.library is not None:
         return f"World '{world.name}' is linked from another file"
-    if not world.use_nodes or world.node_tree is None:
+    if own_nodes or not world.use_nodes or world.node_tree is None:
         return None
     outputs = [node for node in world.node_tree.nodes if node.type == "OUTPUT_WORLD"]
     output = next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
@@ -247,14 +263,96 @@ def upstream(sockets):
     return seen
 
 
-def build_sky(world, settings, sky_type):
-    """Replace the nodes of the surface chain. A volume chain (haze) is kept. Returns what was applied."""
+def boundary_links(tree):
+    """Links between this recipe's nodes and anyone else's, by node name, role and socket, so they can be restored."""
+    inbound, outbound = [], []
+    for link in tree.links:
+        source, target = link.from_node.get(TAG), link.to_node.get(TAG)
+        if source is None and target is not None:
+            inbound.append((link.from_node.name, link.from_socket.identifier, target, link.to_socket.identifier))
+        elif source is not None and target is None:
+            outbound.append((source, link.from_socket.identifier, link.to_node.name, link.to_socket.identifier))
+    return inbound, outbound
+
+
+def restore_links(tree, saved):
+    """Reconnect what boundary_links found to the nodes built since. Returns the roles whose outputs were reused.
+
+    A node of someone else's that lost its input (the node it was fed by is gone) is left unwired at its output too,
+    so the new nodes keep their own link instead of being fed by a node with nothing in it."""
+    inbound, outbound = saved
+    roles = {node[TAG]: node for node in tree.nodes if node.get(TAG)}
+
+    def socket_of(node, sockets, identifier):
+        return next((socket for socket in sockets if socket.identifier == identifier), None) if node else None
+
+    reused, starved = set(), set()
+    for role, from_id, to_name, to_id in outbound:
+        source, target = roles.get(role), tree.nodes.get(to_name)
+        out = socket_of(source, source.outputs, from_id) if source else None
+        into = socket_of(target, target.inputs, to_id) if target else None
+        if out is not None and into is not None:
+            tree.links.new(out, into)
+            reused.add(role)
+        elif target is not None:
+            starved.add(to_name)
+    for from_name, from_id, role, to_id in inbound:
+        source, target = tree.nodes.get(from_name), roles.get(role)
+        out = socket_of(source, source.outputs, from_id) if source else None
+        into = socket_of(target, target.inputs, to_id) if target else None
+        if out is not None and into is not None and from_name not in starved:
+            tree.links.new(out, into)
+    return reused
+
+
+def configure_sky(sky, settings, sky_type):
+    """Set a physical sky node from the settings. Returns what was applied and what this Blender lacks."""
+    applied, skipped = {}, []
+    sky.sky_type = sky_type
+    sky.sun_elevation = math.radians(settings["elevation"])
+    sky.sun_rotation = math.radians(settings["azimuth"])
+    sky.sun_disc = settings["sun"] == "sky"
+    sky.sun_intensity = settings["intensity"]
+    sky.sun_size = math.radians(settings["sun_size"])
+    for key, value, attributes in (
+        ("air", settings["air"], ("air_density",)),
+        ("dust", settings["dust"], ("dust_density", "aerosol_density")),
+        ("ozone", settings["ozone"], ("ozone_density",)),
+        ("altitude", settings["altitude"], ("altitude",)),
+    ):
+        found = next((attribute for attribute in attributes if hasattr(sky, attribute)), None)
+        if found is None:
+            skipped.append(key)
+        else:
+            setattr(sky, found, value)
+            applied[key] = found
+    return applied, skipped
+
+
+def update_sky(world, settings, sky_type):
+    """Change only this recipe's sky node, in place. Every other node and link, and the recipe's own wiring, stay."""
+    mine = {node[TAG]: node for node in world.node_tree.nodes if node.get(TAG)}
+    if sky_type is None:
+        if "dome-tint" not in mine:
+            raise ValueError("The world has no overcast dome made by this recipe; use on_exists replace")
+        return {}, []  # the dome has no settings of its own
+    if "sky" not in mine:
+        raise ValueError("The world has no physical sky made by this recipe; use on_exists replace")
+    return configure_sky(mine["sky"], settings, sky_type)
+
+
+def build_sky(world, settings, sky_type, mode="error"):
+    """Replace the nodes of the surface chain. A volume chain (haze) is kept. Returns what was applied.
+
+    With mode replace, only this recipe's own nodes go, and links between them and anyone else's are put back."""
     world.use_nodes = True
     tree = world.node_tree
     outputs = [node for node in tree.nodes if node.type == "OUTPUT_WORLD"]
     output = next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
     keep = upstream([output.inputs["Volume"]]) if output is not None and output.inputs.get("Volume") else []
-    old = {node for node in tree.nodes if node.get(TAG)} | set(upstream([output.inputs["Surface"]]) if output else [])
+    own = {node for node in tree.nodes if node.get(TAG)}
+    saved = boundary_links(tree) if mode == "replace" else None
+    old = own if mode == "replace" else own | set(upstream([output.inputs["Surface"]]) if output else [])
     for node in old:
         if node != output and node not in keep:
             tree.nodes.remove(node)
@@ -301,26 +399,11 @@ def build_sky(world, settings, sky_type):
         tree.links.new(tint.outputs[2], lighting.inputs["Color"])
     else:
         sky = add("ShaderNodeTexSky", "sky", -600)
-        sky.sky_type = sky_type
-        sky.sun_elevation = math.radians(settings["elevation"])
-        sky.sun_rotation = math.radians(settings["azimuth"])
-        sky.sun_disc = settings["sun"] == "sky"
-        sky.sun_intensity = settings["intensity"]
-        sky.sun_size = math.radians(settings["sun_size"])
-        for key, value, attributes in (
-            ("air", settings["air"], ("air_density",)),
-            ("dust", settings["dust"], ("dust_density", "aerosol_density")),
-            ("ozone", settings["ozone"], ("ozone_density",)),
-            ("altitude", settings["altitude"], ("altitude",)),
-        ):
-            found = next((attribute for attribute in attributes if hasattr(sky, attribute)), None)
-            if found is None:
-                skipped.append(key)
-            else:
-                setattr(sky, found, value)
-                applied[key] = found
+        applied, skipped = configure_sky(sky, settings, sky_type)
         tree.links.new(sky.outputs["Color"], lighting.inputs["Color"])
-    tree.links.new(lighting.outputs["Background"], output.inputs["Surface"])
+    reused = restore_links(tree, saved) if saved is not None else set()
+    if "lighting" not in reused:  # someone's own wiring after the sky is not replaced by a direct link
+        tree.links.new(lighting.outputs["Background"], output.inputs["Surface"])
     return applied, skipped
 
 
@@ -350,14 +433,19 @@ def sky_weather(params):
     exposure = number(params.get("exposure", preset["exposure"]), "exposure", -20, 20)
     set_exposure = bool(params.get("set_exposure", True))
     new_world = bool(params.get("new_world", False))
+    on_exists = params.get("on_exists", "error")
+    if on_exists not in ("error", "update", "replace"):
+        raise ValueError("on_exists must be one of error, update, replace")
     scene = bpy.context.scene
     lamp_name = f"{name}_sun"
     existing = bpy.data.objects.get(lamp_name)
     if existing is not None and (existing.get(OWNER) is None or existing.type != "LIGHT"):
         raise ValueError(f"An object named '{lamp_name}' exists and was not made by this recipe; choose another name")
     world = scene.world
-    if not new_world and (problem := world_problem(world, scene)):
+    mine = on_exists != "error" and not new_world and has_own_nodes(world)
+    if not new_world and (problem := world_problem(world, scene, own_nodes=mine)):
         raise ValueError(f"{problem}. Pass new_world true to give this scene its own world and keep that one")
+
     probe = bpy.data.worlds.new("mcp_sky_probe")
     probe.use_nodes = True
     probe_sky = probe.node_tree.nodes.new("ShaderNodeTexSky")
@@ -372,7 +460,17 @@ def sky_weather(params):
     if created_world:
         world = bpy.data.worlds.new(f"{name}_world")
     try:
-        applied, skipped = build_sky(world, settings, None if overcast else physical)
+        if on_exists == "update" and mine:
+            applied, skipped = update_sky(world, settings, None if overcast else physical)
+            nodes = "updated"
+        else:
+            applied, skipped = build_sky(
+                world,
+                settings,
+                None if overcast else physical,
+                "replace" if on_exists == "replace" and mine else "error",
+            )
+            nodes = "rebuilt" if on_exists == "replace" and mine else "built"
     except Exception:
         if created_world:
             bpy.data.worlds.remove(world)
@@ -443,6 +541,7 @@ def sky_weather(params):
         },
         "capabilities": found,
         "world": world.name,
+        "world_nodes": nodes,
         "engine_notes": [
             "Cycles renders the sky and the lamp as set; EEVEE uses the lamp for shadows and the sky for ambient light",
             "A physical sky is far brighter than a studio setup: the preset exposure assumes the scene's view transform",

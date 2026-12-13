@@ -10,6 +10,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from blender_mcp_server.session import explain_lost_blender
 from blender_mcp_server.shared import policy, protocol
 
 logger = logging.getLogger(__name__)
@@ -112,12 +113,15 @@ class BlenderConnection:
                 try:
                     await self.connect()
                 except (asyncio.TimeoutError, OSError) as exc:
+                    known = explain_lost_blender(self.host, self.port)
                     raise protocol.BridgeConnectionError(
                         "disconnected",
-                        f"Cannot reach Blender at {self.host}:{self.port}. Start Blender and enable the "
+                        (f"{known[0]} " if known else "")
+                        + f"Cannot reach Blender at {self.host}:{self.port}. Start Blender and enable the "
                         "Blender MCP Bridge add-on (View3D > Sidebar > MCP > Start Server).",
                         command=command,
                         retryable=True,
+                        details={"blender": known[1]} if known else None,
                     ) from exc
             if self.policy.policy_id is not None and not self._policy_verified and command != protocol.BRIDGE_STATUS:
                 try:
@@ -179,12 +183,15 @@ class BlenderConnection:
             ) from exc
         except (OSError, ValueError, RecursionError) as exc:
             self._reset()
+            known = explain_lost_blender(self.host, self.port)
             raise protocol.BridgeConnectionError(
                 "disconnected",
-                "Lost connection to Blender; check bridge status",
+                f"Lost connection to Blender. {known[0]}"
+                if known
+                else "Lost connection to Blender; check bridge status",
                 command=command,
                 request_id=request_id,
-                details={"outcome_uncertain": True},
+                details={"outcome_uncertain": True, **({"blender": known[1]} if known else {})},
             ) from exc
         except BaseException:
             self._reset()

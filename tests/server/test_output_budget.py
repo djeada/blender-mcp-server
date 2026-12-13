@@ -298,7 +298,8 @@ async def test_truncated_response_is_read_back_without_rerunning(serve):
         async with create_connected_server_and_client_session(mcp) as other:
             denied = await other.call_tool("blender_output_read", {"output_id": output_id})
         assert denied.structuredContent["error"]["code"] == "not_found"
-    send.assert_awaited_once()
+    # The script ran once. The journal may also ask the bridge which project is open, which is not a rerun.
+    assert [call.args[0] for call in send.await_args_list].count("python.execute") == 1
 
 
 @pytest.mark.asyncio

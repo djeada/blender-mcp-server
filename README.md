@@ -69,11 +69,12 @@ For anything larger, the assistant starts with `blender_workflow`, which returns
 - [Guides and workflows](docs/knowledge.md): the offline planning material the assistant reads.
 - [Demos](docs/demos/README.md): three worked sessions, from a still life to a headless animation.
 - [Benchmarks](docs/benchmarks.md): measured asset, lighting, scene and small-model results.
+- [Render memory and crash safety](docs/resource-safety.md): estimates, budgets, resumable frame renders and what happens when Blender is lost.
 - [Architecture](docs/architecture.md): how the server and the add-on fit together.
 
 ## Small-context clients
 
-By default the server advertises every tool: 73.1 KB of schemas, more than 10,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
+By default the server advertises every tool: 89.2 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
 
 ## Security
 

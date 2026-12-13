@@ -407,6 +407,7 @@ _RECIPE_RUN_ORDER = (
     ("scatter-objects", {"source": "RecipeOak", "count": 3, "seed": 1}),
     ("emissive-material", {"name": "RecipeGlow", "emission_color": [0, 1, 1]}),
     ("setup-camera", {"name": "RecipeCam", "location": [6, -6, 4], "focal_length": 70}),
+    ("camera-flight", get_recipe("camera-flight").examples[0]),  # it takes over the scene camera and range: put back
     ("rigid-body", {"objects": ["RecipeOrb", "Missing"], "mass": 2.0}),
     ("physics-effector", {"objects": ["RecipeGround"]}),
     ("apply-transforms", {"objects": ["RecipeGround"], "location": True}),
@@ -471,6 +472,14 @@ _RECIPE_RUN_ORDER = (
             "cloud-layer",
         )
     ),
+    # The bake writes a picture: the run below gives it a path and a small, quick render.
+    ("sky-bake", {"path": "", "resolution": 256, "samples": 4, "position": [0, 0, 2], "denoise": False}),
+    # The render recipe writes images: the run below gives it a folder and a small, quick render. It uses Cycles on the
+    # CPU: Workbench and EEVEE need a GPU, which a background Blender on a CI runner does not have.
+    (
+        "render-frames",
+        {"output_dir": "", "frame_start": 1, "frame_end": 2, "resolution": [32, 32], "engine": "CYCLES", "samples": 1},
+    ),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )
@@ -492,8 +501,17 @@ def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call, bri
     for recipe, arguments in _RECIPE_RUN_ORDER:
         if recipe == "bake-maps":
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "bakes")}
+        if recipe == "render-frames":
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / "frames")}
+        if recipe == "sky-bake":
+            arguments = {**arguments, "path": str(bridge["tmp"] / "bakes" / "sky.exr")}
         results[recipe] = call("recipe_run", recipe=recipe, arguments=arguments)  # the fixture unwraps "result"
         _check_recipe_result(recipe, results[recipe])
+        if recipe == "camera-flight":
+            call(
+                "python_exec",
+                code="s = bpy.context.scene\ns.camera = bpy.data.objects['RecipeCam']\ns.frame_start, s.frame_end = 1, 250\n",
+            )
     assert results["rigid-body"] == {"configured": ["RecipeOrb"], "skipped": ["Missing"], "rb_type": "ACTIVE"}
     assert results["setup-camera"]["is_active"] is True
     state = call(

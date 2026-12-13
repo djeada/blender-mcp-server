@@ -29,6 +29,7 @@ from .protocol import (
     failure,
     label,
 )
+from .resources import WATCH, clear_session, write_session
 
 if TYPE_CHECKING:
     from .commands import CommandHandler
@@ -128,6 +129,7 @@ class BlenderMCPServer:
         except Exception:
             self.stop()
             raise
+        write_session(self._port, force=True)
         logger.info("Blender MCP Bridge listening on %s", self.address)
 
     def _register_request_queue_timer(self):
@@ -192,6 +194,7 @@ class BlenderMCPServer:
                     details={"outcome_uncertain": True},
                 )
         self._handler.jobs.invalidate_queued("Bridge stopped before the job started")
+        clear_session(self._port)
         timers = bpy.app.timers
         if timers.is_registered(self._drain_timer_callback):
             timers.unregister(self._drain_timer_callback)
@@ -417,6 +420,7 @@ class BlenderMCPServer:
                 "queue_depth": len(self._request_queue),
                 "oldest_queue_age_seconds": round(time.monotonic() - oldest.queued_at, 3) if oldest else None,
                 "active_request": self._active_request(),
+                "memory": WATCH.snapshot(),
                 "commands": [BRIDGE_STATUS, *sorted(self._handler.available_commands())],
                 "policy": {
                     **self.settings.policy.summary(),
@@ -436,6 +440,7 @@ class BlenderMCPServer:
                 result = self._status()
             else:
                 result = self._handler.dispatch(command, params, sync_settings=sync_settings)
+            write_session(self._port)
             return {"id": req_id, "success": True, "result": result}
         except Exception as exc:
             error = command_error(exc, command, req_id)

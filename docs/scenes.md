@@ -1,6 +1,6 @@
 # Whole scenes
 
-Start with `blender_workflow(task=...)`. The first response gives the workflow ID, stage IDs and the current stage's guides, actions and checkpoint. Read the indicated guide sections, then pass the same brief with `stage=next_stage` to move on. Use `domain="scene"` to choose scene planning explicitly. See [workflow discovery](knowledge.md).
+Start with `blender_workflow(task=...)`. The first response gives the workflow ID, stage IDs and the current stage's guides, actions and checkpoint. Read the indicated guide sections, then pass that ID with `stage=next_stage` to move on: `blender_workflow(workflow="tropical-island-scene", stage="layout", style="realistic", target="render")`. The task text is not matched again, so rewording it cannot switch plans (see [how a workflow is chosen](knowledge.md#how-a-workflow-is-chosen)). Use `domain="scene"` to choose scene planning explicitly. See [workflow discovery](knowledge.md).
 
 | Example brief | Workflow |
 |---|---|
@@ -9,6 +9,7 @@ Start with `blender_workflow(task=...)`. The first response gives the workflow I
 | Build a mountain landscape with a forest, rock and hazy light | `landscape-scene` |
 | Make a rocky coastline with wet sand and an ocean horizon | `coastal-scene` |
 | Create a tropical island with a lagoon, palms and midday sun | `tropical-island-scene` |
+| Tropical island cove matching a reference image, with granite boulders and cumulus | `tropical-island-scene` |
 | Build a full indoor scene with a focal table and window light | `general-scene` |
 
 ## Plan, preview and review
@@ -107,6 +108,27 @@ Prefer the bounded box of `fog-volume` to a world volume, which in Cycles absorb
 ## Rendering
 
 `blender_render_still` and `blender_render_animation` take `samples`, and for Cycles `denoise` and `device`. Samples and denoising stay set on the scene. `device` applies to that render only; the GPU choice in Blender's preferences is restored afterwards. For depth of field, give a camera `f_stop` with `focus_distance` or `focus_object`.
+
+## Camera flights
+
+`camera-flight` flies a camera along timed waypoints and checks the flight before anything is rendered. Positions are `{t, xyz}` pairs in seconds. The camera aims at a `target` path of its own, or, with none, at where it will be `look_ahead` seconds later. Both paths are joined with straight segments and smoothed with a Gaussian of `smoothing` seconds (0.35 by default), which rounds corners and leaves the first and last waypoint exactly where they are. Every frame gets a key on `location` and `rotation_quaternion`, so near-vertical views do not flip or wind as Euler keys do, and `roll` banks the camera about its view axis.
+
+```
+blender_recipe_run camera-flight {"camera": "Fly", "fps": 24,
+  "position": [{"t": 0, "xyz": [0, -40, 8]}, {"t": 4, "xyz": [0, 0, 10]}, {"t": 8, "xyz": [40, 30, 12]}],
+  "target": [{"t": 0, "xyz": [0, 0, 2]}, {"t": 8, "xyz": [10, 10, 2]}],
+  "limits": {"max_speed": 20, "max_turn_rate": 45},
+  "clearance": {"objects": ["Palms", "Buildings"], "surfaces": ["Terrain"], "water_level": 0, "margin": 2},
+  "preview": {"path": "/tmp/fly.png", "frames": 8}}
+```
+
+- The result has speed, pitch and turn rate for each second (`per_window`), so the motion can be judged without rendering. A path over `max_speed`, `max_turn_rate` or `max_pitch` is refused with the worst value and its frame, and nothing is changed.
+- `clearance` checks every frame against the bounding boxes of the named objects and collections, the height above each surface (straight down) and the distance to its nearest point, and the water level. It names each object that comes within `margin`, with its frames, the closest distance and the frame it happens at. With `fail`, a violation refuses the flight. Move a waypoint, run it again and compare. Distances to objects are to bounding boxes, a lower bound.
+- Running it again replaces its own keys and gives the same ones (`key_hash` is the same for the same input). Animation on the camera that it did not make is refused unless `replace_other_keys` is set.
+- The flight camera becomes the scene camera, and the scene's frame range and fps are set to the flight, so `blender_render_animation` renders it as it is. For long ranges use `render-frames` ([render memory and crash safety](resource-safety.md)).
+- `preview` renders evenly spaced frames into one PNG contact sheet (in Workbench, or with a few Cycles samples on the CPU when Blender runs in the background, since that has no GPU) at the path you give, to review a path before an expensive render. It is a file rather than an inline image: open it with an image viewer or read it.
+
+A camera that passes exactly over the vertical (looking straight down, then on to the other side) turns a half circle about its view axis at that frame, because world up has no meaning there. Keep the aim off the vertical, or use `roll`, to avoid it.
 
 ## Rigs
 

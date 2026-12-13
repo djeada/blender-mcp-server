@@ -9,6 +9,7 @@ ADDON_VERSION = (0, 4, 0)
 BRIDGE_STATUS = "bridge.status"
 LONG_COMMANDS = frozenset(
     {
+        "scene.query",
         "render.still",
         "render.animation",
         "view.capture",

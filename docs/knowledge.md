@@ -57,7 +57,19 @@ Selection uses fixed keyword rules. Pass `domain` to choose directly.
 | `lighting` | `inspection-lighting`, `portrait-lighting`, `product-lighting`, `night-lighting`, `exterior-lighting`, `interior-lighting` |
 | `scene` | `street-scene`, `tropical-island-scene`, `coastal-scene`, `landscape-scene`, `general-scene` |
 
-Within the domain, the subject words pick the workflow. When two match equally, table order breaks the tie. When nothing matches, the domain's general plan has `matched=false`. Style (`lowpoly`, `stylized`, `realistic`) and target (`render`, `game`) come from the arguments, then words in the task, then defaults. They decide which stages apply. For example, realistic scene plans include optional weathering, and game targets include delivery checks.
+Within the domain, the subject words pick the workflow. When two match equally, table order breaks the tie. When nothing matches, the domain's general plan has `matched=false`. The reply then has a `note` in place of the plan's `summary`, so a generic plan is never mistaken for a match.
+
+### Keep the plan with its ID
+
+Choosing a plan from the text on every call lets a reworded task land on another plan. The first reply names its plan in `workflow`. Pass that ID back with `stage` and routing is skipped, so `task` can be left out:
+
+```text
+blender_workflow task="Tropical island cove matching a reference image" style="realistic" target="render"
+  -> workflow "tropical-island-scene", stage_ids ["plan", "layout", "camera", ...]
+blender_workflow workflow="tropical-island-scene" stage="layout" style="realistic" target="render"
+```
+
+`style` and `target` decide which stages a plan includes, and without a task they fall back to the plan's own defaults, so pass back the values the first reply echoed. When the stage is not in the plan, the error names the plan the task was routed to and lists up to four plans that have the stage, the ones whose keywords the task mentions first: `'layout' is in tropical-island-scene, coastal-scene; pass workflow='tropical-island-scene' to use it`. An unknown ID lists every valid one. The router remembers nothing between calls, so a client that passes neither `workflow` nor the same task text can still land on another plan. Style (`lowpoly`, `stylized`, `realistic`) and target (`render`, `game`) come from the arguments, then words in the task, then defaults. They decide which stages apply. For example, realistic scene plans include optional weathering, and game targets include delivery checks.
 
 Scene stages can name earlier stages in `requires` and suggest a limit on correction passes in `max_revisions`. The client checks each checkpoint and chooses whether to proceed, revise, or save the current state and report issues. See [whole scenes and example briefs](scenes.md).
 

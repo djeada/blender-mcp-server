@@ -135,7 +135,17 @@ def current_settings(world) -> dict:
         return {}
     background = nodes["lighting"]
     settings: dict = {"strength": round(float(background.inputs["Strength"].default_value), 6)}
-    if "camera" in nodes:
+    if "camera-environment" in nodes:
+        backdrop = nodes["camera-environment"].image
+        settings["camera_background_image"] = (
+            None
+            if backdrop is None
+            else {"name": backdrop.name, "size": list(backdrop.size), "color_space": backdrop.colorspace_settings.name}
+        )
+        settings["camera_background_rotation"] = round(
+            math.degrees(nodes["camera-mapping"].inputs["Rotation"].default_value[2]), 4
+        )
+    elif "camera" in nodes:
         color = nodes["camera"].inputs["Color"].default_value
         settings["camera_background"] = [round(float(value), 6) for value in color[:3]]
     if "environment" in nodes:
@@ -237,15 +247,30 @@ def _resolve(params: dict, existing: dict) -> dict:
     settings = dict(existing) if same_mode else {}
     settings["mode"] = mode
     settings["strength"] = existing.get("strength", 1.0)
-    if "camera_background" in existing:
-        settings["camera_background"] = existing["camera_background"]
-    for name in ("strength", "camera_background", *MODE_PARAMETERS[mode]):
+    for name in ("camera_background", "camera_background_image", "camera_background_rotation"):
+        if name in existing:
+            settings[name] = existing[name]
+    for name in ("strength", "camera_background", "camera_background_rotation", *MODE_PARAMETERS[mode]):
         if params.get(name) is not None:
             settings[name] = params[name]
+    given = [
+        name
+        for name in ("camera_background", "camera_background_image", "clear_camera_background")
+        if params.get(name) not in (None, False)
+    ]
+    if len(given) > 1:
+        raise ValueError(f"Provide only one of {', '.join(given)}")
+    if params.get("camera_background_image") is not None:
+        settings.pop("camera_background", None)  # a picture replaces a plain color
+        settings["camera_background_image"] = True
+    elif params.get("camera_background") is not None:
+        settings.pop("camera_background_image", None)  # and a plain color replaces a picture
+        settings.pop("camera_background_rotation", None)
     if params.get("clear_camera_background"):
-        if params.get("camera_background") is not None:
-            raise ValueError("Provide 'camera_background' or 'clear_camera_background', not both")
-        settings.pop("camera_background", None)
+        for name in ("camera_background", "camera_background_image", "camera_background_rotation"):
+            settings.pop(name, None)
+    if params.get("camera_background_rotation") is not None and not settings.get("camera_background_image"):
+        raise ValueError("'camera_background_rotation' needs 'camera_background_image'")
     for name in ("color", "camera_background"):
         value = settings.get(name)
         if value is not None and (len(value) != 3 or any(channel < 0 for channel in value)):
@@ -270,13 +295,15 @@ def _resolve(params: dict, existing: dict) -> dict:
     return settings
 
 
-def _build(world, settings: dict, image) -> None:
+def _build(world, settings: dict, image, backdrop=None) -> None:
     """Replace the nodes this module manages. Unconnected nodes made by others are left alone."""
     world.use_nodes = True
     tree = world.node_tree
     previous = _managed(tree)
     if image is None and "environment" in previous:
         image = previous["environment"].image
+    if backdrop is None and "camera-environment" in previous:
+        backdrop = previous["camera-environment"].image
     output, chain = _chain(tree, "Surface")
     # A volume (fog or haze) is not part of the surface, so its nodes stay.
     volume = _chain(tree, "Volume")[1]
@@ -325,10 +352,26 @@ def _build(world, settings: dict, image) -> None:
         tree.links.new(sky.outputs["Color"], lighting.inputs["Color"])
 
     shader = lighting.outputs["Background"]
-    if "camera_background" in settings:
+    if "camera_background" in settings or (settings.get("camera_background_image") and backdrop is not None):
         camera = add("ShaderNodeBackground", "camera", -400, -300)
-        camera.inputs["Color"].default_value = (*settings["camera_background"], 1.0)
         camera.inputs["Strength"].default_value = 1.0
+        if "camera_background" in settings:
+            camera.inputs["Color"].default_value = (*settings["camera_background"], 1.0)
+        else:
+            # The picture is what the camera sees; lighting keeps using the live sky above.
+            look = add("ShaderNodeTexCoord", "camera-coordinates", -1200, -300)
+            turn = add("ShaderNodeMapping", "camera-mapping", -1000, -300)
+            turn.vector_type = "TEXTURE"
+            turn.inputs["Rotation"].default_value = (
+                0.0,
+                0.0,
+                math.radians(settings.get("camera_background_rotation", 0.0)),
+            )
+            picture = add("ShaderNodeTexEnvironment", "camera-environment", -700, -300)
+            picture.image = backdrop
+            tree.links.new(look.outputs["Generated"], turn.inputs["Vector"])
+            tree.links.new(turn.outputs["Vector"], picture.inputs["Vector"])
+            tree.links.new(picture.outputs["Color"], camera.inputs["Color"])
         path = add("ShaderNodeLightPath", "light-path", -400, 300)
         mix = add("ShaderNodeMixShader", "mix", -200)
         tree.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
@@ -364,12 +407,15 @@ def update(params: dict, *, policy) -> dict:
         existing = _managed(world.node_tree).get("environment")
         image = existing.image if existing else None
 
+    backdrop = None
+    if params.get("camera_background_image") is not None:
+        backdrop, _ = _load_environment(params["camera_background_image"], policy)
     created = world is None or isolate
     previous = world
     if created:
         world = bpy.data.worlds.new("MCP World")
     try:
-        _build(world, settings, image)
+        _build(world, settings, image, backdrop)
     except Exception:
         if created:
             bpy.data.worlds.remove(world)

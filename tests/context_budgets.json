@@ -2,8 +2,8 @@
   "note": "CI limits for what a client must hold in context, in bytes. Raising one is a deliberate change: explain why in the pull request and update the sizes in docs/profiles.md. Exact current sizes: python scripts/context_benchmark.py sizes",
   "tools_list": {
     "compact": {"tools": 15, "bytes": 6200},
-    "standard": {"tools": 71, "bytes": 61400},
-    "full": {"tools": 83, "bytes": 73300}
+    "standard": {"tools": 76, "bytes": 73100},
+    "full": {"tools": 91, "bytes": 89400}
   },
   "responses": {
     "capability_overview": 1900,
@@ -12,8 +12,8 @@
     "guide_index": 1500,
     "guide_card": 800,
     "guide_section": 2500,
-    "workflow_stage": 900,
-    "recipe_card": 3200
+    "workflow_stage": 950,
+    "recipe_card": 4400
   },
   "compact_trace_server_bytes": {
     "basic-prop": 13500,
