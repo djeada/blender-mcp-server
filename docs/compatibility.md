@@ -13,6 +13,24 @@ The integration suite uses a small generated scene. It checks authenticated TCP 
 
 Python package tests cover 3.10–3.13 on Linux. Blender uses the Python bundled in its distribution. Match the add-on and MCP server from the same release for typed tools and shared policy. A legacy client can use the original wire fields under the default policy. A new client can call original commands on a protocol 1 add-on, with generic legacy errors and no shared policy verification.
 
+## Settings that differ between releases
+
+Checked by reading the attributes on Blender 3.6.23, 4.5.3, 5.0.0 and 5.1.1 (the builds the CI pins, plus the one the project is developed on). Releases in between were not run.
+
+| Feature | 3.6.23 | 4.5.3 | 5.0.0 and 5.1.1 |
+|---|---|---|---|
+| `blender_render_settings` `motion_blur_position` | `scene.cycles.motion_blur_position` | `scene.render.motion_blur_position` | `scene.render.motion_blur_position` |
+| `light_tree` | `cycles.use_light_tree` | the same | the same |
+| `tile_size`, `auto_tile` | `cycles.tile_size`, `cycles.use_auto_tile` | the same | the same |
+| EEVEE `samples` | `eevee.taa_render_samples` | the same (engine `BLENDER_EEVEE_NEXT`) | the same (engine `BLENDER_EEVEE`) |
+| `blender_light_link` | `unsupported`: objects have no `light_linking` | `light_linking.receiver_collection` and `.blocker_collection` | the same |
+| `blender_driver` | `driver_add` works; a material's node inputs are driven on `material.node_tree` | the same | the same |
+| Compute device listing | `refresh_devices` and `get_devices` both exist; the tool tries `refresh_devices` first | the same | the same |
+
+Light linking is documented by Blender as new in 4.0 for Cycles and 4.2 for EEVEE; only 4.5.3 and later were run here, so a 4.0 or 4.1 build is not claimed.
+
+A setting the running Blender lacks is returned under `unavailable` by `get` and rejected by `set` with its name, so the same call works across releases.
+
 ## Release checks
 
 - Run the CI matrix and check the Blender version, test report, and bridge/installer logs uploaded for each job.

@@ -13,8 +13,10 @@ from . import (
     capture,
     collections,
     color_management,
+    drivers,
     history,
     importing,
+    light_link,
     lighting,
     lighting_report,
     material_diagnostics,
@@ -27,9 +29,12 @@ from . import (
     objects,
     pbr,
     project,
+    reference,
+    render_settings,
     rendering,
     rigs,
     scene,
+    scene_query,
     shader_graph,
     world,
 )
@@ -61,6 +66,19 @@ class CommandHandler:
         self.jobs = JobManager(self.executor)
         self.commands: dict[str, Command] = {
             "scene.get_info": Command(scene.get_info),
+            "scene.query": Command(scene_query.query, models.SceneQueryParams),
+            "render.settings_get": Command(render_settings.get, models.RenderSettingsGetParams),
+            "render.settings_set": Command(render_settings.update, models.RenderSettingsSetParams, mutates=True),
+            "render.devices": Command(render_settings.devices, models.RenderDevicesParams),
+            "light.link_get": Command(light_link.get, models.LightLinkGetParams),
+            "light.link_set": Command(light_link.update, models.LightLinkSetParams, mutates=True),
+            "driver.list": Command(drivers.get, models.DriverListParams),
+            "driver.edit": Command(drivers.update, models.DriverEditParams, mutates=True),
+            "reference.list": Command(reference.list_references, models.ReferenceListParams),
+            "reference.set": Command(
+                partial(reference.update, policy=self.policy), models.ReferenceSetParams, mutates=True
+            ),
+            "reference.compare": Command(partial(reference.compare, policy=self.policy), models.ReferenceCompareParams),
             "scene.execute_batch": Command(partial(batch.execute, handler=self), models.BatchParams),
             "project.get_info": Command(project.get_info),
             "project.save": Command(partial(project.save, policy=self.policy), models.ProjectSaveParams),

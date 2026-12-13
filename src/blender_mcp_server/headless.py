@@ -5,7 +5,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import logging
 import os
+import shutil
+import sys
 import tempfile
 import time
 import uuid
@@ -15,15 +18,46 @@ from typing import Any
 
 from blender_mcp_server.shared import ADDON_PATH, policy, protocol
 
+logger = logging.getLogger(__name__)
+
 MAX_FINISHED_JOBS = 100
+MEMORY_CAP_ENV = "BLENDER_MCP_HEADLESS_MEMORY_MB"
+CANCEL_GRACE_SECONDS = 10.0  # how long a job that can stop between frames gets to do so before it is killed
+PROGRESS_RECORDS = 50  # most recent progress lines a job's status carries
 OUTPUT_BYTES = 50_000
 REQUEST_BYTES = 16 * 1024 * 1024
+
+
+def memory_cap() -> tuple[list[str], int | None]:
+    """The command prefix that limits a headless Blender's memory, and the limit in MB.
+
+    Opt in with BLENDER_MCP_HEADLESS_MEMORY_MB. On Linux with systemd the process runs in a user scope with that
+    MemoryMax, so the kernel stops it when it goes over and nothing else on the machine is starved. Anywhere else the
+    setting is reported and ignored: no limit is applied."""
+    raw = os.environ.get(MEMORY_CAP_ENV, "").strip()
+    if not raw:
+        return [], None
+    try:
+        limit = int(raw)
+        if limit < 256:
+            raise ValueError
+    except ValueError:
+        logger.warning("%s must be a whole number of MB, 256 or more; no memory limit applied", MEMORY_CAP_ENV)
+        return [], None
+    runner = shutil.which("systemd-run") if sys.platform.startswith("linux") else None
+    if runner is None:
+        logger.warning("%s needs Linux with systemd-run; no memory limit applied", MEMORY_CAP_ENV)
+        return [], None
+    return [runner, "--user", "--scope", "--quiet", "-p", f"MemoryMax={limit}M", "-p", "MemorySwapMax=0"], limit
+
+
 HEADLESS_COMMANDS = frozenset(
     {
         "python.execute",
         "python.execute_async",
         "project.get_info",
         "project.save",
+        "scene.query",
         "render.still",
         "render.animation",
         "view.capture",
@@ -211,7 +245,8 @@ class HeadlessBlenderExecutor:
             request, response, wrapper = tmp / "request.json", tmp / "result.json", tmp / "wrapper.py"
             request.write_text(payload, encoding="utf-8")
             wrapper.write_text(_wrapper(request, response), encoding="utf-8")
-            cmd = [self.blender_binary, "-b", "--disable-autoexec"]
+            prefix, cap = memory_cap()
+            cmd = [*prefix, self.blender_binary, "-b", "--disable-autoexec"]
             if factory_startup is not False:
                 cmd.append("--factory-startup")
             if source:
@@ -254,6 +289,17 @@ class HeadlessBlenderExecutor:
                     "cancelled": False,
                 }
 
+            if proc.returncode is not None and (proc.returncode < 0 or proc.returncode == 137):
+                signal_number = -proc.returncode if proc.returncode < 0 else proc.returncode - 128
+                limit = f" The limit in {MEMORY_CAP_ENV} is {cap} MB." if cap else ""
+                raise protocol.BridgeError(
+                    "command_failed",
+                    f"Headless Blender was killed (signal {signal_number}) before returning a result. That is "
+                    f"usually the operating system stopping it for using too much memory.{limit} Check the scene "
+                    "with blender_scene_query render_memory, and lower subdivision render levels or resolution.",
+                    command=command,
+                    details={"signal": signal_number, "memory_cap_mb": cap},
+                )
             if proc.returncode != 0 or not response.is_file():
                 raise protocol.BridgeError(
                     "command_failed", "Headless Blender exited before returning a result", command=command
@@ -308,13 +354,26 @@ class HeadlessJobManager:
         timeout_seconds: int | None = None,
         blend_file: str | None = None,
         factory_startup: bool | None = None,
+        progress: bool = False,
     ) -> str:
+        """Start a script in a background Blender. With progress, the script is given two file names in its args,
+        _progress_file to append JSON lines to and _cancel_file whose existence asks it to stop between steps; the
+        status reads the progress back and cancel writes the flag before it resorts to killing the process."""
         executor.prepare("python.execute_async", {"code": code, "script_path": script_path, "args": args}, blend_file)
         if sum(job["status"] in {"queued", "running"} for job in self._jobs.values()) >= executor.policy.max_jobs:
             raise protocol.BridgeError("busy", "Headless job capacity reached", retryable=True)
         self._prune_finished_jobs()
         job_id = f"headless-job-{uuid.uuid4().hex[:8]}"
+        folder = None
+        if progress:
+            folder = Path(tempfile.mkdtemp(prefix="blender-mcp-job-"))
+            args = {
+                **(args or {}),
+                "_progress_file": str(folder / "progress.jsonl"),
+                "_cancel_file": str(folder / "cancel"),
+            }
         job = {
+            "folder": folder,
             "job_id": job_id,
             "status": "queued",
             "created_at": time.time(),
@@ -377,7 +436,27 @@ class HeadlessJobManager:
         finished = [j for j in self._jobs.values() if j["status"] in {"succeeded", "failed", "cancelled"}]
         excess = len(finished) - MAX_FINISHED_JOBS + 1
         for job in sorted(finished, key=lambda j: j["created_at"])[: max(excess, 0)]:
-            del self._jobs[job["job_id"]]
+            self._forget(job)
+
+    def _forget(self, job: dict[str, Any]) -> None:
+        if job.get("folder"):
+            shutil.rmtree(job["folder"], ignore_errors=True)
+        self._jobs.pop(job["job_id"], None)
+
+    @staticmethod
+    def _progress(job: dict[str, Any]) -> dict[str, Any] | None:
+        """What the script has reported so far. Only the job's own file is read, whatever the script wrote to it."""
+        if not job.get("folder"):
+            return None
+        records: list[Any] = []
+        try:
+            with (job["folder"] / "progress.jsonl").open(encoding="utf-8", errors="replace") as handle:
+                for line in handle:
+                    with contextlib.suppress(ValueError):
+                        records.append(json.loads(line))
+        except OSError:
+            pass
+        return {"count": len(records), "recent": records[-PROGRESS_RECORDS:]}
 
     def get_status(self, job_id: str) -> dict[str, Any]:
         job = self._jobs.get(job_id)
@@ -396,6 +475,7 @@ class HeadlessJobManager:
             "error_details": job.get("error_details"),
             "cancelled": job["cancelled"],
             "timed_out": job["timed_out"],
+            **({"progress": self._progress(job)} if job.get("folder") else {}),
         }
 
     def list_jobs(self) -> dict[str, Any]:
@@ -415,6 +495,13 @@ class HeadlessJobManager:
             raise protocol.MissingResourceError("Unknown job")
 
         task = job.get("task")
+        if task is not None and not task.done() and job.get("folder"):
+            # A script that watches for the flag stops between frames, leaving whole files and a result to read.
+            with contextlib.suppress(OSError):
+                (job["folder"] / "cancel").touch()
+            await asyncio.wait({task}, timeout=CANCEL_GRACE_SECONDS)
+            if task.done() and job["status"] == "succeeded":
+                job["status"], job["cancelled"] = "cancelled", True
         if task is not None and not task.done():
             task.cancel()
             with contextlib.suppress(asyncio.CancelledError):
@@ -430,4 +517,6 @@ class HeadlessJobManager:
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
+        for job in list(self._jobs.values()):
+            self._forget(job)
         self._jobs.clear()

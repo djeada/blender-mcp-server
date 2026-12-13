@@ -956,3 +956,491 @@ __result__ = {'flat': flat, 'spread': float(np.std(normals, axis=0).sum()), 'hei
     _rejected(call, "rock-variants", "over max_triangles", name="Big", lod="hero", max_triangles=1000)
     _rejected(call, "rock-variants", "already used", name="Boulders")
     _rejected(call, "rock-variants", "is not one of", name="X", style="lava")
+
+
+_VERTEX_SUM = """
+obj = bpy.data.objects[args['name']]
+raw = np.empty(len(obj.data.vertices) * 3, dtype=np.float32)
+obj.data.vertices.foreach_get('co', raw)
+__result__ = float(np.abs(raw).sum())
+"""
+
+_INVENTORY = """
+__result__ = {
+    'objects': sorted(o.name for o in bpy.data.objects),
+    'meshes': sorted(m.name for m in bpy.data.meshes),
+    'materials': sorted(m.name for m in bpy.data.materials),
+    'collections': sorted(c.name for c in bpy.data.collections),
+}
+"""
+
+
+def _sum(call, name):
+    return _python(call, "import numpy as np\n" + _VERTEX_SUM, name=name)
+
+
+def test_terrain_is_rebuilt_in_place_only_when_it_is_the_recipes_own_unedited_output(call, empty):
+    first = _island(call, "Isle")
+    assert "replaced" not in first
+    inventory = _python(call, _INVENTORY)
+    # The default is unchanged, so nothing is replaced by accident, and the message says how to opt in.
+    _rejected(
+        call, "terrain", "already exists.*on_exists replace", name="Isle", size=[300, 300], resolution=128, seed=3
+    )
+
+    again = _island(call, "Isle", on_exists="replace")
+    assert again["height_hash"] == first["height_hash"]
+    assert again["replaced"] == {"removed": ["object 'Isle'"], "kept": []}
+    assert _python(call, _INVENTORY) == inventory  # one object, one mesh, no Isle.001 and no orphaned data
+
+    changed = _island(call, "Isle", on_exists="replace", seed=9)
+    assert changed["height_hash"] != first["height_hash"] and _python(call, _INVENTORY) == inventory
+
+    # Standing somewhere else is not an edit, but a changed shape or a modifier is.
+    _python(call, "bpy.data.objects['Isle'].location = (5, 5, 5)\n__result__ = True")
+    assert _island(call, "Isle", on_exists="replace", seed=9)["replaced"]["removed"] == ["object 'Isle'"]
+    for edit in (
+        "bpy.data.objects['Isle'].data.vertices[10].co.z += 1.0",
+        "bpy.data.objects['Isle'].modifiers.new('Smooth', 'SUBSURF')",
+    ):
+        _python(call, edit + "\n__result__ = True")
+        before = _sum(call, "Isle")
+        _rejected(
+            call, "terrain", "edited after terrain made it", name="Isle", size=[300, 300], seed=9, on_exists="replace"
+        )
+        assert _sum(call, "Isle") == before and _python(call, _INVENTORY) == inventory
+        _python(
+            call,
+            "mesh = bpy.data.objects['Isle'].data\nbpy.data.objects.remove(bpy.data.objects['Isle'])\n"
+            "bpy.data.meshes.remove(mesh)\n__result__ = True",
+        )
+        _island(call, "Isle", seed=9)
+
+    # Something the client made under that name is never touched.
+    _python(
+        call,
+        "mesh = bpy.data.meshes.new('Mine')\nbpy.context.scene.collection.objects.link(bpy.data.objects.new('Mine', mesh))\n__result__ = True",
+    )
+    before = _python(call, _INVENTORY)
+    _rejected(call, "terrain", "'Mine' was not made by terrain", name="Mine", on_exists="replace")
+    assert _python(call, _INVENTORY) == before
+    _rejected(call, "terrain", "on_exists: 'merge' is not one of", name="Other", on_exists="merge")
+
+
+_SCATTER_SOURCES = """
+import bmesh
+for name in ('Stone', 'Tuft'):
+    mesh = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_icosphere(bm, subdivisions=1, radius=0.5)
+    bm.to_mesh(mesh)
+    bm.free()
+    bpy.context.scene.collection.objects.link(bpy.data.objects.new(name, mesh))
+__result__ = True
+"""
+
+
+def _scatter_names(call, collection):
+    return _python(call, f"__result__ = sorted(o.name for o in bpy.data.collections['{collection}'].objects)")
+
+
+def test_scatter_replaces_only_the_copies_it_placed_and_keeps_what_was_added(call, empty):
+    _island(call, "Isle")
+    _python(call, _SCATTER_SOURCES)
+    arguments = {
+        "surface": "Isle",
+        "species": [{"source": "Stone", "pivot": "base"}],
+        "count": 40,
+        "seed": 5,
+        "name": "Stones",
+    }
+    first = _run(call, "scatter-on-surface", **arguments)
+    names = _scatter_names(call, "Stones")
+    assert first["placed"] == 40 and "replaced" not in first
+    _rejected(call, "scatter-on-surface", "already exists.*on_exists replace", **arguments)
+
+    again = _run(call, "scatter-on-surface", on_exists="replace", **arguments)
+    assert again["placement_hash"] == first["placement_hash"] and _scatter_names(call, "Stones") == names
+    assert again["replaced"] == {"removed": ["40 objects of collection 'Stones'"], "kept": []}
+    inventory = _python(call, _INVENTORY)
+    assert inventory["objects"].count("Stone") == 1 and len(inventory["objects"]) == 40 + 2 + 1
+
+    # Something the client put in the collection survives, and the new copies join it.
+    _python(
+        call,
+        "mine = bpy.data.objects.new('Marker', None)\nbpy.data.collections['Stones'].objects.link(mine)\n__result__ = True",
+    )
+    changed = _run(call, "scatter-on-surface", on_exists="replace", **{**arguments, "seed": 6})
+    assert changed["placement_hash"] != first["placement_hash"]
+    assert changed["replaced"]["kept"] == ["collection 'Stones': it also holds 1 item(s) added later"]
+    assert "Marker" in _scatter_names(call, "Stones") and len(_scatter_names(call, "Stones")) == 41
+    assert sum(1 for name in _python(call, _INVENTORY)["collections"] if name.startswith("Stones")) == 1
+
+    # Copies of an object that carries a mark of its own are still only removed as copies of this run.
+    _python(call, "bpy.data.objects['Tuft']['mcp_run'] = 'old'\n__result__ = True")
+    mixed = {**arguments, "species": [{"source": "Tuft"}], "name": "Tufts", "count": 5}
+    _run(call, "scatter-on-surface", **mixed)
+    assert _python(call, "__result__ = sorted({o['mcp_run'] for o in bpy.data.collections['Tufts'].objects})") != [
+        "old"
+    ]
+
+    # A collection someone else made is left alone.
+    _python(call, "bpy.context.scene.collection.children.link(bpy.data.collections.new('Theirs'))\n__result__ = True")
+    _rejected(
+        call,
+        "scatter-on-surface",
+        "'Theirs' was not made by scatter-on-surface",
+        **{**arguments, "name": "Theirs"},
+        on_exists="replace",
+    )
+
+
+def test_ocean_is_rebuilt_with_its_material_and_an_edited_shader_or_modifier_is_kept(call, empty):
+    _island(call, resolution=64)
+    first = _sea(call, waves={"height": 0.6, "seed": 2})
+    inventory = _python(call, _INVENTORY)
+    _rejected(call, "ocean-surface", "already exists.*on_exists replace", terrain="Isle")
+
+    again = _sea(call, waves={"height": 0.6, "seed": 2}, on_exists="replace")
+    assert again["replaced"] == {"removed": ["object 'Ocean'", "material 'Ocean_Water'"], "kept": []}
+    assert again["vertices"] == first["vertices"] and again["wave_height"] == first["wave_height"]
+    assert _python(call, _INVENTORY) == inventory  # no Ocean.001, no orphaned mesh or material
+
+    different = _sea(call, waves={"height": 1.2, "seed": 2}, on_exists="replace")
+    assert different["wave_height"] != first["wave_height"] and _python(call, _INVENTORY) == inventory
+
+    # A hand-tuned water shader, or a changed wave setting, is an edit: nothing is removed.
+    for edit in (
+        "m = bpy.data.materials['Ocean_Water']\n"
+        "socket = next(s for n in m.node_tree.nodes for s in n.inputs\n"
+        "              if hasattr(s, 'default_value') and not s.is_linked and isinstance(s.default_value, float))\n"
+        "socket.default_value += 0.3",
+        "bpy.data.objects['Ocean'].modifiers['Ocean'].wave_scale = 7.0",
+    ):
+        _python(call, edit + "\n__result__ = True")
+        _rejected(call, "ocean-surface", "edited after ocean-surface made it", terrain="Isle", on_exists="replace")
+        assert _python(call, _INVENTORY) == inventory
+        _python(
+            call,
+            "bpy.data.objects.remove(bpy.data.objects['Ocean'])\nbpy.data.meshes.remove(bpy.data.meshes['Ocean'])\n"
+            "bpy.data.materials.remove(bpy.data.materials['Ocean_Water'])\n__result__ = True",
+        )
+        _sea(call, waves={"height": 1.2, "seed": 2})
+
+
+@pytest.mark.parametrize(
+    ("recipe", "arguments", "count"),
+    [("vegetation", {"kind": "fern", "variants": 3, "seed": 4}, 3), ("rock-variants", {"variants": 4, "seed": 2}, 4)],
+)
+def test_plants_and_rocks_replace_their_own_variants_and_leave_additions(call, empty, recipe, arguments, count):
+    name = "Fern" if recipe == "vegetation" else "Rock"
+    first = _run(call, recipe, **arguments)
+    inventory = _python(call, _INVENTORY)
+    assert len(inventory["objects"]) == count and "replaced" not in first
+    _rejected(call, recipe, "already used.*on_exists replace", **arguments)
+
+    again = _run(call, recipe, on_exists="replace", **arguments)
+    assert again["replaced"] == {"removed": [f"{count} objects of collection '{name}'"], "kept": []}
+    assert [v["name"] for v in again["variants"]] == [v["name"] for v in first["variants"]]
+    assert [v["triangles"] for v in again["variants"]] == [v["triangles"] for v in first["variants"]]
+    assert _python(call, _INVENTORY) == inventory  # the same names, no .001 meshes or collections
+
+    _python(call, f"bpy.data.collections['{name}'].objects.link(bpy.data.objects.new('Mine', None))\n__result__ = True")
+    changed = _run(call, recipe, on_exists="replace", **{**arguments, "seed": 9})
+    assert changed["replaced"]["kept"] == [f"collection '{name}': it also holds 1 item(s) added later"]
+    objects = _python(call, f"__result__ = sorted(o.name for o in bpy.data.collections['{name}'].objects)")
+    assert "Mine" in objects and len(objects) == count + 1
+    assert _python(call, _INVENTORY)["collections"] == [name]
+    assert not [m for m in _python(call, _INVENTORY)["meshes"] if m.endswith(".001")]
+
+    _python(call, "bpy.context.scene.collection.children.link(bpy.data.collections.new('Other'))\n__result__ = True")
+    _rejected(call, recipe, f"'Other' was not made by {recipe}", **{**arguments, "name": "Other"}, on_exists="replace")
+
+
+# A 60 m square that is flat below x = 0, rises at 45 degrees to a plateau 10 m high at x = 10, then stays level.
+_RAMP = """
+import bmesh
+mesh = bpy.data.meshes.new('Ramp')
+bm = bmesh.new()
+bmesh.ops.create_grid(bm, x_segments=60, y_segments=30, size=30)
+for v in bm.verts:
+    v.co.y *= 0.5
+    v.co.z = min(max(v.co.x, 0.0), 10.0)
+bm.to_mesh(mesh)
+bm.free()
+bpy.context.scene.collection.objects.link(bpy.data.objects.new('Ramp', mesh))
+__result__ = True
+"""
+
+# A cone whose origin is at its middle, 4 m tall, and the same cone inside a collection.
+_CONES = """
+import bmesh
+bm = bmesh.new()
+bmesh.ops.create_cone(bm, cap_ends=True, segments=12, radius1=0.6, radius2=0.0, depth=4)
+mesh = bpy.data.meshes.new('Cone')
+bm.to_mesh(mesh)
+bm.free()
+bpy.context.scene.collection.objects.link(bpy.data.objects.new('Cone', mesh))
+grove = bpy.data.collections.new('Grove')
+inner = bpy.data.objects.new('GroveCone', mesh)
+grove.objects.link(inner)
+bpy.context.scene.collection.children.link(grove)
+__result__ = True
+"""
+
+_PLACED = """
+objects = bpy.data.collections[args['collection']].objects
+__result__ = {o.name: {
+    'type': o.type,
+    'data': o.data.name if o.data else None,
+    'instance': o.instance_collection.name if o.instance_collection else None,
+    'up': [round(v, 4) + 0.0 for v in (o.matrix_world.to_3x3() @ Vector((0, 0, 1))).normalized()],
+    'scale': round(o.matrix_world.to_scale().x, 4),
+    'location': [round(v, 4) for v in o.matrix_world.translation],
+} for o in objects}
+"""
+
+
+def _place(call, **arguments):
+    """Each call replaces the last one's collection, which frees the object names the placements asked for."""
+    return _run(call, "scatter-on-surface", surface="Ramp", name="Spots", on_exists="replace", **arguments)
+
+
+def test_listed_placements_rest_on_the_ground_that_renders_and_name_what_they_reject(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    placements = [
+        {"source": "Cone", "xy": [-10, 0], "pivot": "base", "name": "Flat"},
+        {"source": "Cone", "xy": [-5, 3], "pivot": "base", "scale": 2.0, "yaw": 30},
+        {"source": "Cone", "xy": [5, 0], "pivot": "base", "name": "OnTheRamp"},  # 45 degrees
+        {"source": "Cone", "xy": [15, -2], "pivot": "base"},
+        {"source": "Cone", "xy": [15, -2.5], "pivot": "base", "radius": 1.0, "name": "TooClose"},
+        {"source": "Cone", "xy": [-10, 0.5], "pivot": "origin", "name": "Sunk"},
+        {"source": "Cone", "xy": [500, 0], "pivot": "base", "name": "Nowhere"},
+    ]
+    result = _place(call, placements=placements, max_slope=35)
+    assert result["requested"] == 7 and result["placed"] == 4
+    assert result["rejected"] == {
+        "no_hit": 1,
+        "slope": 1,
+        "height": 0,
+        "water": 0,
+        "mask": 0,
+        "excluded": 0,
+        "spacing": 1,
+        "triangles": 0,
+    }
+    skipped = {item["name"]: item for item in result["rejected_items"]}
+    assert set(skipped) == {"OnTheRamp", "TooClose", "Nowhere"} and skipped["Nowhere"]["reason"] == "no_hit"
+    assert skipped["TooClose"]["reason"] == "spacing" and "overlaps 'Spots_0003'" in skipped["TooClose"]["detail"]
+    assert skipped["OnTheRamp"]["reason"] == "slope" and "45.0 degrees" in skipped["OnTheRamp"]["detail"]
+    assert skipped["OnTheRamp"]["xy"] == [5, 0] and skipped["OnTheRamp"]["index"] == 2
+    placed = {item["name"]: item for item in result["placed_items"]}
+
+    # Names follow the list position, not the order of success, so a rejection never renames the others.
+    assert list(placed) == ["Flat", "Spots_0001", "Spots_0003", "Sunk"]
+    flat, scaled, plateau = placed["Flat"], placed["Spots_0001"], placed["Spots_0003"]
+    # pivot base: the lowest point of the cone's bounds is on the ground, at any scale and height.
+    assert flat["ground"] == pytest.approx(0, abs=1e-3) and flat["gap"] == pytest.approx(0, abs=1e-3)
+    assert scaled["gap"] == pytest.approx(0, abs=1e-3) and scaled["position"][2] == pytest.approx(4.0, abs=1e-3)
+    assert plateau["ground"] == pytest.approx(10, abs=1e-3) and plateau["gap"] == pytest.approx(0, abs=1e-3)
+    assert plateau["position"][2] == pytest.approx(12, abs=1e-3)  # origin half a cone above the plateau
+    # pivot origin leaves the cone half sunk: the base is 2 m below the ground.
+    assert "Sunk" in placed and placed["Sunk"]["gap"] == pytest.approx(-2, abs=1e-3)
+
+    # The cone's own copy and the scene agree: the copies are real objects at the reported place.
+    state = _python(call, "from mathutils import Vector\n" + _PLACED, collection="Spots")
+    assert state["Flat"]["location"] == flat["position"] and state["Spots_0001"]["scale"] == pytest.approx(2.0)
+    assert {value["data"] for value in state.values()} == {"Cone"}  # every copy shares the source's mesh
+    assert all(value["up"] == [0.0, 0.0, 1.0] for value in state.values())
+
+
+def test_a_listed_placement_that_fails_a_rule_says_why_and_is_not_moved(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    spots = [
+        {"source": "Cone", "xy": [-10, 0], "pivot": "base", "name": "Low"},
+        {"source": "Cone", "xy": [15, 0], "pivot": "base", "name": "High"},
+        {"source": "Cone", "xy": [15, 8], "pivot": "base", "name": "Boxed"},
+        {"source": "Cone", "xy": [15, -8], "pivot": "base", "height_range": [0, 5], "name": "Limit"},
+    ]
+    water = _place(call, placements=spots, water_level=2.0, water_margin=0.5)
+    reasons = {item["name"]: item for item in water["rejected_items"]}
+    assert reasons["Low"]["reason"] == "water" and "water_margin is 0.5" in reasons["Low"]["detail"]
+    assert "-2.00 m" in reasons["Low"]["detail"]  # the ground is 2 m below the water
+    assert reasons["Limit"]["reason"] == "height"
+    assert {item["name"] for item in water["placed_items"]} == {"High", "Boxed"}
+
+    boxed = _place(call, placements=spots, exclude=[{"box": [10, 5, 20, 12]}])
+    skipped = {item["name"]: item["reason"] for item in boxed["rejected_items"]}
+    assert skipped == {"Boxed": "excluded", "Limit": "height"} and boxed["placed"] == 2
+
+    # radius: a later placement whose clearance overlaps an earlier one loses, and the message names the earlier.
+    crowded = [
+        {"source": "Cone", "xy": [15, 0], "radius": 1.0, "name": "First"},
+        {"source": "Cone", "xy": [16.5, 0], "radius": 1.0, "name": "Second"},
+        {"source": "Cone", "xy": [18.5, 0], "radius": 1.0, "name": "Third"},
+    ]
+    near = _place(call, placements=crowded)
+    assert [item["name"] for item in near["placed_items"]] == ["First", "Third"]
+    assert near["rejected_items"][0]["reason"] == "spacing" and "'First'" in near["rejected_items"][0]["detail"]
+
+    # Nothing is moved: the rejected spot has no copy anywhere near it.
+    names = _python(call, "__result__ = sorted(o.name for o in bpy.data.objects)")
+    assert "Second" not in names and {"First", "Third"} <= set(names)
+    assert not [name for name in names if name in ("Low", "High", "Boxed", "Limit")]  # the earlier runs were replaced
+
+
+def test_listed_placements_follow_the_evaluated_surface_and_tilt_with_it(call, empty):
+    # A displaced plane: the ground that renders is not the ground in the mesh data.
+    _python(
+        call,
+        """
+import bmesh
+mesh = bpy.data.meshes.new('Ramp')
+bm = bmesh.new()
+bmesh.ops.create_grid(bm, x_segments=60, y_segments=60, size=20)
+bm.to_mesh(mesh)
+bm.free()
+obj = bpy.data.objects.new('Ramp', mesh)
+bpy.context.scene.collection.objects.link(obj)
+texture = bpy.data.textures.new('Hills', 'CLOUDS')
+texture.noise_scale = 6.0
+mod = obj.modifiers.new('Hills', 'DISPLACE')
+mod.texture = texture
+mod.strength = 5.0
+mod.mid_level = 0.0
+__result__ = True
+""",
+    )
+    _python(call, _CONES)
+    spots = [
+        {"source": "Cone", "xy": [x, y], "pivot": "base", "tilt_to_normal": 1.0, "name": f"P{index}"}
+        for index, (x, y) in enumerate([(-8, -8), (-3, 4), (0, 0), (4, -6), (7, 7)])
+    ]
+    result = _place(call, placements=spots, max_slope=90)
+    assert result["placed"] == 5 and result["rejected"]["slope"] == 0
+    # The ground the recipe reports is the ground the scene query finds on the evaluated mesh.
+    sample = call(
+        "scene_query",
+        operation="surface_sample",
+        surfaces=["Ramp"],
+        points=[spot["xy"] for spot in spots],
+    )["samples"]
+    for item, found in zip(result["placed_items"], sample, strict=True):
+        assert item["ground"] == pytest.approx(found["z"], abs=2e-3), item
+    raw = _python(
+        call, "mesh = bpy.data.objects['Ramp'].data\n__result__ = [round(v.co.z, 3) for v in mesh.vertices][:5]"
+    )
+    assert raw == [0.0] * 5  # the mesh data is flat; only the modifier makes the hills
+
+    # tilt 1 turns each cone's axis to the surface normal; the sample's normal says where that is.
+    state = _python(call, "from mathutils import Vector\n" + _PLACED, collection="Spots")
+    for item, found in zip(result["placed_items"], sample, strict=True):
+        up, normal = state[item["name"]]["up"], found["normal"]
+        assert sum(a * b for a, b in zip(up, normal, strict=True)) > 0.999, (item["name"], up, normal)
+    assert any(abs(state[name]["up"][2] - 1.0) > 0.01 for name in state)  # at least one cone is leaning
+
+
+def test_listed_collection_sources_become_instances_that_share_their_data(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    spots = [
+        {"source": "Grove", "xy": [-22 + 4 * index, 0], "pivot": "base", "yaw": 45 * index, "name": f"Tree{index}"}
+        for index in range(4)
+    ]
+    result = _place(call, placements=spots)
+    assert result["placed"] == 4 and result["species"] == [{"name": "Grove", "placed": 4, "triangles_each": 22}]
+    state = _python(call, "from mathutils import Vector\n" + _PLACED, collection="Spots")
+    assert {value["type"] for value in state.values()} == {"EMPTY"}
+    assert {value["instance"] for value in state.values()} == {"Grove"}  # four instances of one collection
+    # The collection's cone is 4 m tall with its origin in the middle; pivot base still puts its foot on the ground.
+    assert all(item["gap"] == pytest.approx(0, abs=1e-3) for item in result["placed_items"])
+    on_ground = [item for item in result["placed_items"] if item["ground"] == pytest.approx(0, abs=1e-3)]
+    assert all(item["position"][2] == pytest.approx(2.0, abs=1e-3) for item in on_ground)
+    assert _python(call, "__result__ = len(bpy.data.collections['Grove'].objects)") == 1  # nothing was copied
+
+
+def test_listed_placements_are_repeatable_keep_their_names_and_follow_on_exists(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    spots = [
+        {"source": "Cone", "xy": [-22 + 3 * index, 1], "pivot": "base", "yaw": 17 * index, "scale": 1 + 0.1 * index}
+        for index in range(6)
+    ]
+    first = _run(call, "scatter-on-surface", surface="Ramp", name="Row", placements=spots)
+    names = _python(call, "__result__ = sorted(o.name for o in bpy.data.collections['Row'].objects)")
+    assert names == [f"Row_{index:04d}" for index in range(6)]
+    _rejected(
+        call, "scatter-on-surface", "already exists.*on_exists replace", surface="Ramp", name="Row", placements=spots
+    )
+
+    again = _run(call, "scatter-on-surface", surface="Ramp", name="Row", placements=spots, on_exists="replace")
+    assert again["placement_hash"] == first["placement_hash"] and again["placed_items"] == first["placed_items"]
+    assert again["replaced"] == {"removed": ["6 objects of collection 'Row'"], "kept": []}
+    inventory = _python(call, _INVENTORY)
+    assert [name for name in inventory["objects"] if name.startswith("Row")] == names and len(inventory["objects"]) == 9
+
+    # Changing a yaw, a scale or one coordinate changes the hash; the same list in a new order does not keep it.
+    for edit in ({"yaw": 90}, {"scale": 3.0}, {"xy": [-22, 2]}):
+        changed = [{**spots[0], **edit}, *spots[1:]]
+        other = _run(call, "scatter-on-surface", surface="Ramp", name="Row", placements=changed, on_exists="replace")
+        assert other["placement_hash"] != first["placement_hash"], edit
+    # A rejection in the middle leaves every other name where it was.
+    blocked = [*spots[:2], {**spots[2], "xy": [900, 900]}, *spots[3:]]
+    partial = _run(call, "scatter-on-surface", surface="Ramp", name="Row", placements=blocked, on_exists="replace")
+    kept = _python(call, "__result__ = sorted(o.name for o in bpy.data.collections['Row'].objects)")
+    assert partial["placed"] == 5 and kept == [name for name in names if name != "Row_0002"]
+    assert partial["rejected_items"][0]["name"] == "Row_0002" and partial["rejected_items"][0]["reason"] == "no_hit"
+
+    # Something the client added to the collection survives a replace, as with random placement.
+    _python(call, "bpy.data.collections['Row'].objects.link(bpy.data.objects.new('Flag', None))\n__result__ = True")
+    final = _run(call, "scatter-on-surface", surface="Ramp", name="Row", placements=spots, on_exists="replace")
+    assert final["replaced"]["kept"] == ["collection 'Row': it also holds 1 item(s) added later"]
+    assert "Flag" in _python(call, "__result__ = [o.name for o in bpy.data.collections['Row'].objects]")
+
+
+def test_listed_placements_reject_bad_requests_and_changes_nothing(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    good = {"source": "Cone", "xy": [-5, 0]}
+    _python(call, "bpy.context.scene.collection.objects.link(bpy.data.objects.new('Taken', None))\n__result__ = True")
+    for arguments, message in (
+        ({}, "Pass species to scatter at random, or placements"),
+        ({"placements": [good], "species": [{"source": "Cone"}]}, "remove species"),
+        ({"placements": [good], "clusters": {"count": 2, "radius": 3}}, "remove clusters"),
+        ({"placements": [good], "min_spacing": 2}, "remove min_spacing"),
+        ({"placements": [good], "area": {"box": [0, 0, 5, 5]}}, "remove area"),
+        ({"placements": [{"source": "Nothing", "xy": [0, 0]}]}, r"placements\[1\].source 'Nothing' is neither"),
+        ({"placements": [{"source": "Cone"}]}, r"placements\[1\].xy must be 2 numbers"),
+        ({"placements": [{"source": "Cone", "xy": [0, 0], "pivot": "top"}]}, r"pivot must be origin or base"),
+        ({"placements": [{"source": "Cone", "xy": [0, 0], "tilt": 1}]}, r"unknown keys \['tilt'\]"),
+        ({"placements": [{"source": "Cone", "xy": [0, 0], "tilt_to_normal": 2}]}, r"tilt_to_normal must be a number"),
+        ({"placements": [{"source": "Cone", "xy": [0, 0], "scale": 0}]}, r"scale must be a number"),
+        ({"placements": [{**good, "name": "A"}, {**good, "name": "A"}]}, r"name 'A' is used twice"),
+        ({"placements": [{**good, "name": "Taken"}]}, r"would be named 'Taken', which another object already has"),
+        ({"placements": [{"source": "Cone", "xy": [900, 0], "name": "Taken"}]}, r"named 'Taken', which another"),
+        ({"placements": [good] * 501}, "Invalid arguments for recipe scatter-on-surface. placements"),
+        ({"placements": []}, "placements: \\[\\] should be non-empty"),
+    ):
+        _rejected(call, "scatter-on-surface", message, surface="Ramp", **arguments)
+    assert _python(call, _INVENTORY)["collections"] == ["Grove"]  # no half-made collection anywhere
+
+
+def test_five_hundred_listed_placements_fit_in_one_call(call, empty):
+    _python(call, _RAMP)
+    _python(call, _CONES)
+    spots = [
+        {"source": "Cone", "xy": [-25 + (index % 25) * 2.0, -13 + (index // 25) * 1.3], "pivot": "base"}
+        for index in range(500)
+    ]
+    result = _place(call, placements=spots)
+    assert result["requested"] == 500 and result["placed"] + sum(result["rejected"].values()) == 500
+    rejected = sum(result["rejected"].values())
+    assert len(result["placed_items"]) == min(result["placed"], 50) and len(result["rejected_items"]) == min(
+        rejected, 50
+    )
+    assert result["placed"] > 50 and rejected > 50  # the grid crosses the ramp, so both lists are cut at 50
+    assert result["placed_items"] and all(item["gap"] == pytest.approx(0, abs=1e-3) for item in result["placed_items"])
+    assert any("Listing the first 50" in note for note in result["notes"])
+    assert _python(call, "__result__ = len(bpy.data.collections['Spots'].objects)") == result["placed"]

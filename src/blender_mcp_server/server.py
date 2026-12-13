@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from blender_mcp_server.app import blender_status, mcp
 from blender_mcp_server.capabilities import parse_exposure
 from blender_mcp_server.tools.animation import (
+    driver,
     keyframe_add,
     keyframe_list,
     keyframe_remove,
@@ -37,10 +38,12 @@ from blender_mcp_server.tools.exports import (
     export_obj,
 )
 from blender_mcp_server.tools.imports import import_file
+from blender_mcp_server.tools.journal import journal_get, journal_replay
 from blender_mcp_server.tools.knowledge import guide_get, guide_search, workflow
 from blender_mcp_server.tools.lighting import (
     color_management_set,
     light_create,
+    light_link,
     light_update,
     lighting_inspect,
     lighting_rig_apply,
@@ -88,8 +91,10 @@ from blender_mcp_server.tools.output import output_read
 from blender_mcp_server.tools.pipeline import pipeline_library, pipeline_project, pipeline_run
 from blender_mcp_server.tools.project import project_get_info, project_open, project_revert, project_save
 from blender_mcp_server.tools.recipes import recipe_get, recipe_run, recipe_search
+from blender_mcp_server.tools.reference import reference_compare, reference_set
 from blender_mcp_server.tools.rendering import (
     render_animation,
+    render_settings,
     render_still,
 )
 from blender_mcp_server.tools.scene import (
@@ -101,6 +106,7 @@ from blender_mcp_server.tools.scene import (
     scene_execute_batch,
     scene_get_info,
     scene_list_objects,
+    scene_query,
 )
 
 __all__ = [
@@ -130,6 +136,7 @@ __all__ = [
     "object_update_modifier",
     "object_remove_modifier",
     "scene_list_objects",
+    "scene_query",
     "collection_create",
     "collection_list",
     "collection_rename",
@@ -174,14 +181,21 @@ __all__ = [
     "world_set",
     "color_management_set",
     "light_create",
+    "light_link",
     "light_update",
     "timeline_get",
     "timeline_set",
     "keyframe_add",
     "keyframe_list",
     "keyframe_remove",
+    "driver",
     "view_capture",
     "render_still",
+    "render_settings",
+    "reference_set",
+    "reference_compare",
+    "journal_get",
+    "journal_replay",
     "render_animation",
     "export_gltf",
     "export_obj",

@@ -1,8 +1,9 @@
 """MCP tools for scene."""
 
-from typing import Any
+from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import Context
+from pydantic import Field
 from typing_extensions import NotRequired, TypedDict
 
 from blender_mcp_server.app import bridge, bridge_result, mcp, page_limit
@@ -40,6 +41,60 @@ async def scene_list_objects(
         name=name,
         collection=collection,
         visible=visible,
+        limit=page_limit(limit),
+        offset=offset,
+    )
+
+
+@mcp.tool(
+    name="blender_scene_query",
+    description=(
+        "Read-only questions about the scene; nothing changes. operation: surface_sample (points [[x,y]] on "
+        "'surfaces': z, normal, slope_degrees, distance_to_water, attributes), project (points [[x,y,z]] and/or "
+        "'objects' through a camera: x,y from the top left, depth, inside, bounds, occlusion), clearance (points = "
+        "a path [[x,y,z]] against objects, surfaces, water_level or water: nearest offenders, 'margin' violations) "
+        "bounds (of 'objects' and collections) or render_memory (memory a render needs; 'resolution' [w,h] and "
+        "'engine' override the scene). Evaluated meshes, so modifiers count. Paged."
+    ),
+)
+async def scene_query(
+    ctx: Context,
+    operation: Literal["surface_sample", "project", "clearance", "bounds", "render_memory"],
+    points: Annotated[list[list[float]] | None, Field(max_length=2000)] = None,
+    objects: list[str] | None = None,
+    surfaces: list[str] | None = None,
+    camera: str | None = None,
+    water_level: float | None = None,
+    water: str | None = None,
+    attributes: list[str] | None = None,
+    occlusion: bool = False,
+    anchor: Literal["origin", "center", "base"] | None = None,
+    margin: float = 0.0,
+    step: float | None = None,
+    mesh: bool = False,
+    resolution: Annotated[list[int] | None, Field(min_length=2, max_length=2)] = None,
+    engine: str | None = None,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> str:
+    return await bridge(
+        ctx,
+        "scene.query",
+        operation=operation,
+        points=points,
+        objects=objects,
+        surfaces=surfaces,
+        camera=camera,
+        water_level=water_level,
+        water=water,
+        attributes=attributes,
+        occlusion=occlusion or None,
+        anchor=anchor,
+        margin=margin or None,
+        step=step,
+        mesh=mesh or None,
+        resolution=resolution,
+        engine=engine,
         limit=page_limit(limit),
         offset=offset,
     )

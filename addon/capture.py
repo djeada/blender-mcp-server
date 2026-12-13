@@ -19,6 +19,7 @@ import bpy
 
 from .policy import resolve_path
 from .protocol import BridgeError, MissingResourceError, UnsupportedError
+from .resources import WATCH
 
 if TYPE_CHECKING:
     from .paths import PathPolicy
@@ -616,6 +617,7 @@ def _safe(name: str) -> str:
 
 def _render(scene, filepath: str) -> None:
     scene.render.filepath = filepath
+    WATCH.note_render()
     if "CANCELLED" in bpy.ops.render.render(write_still=True, scene=scene.name):
         raise BridgeError("command_failed", "Blender cancelled the capture render")
     if not os.path.isfile(filepath):

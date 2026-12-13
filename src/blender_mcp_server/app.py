@@ -171,7 +171,7 @@ def _summarize_status(status: dict[str, Any]) -> dict[str, Any]:
     """Keep what a client needs to act on; replace name lists with counts."""
     live = status["bridge"]
     if live is not None:
-        keep = ("blender_version", "bridge_version", "generation", "main_thread_progress", "queue_depth")
+        keep = ("blender_version", "bridge_version", "generation", "main_thread_progress", "queue_depth", "memory")
         optional = ("oldest_queue_age_seconds", "active_request")
         live = {
             **{key: live[key] for key in keep if key in live},

@@ -173,7 +173,9 @@ async def world_get(ctx: Context) -> dict:
     description=(
         "Set environment light. mode='color' (linear color), 'environment' (local HDR or image filepath, rotation in "
         "degrees about Z) or 'sky' (sun_elevation, sun_rotation). strength scales the light. camera_background shows "
-        "a different plain color to the camera while the environment still lights the scene. Only the given "
+        "a different plain color, or camera_background_image (an equirectangular picture, such as a sky-bake, with "
+        "camera_background_rotation in degrees) to the camera while the environment still lights the scene; "
+        "reflections keep seeing the live sky. Only the given "
         "settings change. A custom or shared world needs on_conflict='new_world' (keeps it) or 'replace'."
     ),
 )
@@ -191,6 +193,8 @@ async def world_set(
     sun_disc: bool | None = None,
     turbidity: float | None = None,
     camera_background: list[float] | None = None,
+    camera_background_image: str | None = None,
+    camera_background_rotation: float | None = None,
     clear_camera_background: bool = False,
     on_conflict: Literal["error", "new_world", "replace"] = "error",
 ) -> dict:
@@ -210,6 +214,8 @@ async def world_set(
             sun_disc=sun_disc,
             turbidity=turbidity,
             camera_background=camera_background,
+            camera_background_image=camera_background_image,
+            camera_background_rotation=camera_background_rotation,
             clear_camera_background=clear_camera_background,
             on_conflict=on_conflict,
         )
@@ -273,3 +279,29 @@ async def lighting_rig_apply(
 )
 async def lighting_rig_remove(ctx: Context, name: str) -> dict:
     return {"result": await bridge_result(ctx, "lighting.rig_remove", name=name)}
+
+
+@mcp.tool(
+    name="blender_light_link",
+    description=(
+        "Choose which objects a light shines on and which cast its shadows (Blender 4.0+). operation list "
+        "(light optional), set (light; receivers: only these objects or collections are lit; blockers: only these "
+        "cast the light's shadows; [] removes that side) or clear (light). With no receivers a light reaches "
+        "everything. A link collection made by hand is refused unless replace is true; it is unlinked, not deleted."
+    ),
+)
+async def light_link(
+    ctx: Context,
+    operation: Literal["list", "set", "clear"] = "list",
+    light: str | None = None,
+    receivers: list[str] | None = None,
+    blockers: list[str] | None = None,
+    replace: bool = False,
+    limit: int | None = None,
+    offset: int | None = None,
+) -> str:
+    if operation == "list":
+        return await bridge(ctx, "light.link_get", light=light, limit=page_limit(limit), offset=offset)
+    return await bridge(
+        ctx, "light.link_set", operation=operation, light=light, receivers=receivers, blockers=blockers, replace=replace
+    )

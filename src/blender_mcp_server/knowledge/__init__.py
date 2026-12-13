@@ -24,7 +24,7 @@ _REQUEST_PREFACE = re.compile(
 _SCENE_DEPICTION = re.compile(r"\b(?:render|visuali[sz]ation|diorama|shot|still) (?:of|showing)\s+", re.IGNORECASE)
 _SCENE_DETAILS = re.compile(
     r"[,;\n]|\s+(?:complete with|filled with|lined with|full of|set in|surrounded by|based on|inspired by|"
-    r"with|featuring|showing|including|using|"
+    r"with|featuring|showing|including|using|matching|resembling|like|similar to|copying|reproducing|"
     r"at|in|on|near|beside|along|under|by|during|around|from|for|of|to|that)\s+",
     re.IGNORECASE,
 )
@@ -194,24 +194,53 @@ def _choose_domain(task: str, terms: set[str], subject: str) -> str:
     return "modeling"
 
 
+def workflow_ids() -> list[str]:
+    return [flow["id"] for flow in workflows()["workflows"]]
+
+
+def plans_with_stage(stage: str, task: str | None = None) -> list[str]:
+    """IDs of the plans that have a stage, the ones whose keywords the task mentions first."""
+    terms = words(task or "")
+    scored = [
+        (sum(1 for keyword in flow["keywords"] if words(keyword) and words(keyword) <= terms), -index, flow["id"])
+        for index, flow in enumerate(workflows()["workflows"])
+        if any(item["id"] == stage for item in flow["stages"])
+    ]
+    return [flow_id for _, _, flow_id in sorted(scored, reverse=True)]
+
+
 def select_workflow(
-    task: str, style: str | None = None, target: str | None = None, domain: str | None = None
+    task: str | None,
+    style: str | None = None,
+    target: str | None = None,
+    domain: str | None = None,
+    workflow: str | None = None,
 ) -> dict[str, Any]:
-    """Choose a workflow by keyword and filter its stages for the style and target. Deterministic."""
+    """Choose a workflow by keyword, or by ID, and filter its stages for the style and target. Deterministic."""
     data = workflows()
     for value, key in ((style, "styles"), (target, "targets"), (domain, "domains")):
         if value is not None and value not in data[key]:
             raise ValueError(f"Unknown {key[:-1]} '{value}'. Choose from: {', '.join(data[key])}")
+    task = task or ""
     terms = words(task)
-    subject = _scene_subject(task)
-    domain = domain or _choose_domain(task, terms, subject)
-    subject_terms = words(subject) if domain in ("modeling", "scene") else terms
-    score, flow = _best(domain, subject_terms)
-    if score == 0 and subject_terms != terms:
-        score, flow = _best(domain, terms)
-    if score == 0:
-        flow = next(item for item in data["workflows"] if item["id"] == FALLBACKS[domain])
-    subject_style = _detect(subject, data["style_words"]) if domain == "scene" and style is None else None
+    if workflow is not None:
+        flow = next((item for item in data["workflows"] if item["id"] == workflow), None)
+        if flow is None:
+            raise ValueError(f"Unknown workflow '{workflow}'. Choose from: {', '.join(workflow_ids())}")
+        if domain not in (None, flow["domain"]):
+            raise ValueError(f"Workflow '{workflow}' is in the {flow['domain']} domain, not {domain}")
+        domain = flow["domain"]
+        score = int(flow["id"] != FALLBACKS[domain])
+    else:
+        subject = _scene_subject(task)
+        domain = domain or _choose_domain(task, terms, subject)
+        subject_terms = words(subject) if domain in ("modeling", "scene") else terms
+        score, flow = _best(domain, subject_terms)
+        if score == 0 and subject_terms != terms:
+            score, flow = _best(domain, terms)
+        if score == 0:
+            flow = next(item for item in data["workflows"] if item["id"] == FALLBACKS[domain])
+    subject_style = _detect(_scene_subject(task), data["style_words"]) if domain == "scene" and style is None else None
     style = style or subject_style or _detect(task, data["style_words"]) or flow["default_style"]
     target = target or _detect(task, data["target_words"]) or "render"
     return {

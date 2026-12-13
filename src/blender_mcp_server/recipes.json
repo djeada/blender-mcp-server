@@ -6950,6 +6950,14 @@
             "description": "Object name; must not exist",
             "default": "Terrain"
           },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
           "location": {
             "type": "array",
             "items": {
@@ -7079,7 +7087,7 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 63,
-            "description": "Image already in the file, used as the base shape (Non-Color data)"
+            "description": "Image used as the base shape (Non-Color data)"
           },
           "detail": {
             "type": "number",
@@ -7128,12 +7136,30 @@
           "attributes": {},
           "height_hash": {},
           "seconds": {},
-          "notes": {}
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
       "side_effects": [
         "Adds one terrain mesh with UVs and the point attributes elevation, slope and shore_distance",
-        "Sets the custom property mcp_terrain on the object"
+        "Sets mcp_terrain and mcp_recipe on the object; on_exists replace removes its unedited earlier output"
       ],
       "prerequisites": [
         "A heightmap, if given, is an image already in the file"
@@ -7186,6 +7212,14 @@
             "minLength": 1,
             "maxLength": 63,
             "description": "New material name; default <object>_Terrain"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
           },
           "texture_scale": {
             "type": "number",
@@ -7274,11 +7308,30 @@
           "thresholds": {},
           "nodes": {},
           "assigned": {},
-          "engine_notes": {}
+          "engine_notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
       "side_effects": [
-        "Adds one material and assigns it to the terrain's first slot unless assign is false"
+        "Adds one material and assigns it to the terrain's first slot unless assign is false",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The mesh has the point attributes slope, elevation and shore_distance (see terrain)",
@@ -7298,7 +7351,7 @@
       "file": "scatter_on_surface.py",
       "category": "environment",
       "title": "Scatter on a surface",
-      "description": "Plant linked copies on terrain by raycast: weighted species, slope and height limits, water, masks, exclusions, spacing and clusters.",
+      "description": "Place linked copies on terrain by raycast, at random (weights, slope, height, water, masks, exclusions, clusters) or at exact listed spots.",
       "tags": [
         "scatter",
         "terrain",
@@ -7373,11 +7426,20 @@
             },
             "minItems": 1,
             "maxItems": 12,
-            "description": "1-12 things to scatter, by weight: source (object or collection), scale [min, max], align 0-1 to the normal, offset, pivot, radius (clearance), max_slope, height_range"
+            "description": "For random placement, things to scatter by weight: source is an object or collection; align 0-1 to the normal; radius is clearance"
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "maxItems": 500,
+            "description": "Instead of species, exact spots: {source, xy, yaw (degrees), scale, tilt_to_normal 0-1, pivot origin|base, name, offset, radius, max_slope, height_range}. Failures are reported, never moved"
           },
           "count": {
             "type": "integer",
-            "description": "Copies to place",
+            "description": "Copies to place; ignored with placements",
             "default": 100,
             "minimum": 1,
             "maximum": 5000
@@ -7410,7 +7472,7 @@
               "type": "object"
             },
             "maxItems": 4,
-            "description": "Per-vertex rules {attribute, channel, min, max, soft}; soft makes min to max the chance of keeping a copy"
+            "description": "Per-vertex rules {attribute, channel, min, max, soft}; soft turns min to max into the chance of keeping a copy"
           },
           "exclude": {
             "type": "array",
@@ -7444,6 +7506,14 @@
             "description": "Collection for the copies; must not exist",
             "default": "Scatter"
           },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
           "seed": {
             "type": "integer",
             "description": "Placement seed",
@@ -7453,8 +7523,7 @@
           }
         },
         "required": [
-          "surface",
-          "species"
+          "surface"
         ],
         "additionalProperties": false
       },
@@ -7488,11 +7557,44 @@
           "placement_hash": {},
           "stopped": {},
           "names": {},
-          "notes": {}
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "placed_items": {
+            "type": "array",
+            "description": "With placements: {name, source, position, ground, gap} for the first 50 placed; gap is how far the lowest point sits above the ground, 0 at rest",
+            "items": {
+              "type": "object"
+            }
+          },
+          "rejected_items": {
+            "type": "array",
+            "description": "With placements: {index, name, source, xy, reason, detail} for the first 50 not placed",
+            "items": {
+              "type": "object"
+            }
+          }
         }
       },
       "side_effects": [
-        "Adds a collection of up to 5000 linked copies or collection instances"
+        "Adds a collection of up to 5000 linked copies or collection instances",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The surface and every source exist",
@@ -7550,6 +7652,14 @@
             "maxLength": 63,
             "description": "Object name; must not exist",
             "default": "Ocean"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
           },
           "terrain": {
             "type": "string",
@@ -7638,12 +7748,31 @@
           "camera": {},
           "terrain_updated": {},
           "attributes": {},
-          "engine_notes": {}
+          "engine_notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
       "side_effects": [
         "Adds an ocean mesh with an Ocean modifier and a water material",
-        "Writes the attributes shore_distance, beach and wetness on the terrain unless update_terrain is false"
+        "Writes the attributes shore_distance, beach and wetness on the terrain unless update_terrain is false",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The terrain and camera exist, if given",
@@ -7705,6 +7834,14 @@
             "minLength": 1,
             "maxLength": 63,
             "description": "Collection and object prefix; default the kind"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
           },
           "location": {
             "type": "array",
@@ -7802,12 +7939,31 @@
           "kind": {},
           "pivot": {},
           "seed": {},
-          "notes": {}
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
       "side_effects": [
         "Adds a collection of mesh objects with the custom property mcp_asset",
-        "Creates the materials Palm_Bark, Plant_Stem and <Kind>_Foliage_<lod> if missing"
+        "Creates the materials Palm_Bark, Plant_Stem and <Kind>_Foliage_<lod> if missing",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The name is not used by a collection or by objects called <name>_*"
@@ -7851,6 +8007,14 @@
             "maxLength": 63,
             "description": "Collection and object prefix; neither may exist",
             "default": "Rock"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
           },
           "location": {
             "type": "array",
@@ -7946,12 +8110,31 @@
           "style": {},
           "pivot": {},
           "seed": {},
-          "notes": {}
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
         }
       },
       "side_effects": [
         "Adds a collection of mesh objects with the custom property mcp_asset",
-        "Creates the material Rock_Procedural if missing"
+        "Creates the material Rock_Procedural if missing",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The name is not used by a collection or by objects called <name>_*"
@@ -8087,6 +8270,16 @@
             "type": "boolean",
             "description": "Give the scene its own new world and keep the current one",
             "default": false
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "update",
+              "replace"
+            ],
+            "default": "error",
+            "description": "error: refuse a world with nodes this recipe did not make; update: change only this recipe's own nodes in place; replace: rebuild them and keep links to other nodes"
           }
         },
         "required": [],
@@ -8120,7 +8313,16 @@
           "capabilities": {},
           "world": {},
           "engine_notes": {},
-          "notes": {}
+          "notes": {},
+          "world_nodes": {
+            "type": "string",
+            "enum": [
+              "built",
+              "updated",
+              "rebuilt"
+            ],
+            "description": "What was done to the world's nodes"
+          }
         }
       },
       "side_effects": [
@@ -8145,7 +8347,7 @@
       "file": "cloud_layer.py",
       "category": "environment",
       "title": "Cloud layer",
-      "description": "Seeded cloud cover as a bounded Cycles volume or a cheap alpha sheet, with coverage, thickness and puff size, confined to its box.",
+      "description": "Seeded cloud cover as a bounded Cycles volume (a layer, or separate cumulus heaps with flat bases and lit tops) or a cheap alpha sheet, with a camera check that reports coverage and warns when the clouds read as a flat sheet.",
       "tags": [
         "cloud",
         "clouds",
@@ -8156,7 +8358,9 @@
         "weather",
         "atmosphere",
         "overcast",
-        "cover"
+        "cover",
+        "heaps",
+        "flat-base"
       ],
       "input_schema": {
         "type": "object",
@@ -8167,6 +8371,14 @@
             "maxLength": 63,
             "description": "Object and material name; neither may exist",
             "default": "Clouds"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
           },
           "location": {
             "type": "array",
@@ -8261,6 +8473,37 @@
             "default": 3,
             "minimum": 0,
             "maximum": 12
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "layer",
+              "cumulus"
+            ],
+            "description": "layer (one noisy slab) or cumulus (volume mode: separate heaps with flat bases, domed tops, a bluish low tint and clear sky between)",
+            "default": "layer"
+          },
+          "base_tint": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB of the lower part of cumulus heaps; tops are white",
+            "default": [
+              0.62,
+              0.7,
+              0.82
+            ]
+          },
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to check with a small transparent render of the clouds alone: coverage, shape and flat-sheet warnings"
           }
         },
         "required": [],
@@ -8280,7 +8523,8 @@
           "seed",
           "volume_bounces",
           "engine_notes",
-          "notes"
+          "notes",
+          "style"
         ],
         "properties": {
           "name": {},
@@ -8294,12 +8538,33 @@
           "seed": {},
           "volume_bounces": {},
           "engine_notes": {},
-          "notes": {}
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "style": {},
+          "camera_check": {}
         }
       },
       "side_effects": [
         "Adds a box (volume) or a plane (sheet) with a cloud material",
-        "May raise the scene's Cycles volume bounces"
+        "May raise the scene's Cycles volume bounces",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
       ],
       "prerequisites": [
         "The name is not used by an object or a material"
@@ -8313,6 +8578,149 @@
             700
           ],
           "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sky-bake",
+      "file": "sky_bake.py",
+      "category": "environment",
+      "title": "Bake the sky for animation",
+      "description": "Render the sky and named cloud objects once to an equirectangular EXR and show it to camera rays, while lighting keeps the live sky. Cuts animation frame time when volume clouds are in view.",
+      "tags": [
+        "sky",
+        "bake",
+        "clouds",
+        "backdrop",
+        "animation",
+        "equirectangular",
+        "panorama",
+        "background",
+        "faster",
+        "volume",
+        "hdri",
+        "fly-through"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Where to save the picture, ending in .exr (recommended) or .hdr; // is relative to the saved project"
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 8192,
+            "description": "Width in pixels; the height is half",
+            "default": 4096
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "Cycles samples per pixel for the bake",
+            "default": 32
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "The point to render from; default where the scene camera is"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "description": "Objects to include, such as cloud boxes and the light they need; only these and the world are baked"
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "Degrees to turn the picture about Z when it is used",
+            "default": 0
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Use the picture as the camera background of the scene's world",
+            "default": true
+          },
+          "denoise": {
+            "type": "boolean",
+            "description": "Denoise the bake",
+            "default": true
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Refuse to start if the estimated bake memory is over this"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace this recipe's earlier picture and backdrop"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "path",
+          "resolution",
+          "samples",
+          "position",
+          "objects",
+          "seconds",
+          "bytes",
+          "estimate_mb",
+          "applied",
+          "notes"
+        ],
+        "properties": {
+          "path": {},
+          "resolution": {},
+          "samples": {},
+          "position": {},
+          "objects": {},
+          "seconds": {},
+          "bytes": {},
+          "estimate_mb": {},
+          "applied": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Writes the picture at path; with apply, adds a Light Path mix and an environment texture behind the world's surface, using the same nodes as blender_world_set camera_background_image",
+        "Renders in a temporary scene that is removed again; the project's scene, camera and render settings are untouched"
+      ],
+      "prerequisites": [
+        "A scene world with a sky, and Cycles; a camera or a position"
+      ],
+      "examples": [
+        {
+          "path": "//sky_backdrop.exr",
+          "resolution": 4096,
+          "samples": 32,
+          "objects": [
+            "Clouds"
+          ]
         }
       ],
       "version": 1,
@@ -8621,6 +9029,511 @@
             "FL",
             "FR"
           ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "render-frames",
+      "file": "render_frames.py",
+      "category": "rendering",
+      "title": "Render frames safely",
+      "description": "Render a frame range one frame at a time: skips frames that exist, writes each atomically, reports seconds and memory per frame, and stops cleanly on cancel or high memory so a rerun resumes.",
+      "tags": [
+        "render",
+        "frames",
+        "animation",
+        "sequence",
+        "headless",
+        "resume",
+        "memory",
+        "batch",
+        "turntable",
+        "film"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "output_dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Folder for the frames; created if missing"
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "File name start; frame number and extension follow",
+            "default": "frame_"
+          },
+          "frame_start": {
+            "type": "integer",
+            "description": "First frame; the scene's if omitted"
+          },
+          "frame_end": {
+            "type": "integer",
+            "description": "Last frame, included; the scene's if omitted"
+          },
+          "frame_step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Render every n-th frame",
+            "default": 1
+          },
+          "file_format": {
+            "type": "string",
+            "enum": [
+              "PNG",
+              "JPEG",
+              "OPEN_EXR"
+            ],
+            "description": "Image format",
+            "default": "PNG"
+          },
+          "skip_existing": {
+            "type": "boolean",
+            "description": "Leave a frame alone if its file exists, so a rerun carries on",
+            "default": true
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "CYCLES",
+              "EEVEE",
+              "WORKBENCH"
+            ],
+            "description": "Render engine; the scene's if omitted"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536,
+            "description": "Samples per pixel (Cycles, EEVEE); the scene's if omitted"
+          },
+          "resolution": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] at 100 percent; the scene's if omitted"
+          },
+          "motion_blur": {
+            "type": "boolean",
+            "description": "Motion blur on or off; the scene's if omitted"
+          },
+          "persistent_data": {
+            "type": "boolean",
+            "description": "Cycles keeps scene data between frames: faster, more memory",
+            "default": false
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Refuse to start if the estimated peak is over this"
+          },
+          "stop_above_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Stop cleanly after a frame if the process holds more than this"
+          }
+        },
+        "required": [
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "output_dir",
+          "frames",
+          "rendered",
+          "skipped",
+          "stopped",
+          "next_frame",
+          "error",
+          "seconds",
+          "memory_mb",
+          "estimate",
+          "settings"
+        ],
+        "properties": {
+          "output_dir": {},
+          "frames": {},
+          "rendered": {},
+          "skipped": {},
+          "stopped": {},
+          "next_frame": {},
+          "error": {},
+          "seconds": {},
+          "memory_mb": {},
+          "estimate": {},
+          "settings": {}
+        }
+      },
+      "side_effects": [
+        "Writes one image per frame in output_dir; the scene's engine, samples, resolution and motion blur are restored after",
+        "Run headless with background=true: job status then lists seconds and memory per frame; cancel stops between frames"
+      ],
+      "prerequisites": [
+        "A scene with a camera"
+      ],
+      "examples": [
+        {
+          "output_dir": "/tmp/shots",
+          "frame_start": 1,
+          "frame_end": 24,
+          "resolution": [
+            960,
+            540
+          ],
+          "memory_budget_mb": 8000
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "camera-flight",
+      "file": "camera_flight.py",
+      "category": "camera",
+      "title": "Camera flight",
+      "description": "Fly a camera along timed waypoints with smoothing, a target path or look-ahead, quaternion keys, speed and turn tables, limits, clearance checks and a contact-sheet preview.",
+      "tags": [
+        "camera",
+        "flight",
+        "fly-through",
+        "path",
+        "waypoints",
+        "keyframes",
+        "animation",
+        "quaternion",
+        "look-at",
+        "clearance",
+        "preview"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to fly; made if missing",
+            "default": "FlightCam"
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "xyz": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                }
+              },
+              "required": [
+                "t",
+                "xyz"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 200,
+            "description": "Waypoints {t, xyz}, t rising"
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "xyz": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                }
+              },
+              "required": [
+                "t",
+                "xyz"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Aim waypoints {t, xyz}; default look ahead"
+          },
+          "look_ahead": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 10,
+            "description": "Without a target, aim at the position this many seconds later",
+            "default": 1
+          },
+          "roll": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "degrees": {
+                  "type": "number",
+                  "description": "Bank in degrees"
+                }
+              },
+              "required": [
+                "t",
+                "degrees"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Bank waypoints {t, degrees}"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "Frames per second; the scene is set to it. Default: the scene's"
+          },
+          "start_frame": {
+            "type": "integer",
+            "description": "First key's frame. Default: the scene's first frame"
+          },
+          "smoothing": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Gaussian width in seconds; 0 keeps corners",
+            "default": 0.35
+          },
+          "lens": {
+            "type": "number",
+            "minimum": 8,
+            "maximum": 300,
+            "description": "Focal length in mm",
+            "default": 35
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "max_speed": {
+                "type": "number",
+                "minimum": 0,
+                "description": "m/s"
+              },
+              "max_turn_rate": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Degrees per second"
+              },
+              "max_pitch": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Degrees up or down"
+              }
+            },
+            "additionalProperties": false,
+            "description": "A path over any limit is refused with the worst frame"
+          },
+          "clearance": {
+            "type": "object",
+            "properties": {
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Objects or collections (bounding boxes)"
+              },
+              "surfaces": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Mesh names: height above and nearest point"
+              },
+              "water_level": {
+                "type": "number",
+                "description": "Z of the water"
+              },
+              "margin": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Metres to keep clear",
+                "default": 1
+              },
+              "fail": {
+                "type": "boolean",
+                "description": "Refuse the flight on a violation"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Check every frame; violations name objects and frames"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": ".png file for the contact sheet"
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 24,
+                "description": "Evenly spaced frames",
+                "default": 8
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 64,
+                "maximum": 640,
+                "description": "Pixels per frame",
+                "default": 240
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false,
+            "description": "Contact sheet of the flight in Workbench"
+          },
+          "replace_other_keys": {
+            "type": "boolean",
+            "description": "Replace animation this recipe did not make",
+            "default": false
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "camera",
+          "created",
+          "replaced",
+          "frames",
+          "fps",
+          "duration",
+          "speed",
+          "turn_rate_max",
+          "pitch",
+          "roll_max",
+          "window_seconds",
+          "per_window",
+          "scene",
+          "key_hash",
+          "notes"
+        ],
+        "properties": {
+          "camera": {},
+          "created": {},
+          "replaced": {},
+          "frames": {},
+          "fps": {},
+          "duration": {},
+          "speed": {},
+          "turn_rate_max": {},
+          "pitch": {},
+          "roll_max": {},
+          "window_seconds": {},
+          "per_window": {},
+          "scene": {},
+          "key_hash": {},
+          "notes": {},
+          "clearance": {},
+          "preview": {}
+        }
+      },
+      "side_effects": [
+        "Makes the camera if missing, replaces its own earlier keys, keys every frame, and makes it the scene camera",
+        "Sets the scene's frame range and fps to the flight; the preview renders in Workbench and writes a PNG"
+      ],
+      "prerequisites": [
+        "Meshes named in clearance exist"
+      ],
+      "examples": [
+        {
+          "camera": "Fly",
+          "position": [
+            {
+              "t": 0,
+              "xyz": [
+                0,
+                -40,
+                8
+              ]
+            },
+            {
+              "t": 4,
+              "xyz": [
+                0,
+                0,
+                10
+              ]
+            },
+            {
+              "t": 8,
+              "xyz": [
+                40,
+                30,
+                12
+              ]
+            }
+          ],
+          "target": [
+            {
+              "t": 0,
+              "xyz": [
+                0,
+                0,
+                2
+              ]
+            },
+            {
+              "t": 8,
+              "xyz": [
+                10,
+                10,
+                2
+              ]
+            }
+          ],
+          "fps": 24,
+          "limits": {
+            "max_speed": 20
+          }
         }
       ],
       "version": 1,

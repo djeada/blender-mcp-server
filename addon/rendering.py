@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import bpy
 
 from .protocol import BridgeError, UnsupportedError
+from .resources import WATCH
 
 if TYPE_CHECKING:
     from .paths import PathPolicy
@@ -160,6 +161,7 @@ def _render(scene, filepath: str, policy: PathPolicy, *, animation=False) -> str
     with _checked_outputs(filepath, policy) as destination:
         scene.render.filepath = destination
         use_compositing = scene.render.use_compositing
+        WATCH.note_render()
         try:
             if policy.restricts_outputs:
                 # File Output nodes may write to arbitrary destinations outside the staging directory.

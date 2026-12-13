@@ -5,12 +5,20 @@ checked in order, and the result reports how many candidates each rule rejected.
 
 Args:
     surface (str): Mesh object to place on.
-    species (list[dict]): 1 to 12 things to scatter, chosen by weight. Each has source (object or collection name),
+    species (list[dict]): For random placement, 1 to 12 things to scatter, chosen by weight. Each has source (object or collection name),
         weight (default 1), scale ([min, max], default [0.8, 1.2]), align (0 keeps it upright, 1 follows the surface
         normal; default 0), offset (metres along its up axis; negative sinks the base), pivot (origin, or base to
         put the lowest point of its bounds on the ground; default origin), radius (clearance in metres at scale 1, kept
         free of other copies; default 0), max_slope (degrees) and height_range ([low, high], world Z).
-    count (int): Copies to place, 1 to 5000. Default: 100
+    placements (list[dict]): Instead of species, up to 500 exact spots, each {source (object or collection name),
+        xy ([x, y] in world metres), yaw (degrees about Z, default 0), scale (default 1), tilt_to_normal (0 upright,
+        1 along the surface normal; default 0), pivot (origin, or base to rest the lowest point of its bounds on the
+        ground; default origin), name (the copy's object name; default <name>_<position in the list>), offset, radius
+        (clearance at scale 1 kept free of earlier placements), max_slope, height_range}. Each is dropped onto the
+        surface with the same ray as a random placement, then checked against the rules below (max_slope, water_level
+        and water_margin, masks, exclude, radius). A placement that fails is reported with the reason and is never
+        moved. count, area, clusters and min_spacing do not apply.
+    count (int): Copies to place, 1 to 5000. Ignored with placements. Default: 100
     area (dict): Optional {"center": [x, y], "radius": r} or {"box": [x0, y0, x1, y1]} in world metres. Default: the
         surface's extent
     max_slope (float): Steepest ground in degrees, for species without their own. Default: 35
@@ -26,12 +34,17 @@ Args:
     clusters (dict): {"count": n, "radius": metres, "share": 0 to 1}: draw that share of copies, default 0.85, around n
         random centres instead of evenly. Default: evenly
     max_triangles (int): Stop when the copies would exceed this many triangles. Default: 5000000
-    name (str): Collection for the copies; it must not exist. Default: Scatter
+    name (str): Collection for the copies; it must not exist unless on_exists is replace. Default: Scatter
+    on_exists (str): error, or replace: remove the copies this recipe placed under that name and place again. Things
+        added to the collection since stay, and the new copies join them. Default: error
     seed (int): The same arguments and seed give the same placements. Default: 0
 
 Result:
     collection, requested, placed, species (name, placed, triangles each), rejected (counts by rule), attempts, bounds,
     triangles, estimated_memory_mb, placement_hash, stopped (why fewer were placed, or null), names (first 30), notes.
+    With placements also placed_items (name, source, position, ground Z, gap: how far the lowest point of the copy's
+    bounds is above the ground, so 0 means it rests on it) and rejected_items (index, name, source, xy, reason, detail),
+    each listing the first 50.
 
 Copies share the source's mesh data; collection sources become collection instances. Only the first surface under
 each point counts, so overhangs and caves are not planted. Slope is measured on the face that is hit. Sources stay
@@ -39,7 +52,9 @@ where they are: hide or move them away yourself. Triangle and memory figures are
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
+import array
 import hashlib
+import json
 import math
 import random
 
@@ -52,7 +67,140 @@ MAX_COPIES = 5000
 MAX_SPECIES = 12
 MAX_MASKS = 4
 MAX_ATTEMPT_FACTOR = 40
+MAX_PLACEMENTS = 500
+LISTED = 50  # per-placement lines in the result; the rest are counted
 RULES = ("outside_area", "excluded", "no_hit", "slope", "height", "water", "mask", "spacing")
+
+
+OWNER = "mcp_recipe"  # custom property on what a recipe makes: {recipe, run, sig}
+UNSTABLE = {"location", "width", "height", "dimensions", "select", "hide", "show_options", "show_preview"}
+UNSTABLE |= {"show_texture", "width_hidden", "show_expanded", "is_active", "is_override_data", "color_ramp"}
+
+
+def run_hash(params):
+    """Same arguments, same hash. on_exists says what to do with old output; it is not part of what is built."""
+    spec = {key: value for key, value in params.items() if key != "on_exists"}
+    return hashlib.sha1(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()[:12]
+
+
+def read_on_exists(params, allowed=("error", "replace")):
+    mode = params.get("on_exists", "error")
+    if mode not in allowed:
+        raise ValueError(f"on_exists must be one of {', '.join(allowed)}")
+    return mode
+
+
+def plain(value):
+    if isinstance(value, float):
+        return round(value, 5)
+    if isinstance(value, (bool, int, str)):
+        return value
+    try:
+        items = [plain(entry) for entry in value]
+    except TypeError:
+        return str(value)
+    return sorted(items, key=str) if isinstance(value, set) else items
+
+
+def settings_of(struct):
+    """The plain settings of a modifier or node: numbers, flags, names and vectors, not links to other data."""
+    return [
+        (prop.identifier, plain(getattr(struct, prop.identifier)))
+        for prop in struct.bl_rna.properties
+        if prop.identifier != "rna_type"
+        and prop.identifier not in UNSTABLE
+        and prop.type not in ("POINTER", "COLLECTION")
+    ]
+
+
+def edit_signature(item):
+    """A fingerprint of what a recipe made, so that a later edit is noticed: a mesh's shape and modifiers, or a
+    material's nodes, settings and links. Where an object stands is not an edit."""
+    digest = hashlib.sha1()
+    if isinstance(item, bpy.types.Object) and item.type == "MESH":
+        points = array.array("f", bytes(12 * len(item.data.vertices)))
+        item.data.vertices.foreach_get("co", points)
+        digest.update(points.tobytes())
+        digest.update(str(len(item.data.polygons)).encode())
+        for modifier in item.modifiers:
+            digest.update(repr(settings_of(modifier)).encode())
+    elif isinstance(item, bpy.types.Material) and item.node_tree is not None:
+        tree = item.node_tree
+        for node in sorted(tree.nodes, key=lambda entry: entry.name):
+            digest.update(repr(settings_of(node)).encode())
+            for socket in node.inputs:
+                if hasattr(socket, "default_value") and not socket.is_linked:
+                    digest.update(repr(plain(socket.default_value)).encode())
+            ramp = getattr(node, "color_ramp", None)
+            if ramp is not None:
+                digest.update(repr([(plain(e.position), plain(e.color)) for e in ramp.elements]).encode())
+        links = [
+            (k.from_node.name, k.from_socket.identifier, k.to_node.name, k.to_socket.identifier) for k in tree.links
+        ]
+        digest.update(repr(sorted(links)).encode())
+    return digest.hexdigest()[:12]
+
+
+def mark_owned(item, recipe, params):
+    item[OWNER] = {"recipe": recipe, "run": run_hash(params), "sig": edit_signature(item)}
+
+
+def earlier_output(recipe, found):
+    """Check that what holds the requested names is this recipe's own output and has not been edited since.
+
+    `found` lists (kind, datablock) pairs, kind being object, material or collection. Raises, changing nothing,
+    when one is someone else's or has been changed."""
+    for kind, item in found:
+        record = item.get(OWNER)
+        if record is None or record.get("recipe") != recipe:
+            raise ValueError(
+                f"The {kind} '{item.name}' was not made by {recipe}, so on_exists replace leaves it alone; "
+                "delete it yourself or choose another name"
+            )
+        if kind != "collection" and record.get("sig") != edit_signature(item):
+            raise ValueError(
+                f"The {kind} '{item.name}' was edited after {recipe} made it, so on_exists replace keeps it; "
+                "delete it yourself or choose another name"
+            )
+    return found
+
+
+def drop_object(obj):
+    data = obj.data
+    bpy.data.objects.remove(obj)
+    if isinstance(data, bpy.types.Mesh) and data.users == 0:
+        bpy.data.meshes.remove(data)
+
+
+def remove_earlier(found):
+    """Delete output that earlier_output approved. A collection loses only the objects its recipe placed (they carry
+    mcp_run) and stays, to be built into again, when someone put something else in it.
+
+    Returns what was removed, what was kept, and the collections to reuse by name."""
+    removed, kept, reuse = [], [], {}
+    for kind, item in found:
+        if kind == "collection":
+            made = [obj for obj in item.objects if obj.get("mcp_run") is not None or obj.get(OWNER) is not None]
+            for obj in made:
+                drop_object(obj)
+            removed.append(f"{len(made)} objects of collection '{item.name}'")
+            if item.objects or item.children:
+                kept.append(f"collection '{item.name}': it also holds {len(item.objects)} item(s) added later")
+                reuse[item.name] = item
+            else:
+                bpy.data.collections.remove(item)
+            continue
+        removed.append(f"{kind} '{item.name}'")
+        if kind == "object":
+            drop_object(item)
+        else:
+            bpy.data.materials.remove(item)
+    return removed, kept, reuse
+
+
+def replaced_report(outcome):
+    removed, kept, _ = outcome
+    return {"replaced": {"removed": removed, "kept": kept}} if removed or kept else {}
 
 
 def number(value, label, low, high):
@@ -339,14 +487,28 @@ def scatter(params):
     if surface_object is None or surface_object.type != "MESH":
         raise ValueError(f"'{params.get('surface')}' is not a mesh object")
     name = params.get("name") or "Scatter"
-    if name in bpy.data.collections:
-        raise ValueError(f"A collection named '{name}' already exists")
+    mode = read_on_exists(params)
+    taken = [("collection", bpy.data.collections[name])] if name in bpy.data.collections else []
+    if taken and mode == "error":
+        raise ValueError(
+            f"A collection named '{name}' already exists; choose another name, delete it or pass on_exists replace"
+        )
+    earlier = earlier_output("scatter-on-surface", taken)
     count = int(number(params.get("count", 100), "count", 1, MAX_COPIES))
     default_slope = number(params.get("max_slope", 35.0), "max_slope", 0, 90)
     spacing = number(params.get("min_spacing", 0.0), "min_spacing", 0, 1e4)
     seed = int(number(params.get("seed", 0), "seed", -1_000_000, 1_000_000))
     triangle_limit = int(number(params.get("max_triangles", 5_000_000), "max_triangles", 1, 1e9))
     margin_above = number(params.get("water_margin", 0.25), "water_margin", -1e3, 1e3)
+
+    listed = params.get("placements")
+    if listed is None and params.get("species") is None:
+        raise ValueError("Pass species to scatter at random, or placements to put things at exact spots")
+    if listed is not None:
+        extra = [key for key in ("species", "area", "clusters") if params.get(key) is not None]
+        extra += ["min_spacing"] if params.get("min_spacing") else []
+        if extra:
+            raise ValueError(f"placements puts things exactly where you list them; remove {', '.join(extra)}")
 
     record = surface_object.get("mcp_terrain")
     water = params.get("water_level")
@@ -358,9 +520,23 @@ def scatter(params):
     clusters = read_clusters(params.get("clusters"))
 
     depsgraph = bpy.context.evaluated_depsgraph_get()
-    species = read_species(params.get("species"), depsgraph, default_slope)
+    if listed is not None:
+        items, species = read_placements(listed, default_slope, depsgraph)
+    else:
+        species = read_species(params.get("species"), depsgraph, default_slope)
     surface = Surface(surface_object, depsgraph, [(rule[0], rule[1]) for rule in rules])
     low, high, circle, shapes = read_regions(params.get("area"), params.get("exclude"), surface, depsgraph)
+    if listed is not None:
+        freed = {  # names the objects that on_exists replace removes will give back
+            obj.name
+            for kind, item in earlier
+            if kind == "collection"
+            for obj in item.objects
+            if obj.get("mcp_run") is not None or obj.get(OWNER) is not None
+        }
+        rules_in_force = (rules, shapes, water, margin_above, triangle_limit, seed)
+        planned = plan_listed(items, name, surface, rules_in_force, freed)
+        return create((name, params, earlier), planned[0], surface_object, species, planned[1])
 
     rng = random.Random(f"scatter-{seed}")
     cluster_radius, cluster_share = (clusters[1], clusters[2]) if clusters is not None else (0.0, 0.0)
@@ -417,11 +593,136 @@ def scatter(params):
                 break
             triangles += chosen["triangles"]
             grid.setdefault((int(x // cell), int(y // cell)), []).append((x, y, chosen["radius"] * scale))
-            placements.append((chosen, point, normal, scale, yaw))
+            placements.append((chosen, point, normal, scale, yaw, {}))
     if stopped is None and len(placements) < count:
         stopped = "attempts"
 
-    return create(name, placements, surface_object, species, rejected, attempts, triangles, count, stopped, seed)
+    return create(
+        (name, params, earlier),
+        placements,
+        surface_object,
+        species,
+        (rejected, attempts, triangles, count, stopped, seed),
+    )
+
+
+def read_placements(raw, default_slope, depsgraph):
+    """The listed placements, checked, and the species (one per source and pivot) they draw on."""
+    if not isinstance(raw, list) or not 1 <= len(raw) <= MAX_PLACEMENTS:
+        raise ValueError(f"placements must list 1 to {MAX_PLACEMENTS} entries")
+    allowed = {"source", "xy", "yaw", "scale", "tilt_to_normal", "pivot", "name", "offset", "radius"}
+    allowed |= {"max_slope", "height_range"}
+    species, items, names = {}, [], set()
+    for number_, spec in enumerate(raw, 1):
+        label = f"placements[{number_}]"
+        known(spec, allowed, label)
+        source = spec.get("source")
+        if not isinstance(source, str) or not (source in bpy.data.objects or source in bpy.data.collections):
+            raise ValueError(f"{label}.source '{source}' is neither an object nor a collection")
+        pivot = spec.get("pivot", "origin")
+        if pivot not in ("origin", "base"):
+            raise ValueError(f"{label}.pivot must be origin or base")
+        given = spec.get("name")
+        if given is not None:
+            if not isinstance(given, str) or not 1 <= len(given) <= 63:
+                raise ValueError(f"{label}.name must be 1 to 63 characters")
+            if given in names:
+                raise ValueError(f"{label}.name '{given}' is used twice")
+            names.add(given)
+        if (source, pivot) not in species:
+            species[(source, pivot)] = read_species([{"source": source, "pivot": pivot}], depsgraph, default_slope)[0]
+        items.append(
+            {
+                "label": given,
+                "source": source,
+                "species": species[(source, pivot)],
+                "xy": numbers(spec.get("xy"), f"{label}.xy", 2),
+                "yaw": math.radians(number(spec.get("yaw", 0.0), f"{label}.yaw", -3600, 3600)),
+                "scale": number(spec.get("scale", 1.0), f"{label}.scale", 1e-4, 1e4),
+                "align": number(spec.get("tilt_to_normal", 0.0), f"{label}.tilt_to_normal", 0, 1),
+                "offset": number(spec.get("offset", 0.0), f"{label}.offset", -1e4, 1e4),
+                "radius": number(spec.get("radius", 0.0), f"{label}.radius", 0, 1e4),
+                "max_slope": number(spec.get("max_slope", default_slope), f"{label}.max_slope", 0, 90),
+                "height_range": numbers(spec.get("height_range", [-1e6, 1e6]), f"{label}.height_range", 2),
+            }
+        )
+    return items, list(species.values())
+
+
+def plan_listed(items, name, surface, settings, freed):
+    """Test each listed placement against the same rules as a random one, in order, and never move one.
+
+    Returns the placements that pass and the tally create() reports, with one line for each that does not."""
+    rules, shapes, water, margin_above, triangle_limit, seed = settings
+    taken = {obj.name for obj in bpy.data.objects} - freed
+    rejected = dict.fromkeys(("no_hit", "slope", "height", "water", "mask", "excluded", "spacing", "triangles"), 0)
+    placements, skipped, clear, triangles, stopped = [], [], [], 0, None
+    for index, item in enumerate(items):
+        chosen, (x, y) = item["species"], item["xy"]
+        label = item["label"] or f"{name}_{index:04d}"  # from the list's position, so it stays put when others change
+        if item["label"] in taken:  # a name you chose is a mistake whether or not the spot passes its rules
+            raise ValueError(f"placements[{index + 1}] would be named '{label}', which another object already has")
+        reason, detail = None, ""
+        hit = surface.cast(x, y)
+        if hit is None:
+            reason, detail = "no_hit", "there is no surface under this point"
+        else:
+            point, normal, triangle = hit
+            slope = math.degrees(math.acos(min(normal.z, 1.0)))
+            keep = random.Random(f"scatter-{seed}-{index}").random()
+            reach = item["radius"] * item["scale"]
+            other = next((entry for entry in clear if math.hypot(x - entry[1], y - entry[2]) < reach + entry[3]), None)
+            if slope > item["max_slope"]:
+                reason, detail = (
+                    "slope",
+                    f"the ground slopes {slope:.1f} degrees and max_slope is {item['max_slope']:g}",
+                )
+            elif not item["height_range"][0] <= point.z <= item["height_range"][1]:
+                reason, detail = "height", f"the ground is at z {point.z:.2f}, outside height_range"
+            elif water is not None and point.z < water + margin_above:
+                reason = "water"
+                detail = f"the ground is {point.z - water:.2f} m above the water and water_margin is {margin_above:g}"
+            elif not passes_masks(surface, rules, point, triangle, keep):
+                reason, detail = "mask", "a mask rule rejects this spot"
+            elif shapes and blocked(shapes, x, y):
+                reason, detail = "excluded", "this spot is inside an excluded place"
+            elif other is not None:
+                reason, detail = "spacing", f"its clearance overlaps '{other[0]}', which is earlier in the list"
+            elif triangles + chosen["triangles"] > triangle_limit:
+                reason, detail, stopped = "triangles", "max_triangles would be exceeded", "max_triangles"
+        if reason is not None:
+            rejected[reason] += 1
+            skipped.append(
+                {
+                    "index": index,
+                    "name": label,
+                    "source": item["source"],
+                    "xy": [x, y],
+                    "reason": reason,
+                    "detail": detail,
+                }
+            )
+            continue
+        if label in taken:
+            raise ValueError(f"placements[{index + 1}] would be named '{label}', which another object already has")
+        taken.add(label)
+        triangles += chosen["triangles"]
+        clear.append((label, x, y, item["radius"] * item["scale"]))
+        extra = {"label": label, "align": item["align"], "offset": item["offset"]}
+        placements.append((chosen, point, normal, item["scale"], item["yaw"], extra))
+    return placements, (rejected, len(items), triangles, len(items), stopped, seed, skipped)
+
+
+def lowest_world(copy, chosen):
+    """Lowest world Z of a placed copy's bounding boxes."""
+    if chosen["object"] is not None:
+        parts = [(copy.matrix_world, chosen["object"].bound_box)]
+    else:
+        shift = Matrix.Translation(-chosen["group"].instance_offset)
+        parts = [(copy.matrix_world @ shift @ member.matrix_world, member.bound_box) for member in chosen["members"]]
+    if not parts:
+        return float(copy.matrix_world.translation.z)
+    return min((matrix @ Vector(corner)).z for matrix, box in parts for corner in box)
 
 
 def passes_masks(surface, rules, point, triangle, keep):
@@ -445,18 +746,27 @@ def crowded(grid, cell, x, y, radius, spacing):
     return False
 
 
-def create(name, placements, surface_object, species, rejected, attempts, triangles, count, stopped, seed):
-    collection = bpy.data.collections.new(name)
-    bpy.context.scene.collection.children.link(collection)
+def create(output, placements, surface_object, species, tally):
+    name, params, earlier = output
+    rejected, attempts, triangles, count, stopped, seed = tally[:6]
+    skipped = tally[6] if len(tally) > 6 else None  # set when placements were listed one by one
+    replaced = remove_earlier(earlier)
+    collection = replaced[2].get(name)  # kept because someone added to it: the copies go back in
+    if collection is None:
+        collection = bpy.data.collections.new(name)
+        bpy.context.scene.collection.children.link(collection)
+    made = []
+    run = run_hash(params)
     names = []
     counts = {id(item): 0 for item in species}
     positions = []
+    report = []
     try:
-        for index, (chosen, point, normal, scale, yaw) in enumerate(placements):
-            turn, axis = orientation(normal, chosen["align"], yaw)
-            lift = axis * (chosen["offset"] + chosen["base"] * scale)
+        for index, (chosen, point, normal, scale, yaw, extra) in enumerate(placements):
+            turn, axis = orientation(normal, extra.get("align", chosen["align"]), yaw)
+            lift = axis * (extra.get("offset", chosen["offset"]) + chosen["base"] * scale)
             move = Matrix.Translation(point + lift) @ turn @ Matrix.Scale(scale, 4)
-            label = f"{name}_{index:04d}"
+            label = extra.get("label") or f"{name}_{index:04d}"
             if chosen["object"] is not None:
                 source = chosen["object"]
                 copy = source.copy()
@@ -470,13 +780,27 @@ def create(name, placements, surface_object, species, rejected, attempts, triang
                 copy.instance_collection = chosen["group"]
                 collection.objects.link(copy)
                 copy.matrix_world = move
+            copy["mcp_run"] = run  # also replaces a mark the source carried, so only copies made here carry it
+            copy.pop(OWNER, None)
+            if skipped is not None:
+                report.append(
+                    {
+                        "name": copy.name,
+                        "source": chosen["name"],
+                        "position": [round(float(v), 3) for v in copy.matrix_world.translation],
+                        "ground": round(float(point.z), 3),
+                        "gap": round(float(lowest_world(copy, chosen) - point.z), 4),
+                    }
+                )
+            made.append(copy)
             counts[id(chosen)] += 1
             names.append(copy.name)
             positions.append(point)
     except Exception:
-        for obj in list(collection.objects):
+        for obj in made:
             bpy.data.objects.remove(obj)
-        bpy.data.collections.remove(collection)
+        if not collection.objects and not collection.children:
+            bpy.data.collections.remove(collection)
         raise
     shared = {}
     for chosen in species:
@@ -485,7 +809,13 @@ def create(name, placements, surface_object, species, rejected, attempts, triang
     memory = (sum(shared.values()) + len(names) * 1200) / 1e6
     digest = hashlib.sha1(
         np.round(np.array([tuple(point) for point in positions]).reshape(-1, 3), 3).astype("<f4").tobytes()
-    ).hexdigest()[:12]
+    )
+    if skipped is not None:  # listed placements are the same only if their names, turns and sizes are too
+        digest.update(json.dumps([[item["name"], item["position"]] for item in report]).encode())
+        turns = [[tuple(row) for row in copy.matrix_world.to_3x3()] for copy in made]
+        digest.update(np.round(np.array(turns, dtype=np.float64), 4).astype("<f4").tobytes())
+    digest = digest.hexdigest()[:12]
+    mark_owned(collection, "scatter-on-surface", params)
     collection["mcp_scatter"] = {
         "surface": surface_object.name,
         "seed": seed,
@@ -493,7 +823,9 @@ def create(name, placements, surface_object, species, rejected, attempts, triang
         "species": [item["name"] for item in species],
     }
     notes = []
-    if len(names) < count:
+    if skipped is not None and len(names) < count:
+        notes.append(f"Placed {len(names)} of {count}: rejected_items says why each of the others was not placed")
+    elif len(names) < count:
         notes.append(
             f"Placed {len(names)} of {count}: relax the rules with the most entries in 'rejected', or lower count"
         )
@@ -510,6 +842,11 @@ def create(name, placements, surface_object, species, rejected, attempts, triang
             "min": [round(float(v), 3) for v in array.min(axis=0)],
             "max": [round(float(v), 3) for v in array.max(axis=0)],
         }
+    extras = {}
+    if skipped is not None:
+        extras = {"placed_items": report[:LISTED], "rejected_items": skipped[:LISTED]}
+        if len(report) > LISTED or len(skipped) > LISTED:
+            notes.append(f"Listing the first {LISTED} placed and the first {LISTED} rejected items")
     return {
         "collection": collection.name,
         "requested": count,
@@ -526,6 +863,8 @@ def create(name, placements, surface_object, species, rejected, attempts, triang
         "stopped": stopped,
         "names": names[:30],
         "notes": notes,
+        **extras,
+        **replaced_report(replaced),
     }
 
 
