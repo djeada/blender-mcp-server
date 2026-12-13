@@ -39,7 +39,8 @@ async def _journal_file(ctx: Context, path: str | None) -> tuple[Path | None, st
 def _page(path: Path, offset: int, limit: int, kind: str | None) -> dict[str, Any]:
     """Entries from `offset`, stopping early when the page would pass PAGE_BYTES (the first one always fits)."""
     page = journal.read(path, offset, limit, kind)
-    used, kept = 0, []
+    used = 0
+    kept: list[Any] = []
     for entry in page["entries"]:
         used += len(json.dumps(entry))
         if kept and used > PAGE_BYTES:
@@ -171,8 +172,8 @@ async def journal_replay(
             "reason": f"{made.refused['reason']}. Nothing was run",
         }
         return {**answer, "ran": [], "stopped": stop, "complete": False}
-    if (stop := _unapproved_script(made, config, base)) is not None:
-        return {**answer, "ran": [], "stopped": stop, "complete": False}
+    if (unapproved := _unapproved_script(made, config, base)) is not None:
+        return {**answer, "ran": [], "stopped": unapproved, "complete": False}
     if dry_run:
         rows = [{"entry": row["n"], "kind": row["kind"], "recipe": _name(row)} for row in made.rows]
         return {
@@ -187,6 +188,7 @@ async def journal_replay(
     params: dict[str, Any] = {"operations": made.operations, "start_empty": base is None, "report_failure": True}
     if save_to:
         params["save_to"] = save_to
+    assert executor is not None  # only a dry run goes without one, and it returned above
     outcome = await executor.execute_command(
         PIPELINE_STEP, params, blend_file=base, factory_startup=True, timeout_seconds=timeout_seconds
     )

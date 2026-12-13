@@ -21,7 +21,8 @@ Args:
         fail: bool}; every frame is checked against the evaluated bounding boxes, the surfaces (straight down and
         nearest point) and the water. With fail a violation refuses the flight and changes nothing.
     preview (dict): {path: .png file, frames: 2 to 24 (default 8), width: pixels per frame, 64 to 640 (default 240)}; a
-        contact sheet of evenly spaced frames in Workbench, to review the path before an expensive render.
+        contact sheet of evenly spaced frames (Workbench; on the CPU with Cycles when Blender runs in the background,
+        which has no GPU), to review the path before an expensive render.
     replace_other_keys (bool): Allow replacing animation on the camera that this recipe did not make. Default: false
 
 Result:
@@ -51,6 +52,7 @@ MAX_FRAMES = 5000
 MAX_ROWS = 120
 MAX_LISTED = 25
 MAX_FRAME_LIST = 20
+PREVIEW_SAMPLES = 4  # Cycles samples per preview frame when Blender runs in the background
 MESH_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
 KNOWN = {
     "camera",
@@ -350,10 +352,17 @@ def contact_sheet(scene, camera, preview, frames, count):
     sheet[..., 3] = 1
     render = scene.render
     saved = (render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, scene.camera)
+    cpu = bpy.app.background  # Workbench needs a GPU, which a background Blender may not have
+    cycles = scene.cycles if cpu else None
+    saved_cycles = (cycles.samples, cycles.device, cycles.use_denoising) if cycles else None
     folder = tempfile.mkdtemp(prefix="flight-preview-")
     frame_before = scene.frame_current
     try:
-        render.engine = "BLENDER_WORKBENCH"
+        if cycles:
+            render.engine = "CYCLES"
+            cycles.samples, cycles.device, cycles.use_denoising = PREVIEW_SAMPLES, "CPU", False
+        else:
+            render.engine = "BLENDER_WORKBENCH"
         render.resolution_x, render.resolution_y, render.resolution_percentage = width, height, 100
         scene.camera = camera
         for slot, pick in enumerate(picks):
@@ -381,6 +390,8 @@ def contact_sheet(scene, camera, preview, frames, count):
             bpy.data.images.remove(target)
     finally:
         render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, scene.camera = saved
+        if cycles and saved_cycles:
+            cycles.samples, cycles.device, cycles.use_denoising = saved_cycles
         scene.frame_set(frame_before)
         for leftover in os.listdir(folder):
             with contextlib.suppress(OSError):

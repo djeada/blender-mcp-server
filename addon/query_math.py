@@ -31,7 +31,7 @@ def polyline_length(path: np.ndarray) -> float:
 def point_box_distances(points: np.ndarray, low: np.ndarray, high: np.ndarray) -> np.ndarray:
     """Distance from each point to each axis-aligned box: shape (points, boxes). Inside a box is 0."""
     gap = np.maximum(low[None, :, :] - points[:, None, :], 0.0) + np.maximum(points[:, None, :] - high[None, :, :], 0.0)
-    return np.sqrt((gap * gap).sum(axis=2))
+    return np.asarray(np.sqrt((gap * gap).sum(axis=2)))
 
 
 def nearest_boxes(
@@ -109,7 +109,7 @@ def barycentric(point: np.ndarray, a: np.ndarray, b: np.ndarray, c: np.ndarray) 
     v = (d11 * d20 - d01 * d21) / denominator
     w = (d00 * d21 - d01 * d20) / denominator
     weights = np.clip([1 - v - w, v, w], 0.0, 1.0)
-    return weights / weights.sum()
+    return np.asarray(weights / weights.sum())
 
 
 def slope_degrees(normal) -> float:

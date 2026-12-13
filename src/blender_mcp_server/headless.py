@@ -372,7 +372,7 @@ class HeadlessJobManager:
                 "_progress_file": str(folder / "progress.jsonl"),
                 "_cancel_file": str(folder / "cancel"),
             }
-        job = {
+        job: dict[str, Any] = {
             "folder": folder,
             "job_id": job_id,
             "status": "queued",

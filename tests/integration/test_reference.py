@@ -71,7 +71,8 @@ def empty(call):
 scene = bpy.context.scene
 scene.pop('mcp_reference_regions', None)
 render = scene.render
-render.engine = 'BLENDER_WORKBENCH'
+render.engine = 'CYCLES'  # Workbench needs a GPU, which a background Blender on a CI runner does not have
+scene.cycles.samples, scene.cycles.device, scene.cycles.use_denoising = 1, 'CPU', False
 render.resolution_x, render.resolution_y, render.resolution_percentage = 160, 90, 100
 render.use_stamp = render.use_border = False
 render.use_compositing = True
@@ -576,18 +577,28 @@ def test_a_picture_over_max_bytes_is_left_out_with_a_note_and_the_numbers_stay(c
 # --- rendering the camera
 
 
+# Flat colours without a GPU: the sky is a world colour and the ground an emission, so each pixel is the colour itself.
 _FLAT_SCENE = """
 scene = bpy.context.scene
-scene.render.engine = 'BLENDER_WORKBENCH'
+scene.render.engine = 'CYCLES'
+scene.cycles.samples, scene.cycles.device, scene.cycles.use_denoising = 1, 'CPU', False
 scene.view_settings.view_transform = 'Standard'
-scene.display.shading.light = 'FLAT'
-scene.display.shading.color_type = 'OBJECT'
 scene.render.film_transparent = False
 world = bpy.data.worlds.new('Sky')
-world.color = (0.5, 0.7, 0.9)
+world.use_nodes = True
+world.node_tree.nodes['Background'].inputs['Color'].default_value = (0.5, 0.7, 0.9, 1.0)
+world.node_tree.nodes['Background'].inputs['Strength'].default_value = 1.0
 scene.world = world
 ground = make('Ground', [(-50, 0, 0), (50, 0, 0), (50, 80, 0), (-50, 80, 0)], [(0, 1, 2, 3)])
-ground.color = (0.2, 0.45, 0.15, 1.0)
+flat = bpy.data.materials.new('Flat')
+flat.use_nodes = True
+for node in list(flat.node_tree.nodes):
+    flat.node_tree.nodes.remove(node)
+emission = flat.node_tree.nodes.new('ShaderNodeEmission')
+emission.inputs['Color'].default_value = (0.2, 0.45, 0.15, 1.0)
+output = flat.node_tree.nodes.new('ShaderNodeOutputMaterial')
+flat.node_tree.links.new(emission.outputs[0], output.inputs[0])
+ground.data.materials.append(flat)
 __result__ = True
 """
 
@@ -642,7 +653,7 @@ __result__ = True
         regions=[{"name": "sky", "box": [0, 0, 1, 0.3]}, {"name": "ground", "box": [0, 0.7, 1, 0.95]}],
     )
     assert report["render"]["source"] == "camera" and report["render"]["camera"] == "Cam"
-    assert report["render"]["rendered_at"] == [128, 72] and report["render"]["engine"] == "BLENDER_WORKBENCH"
+    assert report["render"]["rendered_at"] == [128, 72] and report["render"]["engine"] == "CYCLES"
     rows = {row["name"]: row for row in report["regions"]}
     assert rows["sky"]["render"]["rgb"] == pytest.approx(sky, abs=0.03) and rows["ground"]["render"][
         "rgb"

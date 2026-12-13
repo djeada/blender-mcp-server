@@ -9,6 +9,7 @@ anything is changed, and a bad value is rejected with the range that is valid.
 from __future__ import annotations
 
 import re
+from typing import Any
 
 import bpy
 
@@ -62,8 +63,9 @@ def _owner(scene, name: str):
     return scene if name == "scene" else getattr(scene, name, None)
 
 
-def _locate(scene, key: str):
+def _locate(scene, key: str) -> tuple[Any, str] | None:
     """The (owner, attribute) behind a setting in this Blender, or None."""
+    candidates: tuple[tuple[str, str], ...]
     if key == "samples":
         wanted = ("eevee", "taa_render_samples") if "EEVEE" in scene.render.engine else ("cycles", "samples")
         candidates = (wanted,)
@@ -146,7 +148,10 @@ def _write(scene, key: str, value) -> None:
         if value:
             scene.render.threads = value
         return
-    setattr(*_locate(scene, key), value)
+    place = _locate(scene, key)
+    if place is None:
+        raise ValueError(f"'{key}' is not available in Blender {bpy.app.version_string}")
+    setattr(place[0], place[1], value)
 
 
 def _describe(scene, key: str) -> dict:

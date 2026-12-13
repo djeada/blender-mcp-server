@@ -41,13 +41,16 @@ def test_the_bridge_status_reports_memory_and_names_the_process(bridge, call):
     assert record["rss_mb"] is None or record["rss_mb"] > 50
 
 
+_CPU = {"engine": "CYCLES", "samples": 1, "denoise": False, "device": "cpu"}  # no GPU in a background Blender
+
+
 def test_a_render_is_counted_and_the_summary_status_keeps_the_memory_block(bridge, call, tmp_path):
-    call("render_still", output_path=str(tmp_path / "count.png"), resolution_x=32, resolution_y=32, samples=1)
+    call("render_still", output_path=str(tmp_path / "count.png"), resolution_x=32, resolution_y=32, **_CPU)
     conn = BlenderConnection(port=bridge["port"])
     loop = asyncio.new_event_loop()
     try:
         before = loop.run_until_complete(conn.send_command("bridge.status"))["memory"]["renders"]
-        call("render_still", output_path=str(tmp_path / "count2.png"), resolution_x=32, resolution_y=32, samples=1)
+        call("render_still", output_path=str(tmp_path / "count2.png"), resolution_x=32, resolution_y=32, **_CPU)
         after = loop.run_until_complete(conn.send_command("bridge.status"))["memory"]["renders"]
     finally:
         loop.run_until_complete(conn.disconnect())

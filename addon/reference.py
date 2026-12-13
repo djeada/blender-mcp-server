@@ -15,7 +15,7 @@ import math
 import os
 import shutil
 import tempfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import bpy
 import numpy as np
@@ -266,11 +266,11 @@ def _read(path: str, label: str) -> tuple:
         if longest > ANALYSIS_SIDE:
             image.scale(max(1, round(width * ANALYSIS_SIDE / longest)), max(1, round(height * ANALYSIS_SIDE / longest)))
         columns, rows, channels = int(image.size[0]), int(image.size[1]), int(image.channels)
-        values = np.empty(columns * rows * channels, dtype=np.float32)
-        image.pixels.foreach_get(values)
-        values = values.reshape(rows, columns, channels)
+        flat = np.empty(columns * rows * channels, dtype=np.float32)
+        image.pixels.foreach_get(flat)
+        values = flat.reshape(rows, columns, channels)
         rgb = values[..., :3] if channels >= 3 else np.repeat(values[..., :1], 3, axis=-1)
-        transparent = channels == 4 and float(values[..., 3].min()) < 0.99
+        transparent = channels == 4 and float(np.min(values[..., 3])) < 0.99
         if image.is_float:
             rgb = rm.srgb_encode(rgb)
         array = np.ascontiguousarray(np.clip(rgb[::-1], 0.0, 1.0), dtype=np.float32)
@@ -462,7 +462,7 @@ def compare(params: dict, *, policy: PathPolicy) -> dict:
     rows = [rm.compare_region(render, reference, region) for region in regions]
     with_ratio = [row for row in rows if row["luminance_ratio"]]
     furthest = sorted(with_ratio, key=lambda row: abs(math.log(row["luminance_ratio"])), reverse=True)[:3]
-    report = {
+    report: dict[str, Any] = {
         "render": source,
         "reference": {"path": reference_path, **reference_info},
         "fit": aspect,

@@ -327,7 +327,8 @@ def append(path: Path, entry: dict) -> dict:
         os.write(descriptor, prefix + line.encode() + b"\n")
     finally:
         os.close(descriptor)
-    return json.loads(line)
+    written: dict = json.loads(line)
+    return written
 
 
 def read(path: Path, offset: int = 0, limit: int = 50, kind: str | None = None) -> dict:
@@ -410,7 +411,8 @@ RECORDER = Recorder()
 async def _project(connection: Any) -> dict | None:
     try:
         connection.policy.require_command("project.get_info")
-        return await connection.send_command("project.get_info", {})
+        info: dict | None = await connection.send_command("project.get_info", {})
+        return info
     except Exception:  # a journal never fails the call it describes
         logger.debug("journal: project info unavailable", exc_info=True)
         return None

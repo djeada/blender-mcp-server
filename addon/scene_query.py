@@ -335,7 +335,11 @@ def surface_sample(params: dict) -> dict:
     page, meta = paginate(rows, params)
     result = {"operation": "surface_sample", "surfaces": [obj.name for obj in objects], "misses": misses}
     if level is not None:
-        result["water"] = {"level": rounded(level), "source": source, "shoreline_segments": len(waterline)}
+        result["water"] = {
+            "level": rounded(level),
+            "source": source,
+            "shoreline_segments": 0 if waterline is None else len(waterline),
+        }
     result.update(samples=page, **meta)
     return result
 

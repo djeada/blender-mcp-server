@@ -47,7 +47,22 @@ def process_alive(pid: int) -> bool:
         return False
     except PermissionError:
         return True  # it exists and belongs to someone else
-    return True
+    return not _exited_but_not_collected(pid)
+
+
+def _read_state(pid: int) -> str | None:
+    """The scheduler state letter from /proc (R, S, Z for a zombie, ...), or None where /proc has no such process."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="ascii", errors="replace") as handle:
+            return handle.read().rsplit(")", 1)[1].split()[0]  # after the command name, which may hold ')' itself
+    except (OSError, IndexError):
+        return None
+
+
+def _exited_but_not_collected(pid: int) -> bool:
+    """A process that has died but whose parent has not waited for it still answers signal 0 on Linux. That is how a
+    Blender that crashed under a test harness or a launcher would be reported as 'still running'."""
+    return _read_state(pid) in {"Z", "X"}
 
 
 def _age(seconds: float) -> str:

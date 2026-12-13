@@ -72,9 +72,11 @@ def _windows_memory() -> tuple[float, float]:
 
     counters = Counters()
     counters.cb = ctypes.sizeof(counters)
-    kernel = ctypes.windll.kernel32
+    kernel = ctypes.windll.kernel32  # type: ignore[attr-defined]  # only called on Windows
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
-    ok = ctypes.windll.psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
+    ok = ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
+        kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb
+    )
     if not ok:
         raise OSError("GetProcessMemoryInfo failed")
     return counters.WorkingSetSize / MB, counters.PeakWorkingSetSize / MB

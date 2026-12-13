@@ -9,6 +9,8 @@ identical copy of the functions between the two marker lines below (a test keeps
 
 from __future__ import annotations
 
+from typing import Any
+
 import bpy
 
 from .resources import available_memory_mb, process_memory
@@ -61,7 +63,8 @@ def evaluated_triangles(obj):
 
 def image_nodes(tree, seen):
     """Every image in a node tree, groups included, and whether its output reaches a volume socket."""
-    images, volume = [], False
+    images: list[Any] = []
+    volume = False
     if tree is None or tree.name_full in seen:
         return images, volume
     seen.add(tree.name_full)
@@ -89,7 +92,8 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
     family = engine_family(engine)
     seen, unique, copies = set(), {}, 0
     strands, shader_volumes, volume_objects = 0, 0, 0
-    images, material_seen, originals = {}, set(), {}
+    material_seen: set[Any] = set()
+    images, originals = {}, {}
     for instance in depsgraph.object_instances:
         obj = instance.object
         original = obj.original
@@ -189,7 +193,7 @@ def query(params: dict) -> dict:
             raise ValueError("'resolution' must be [width, height] in whole pixels, 1 to 65536")
         width, height = size
     engine = (params.get("engine") or scene.render.engine).strip().upper().replace(" ", "_")
-    report = estimate_render(
+    report: dict[str, Any] = estimate_render(
         scene, bpy.context.evaluated_depsgraph_get(), width, height, engine, process_memory()["rss_mb"]
     )
     report["available_mb"] = available_memory_mb()

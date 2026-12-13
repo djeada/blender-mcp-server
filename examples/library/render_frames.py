@@ -39,6 +39,7 @@ import json
 import os
 import sys
 import time
+from typing import Any
 
 import bpy
 
@@ -90,7 +91,8 @@ def evaluated_triangles(obj):
 
 def image_nodes(tree, seen):
     """Every image in a node tree, groups included, and whether its output reaches a volume socket."""
-    images, volume = [], False
+    images: list[Any] = []
+    volume = False
     if tree is None or tree.name_full in seen:
         return images, volume
     seen.add(tree.name_full)
@@ -118,7 +120,8 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
     family = engine_family(engine)
     seen, unique, copies = set(), {}, 0
     strands, shader_volumes, volume_objects = 0, 0, 0
-    images, material_seen, originals = {}, set(), {}
+    material_seen: set[Any] = set()
+    images, originals = {}, {}
     for instance in depsgraph.object_instances:
         obj = instance.object
         original = obj.original
@@ -251,9 +254,11 @@ def _windows_memory() -> tuple[float, float]:
 
     counters = Counters()
     counters.cb = ctypes.sizeof(counters)
-    kernel = ctypes.windll.kernel32
+    kernel = ctypes.windll.kernel32  # type: ignore[attr-defined]  # only called on Windows
     kernel.GetCurrentProcess.restype = wintypes.HANDLE
-    ok = ctypes.windll.psapi.GetProcessMemoryInfo(kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb)
+    ok = ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
+        kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb
+    )
     if not ok:
         raise OSError("GetProcessMemoryInfo failed")
     return counters.WorkingSetSize / MB, counters.PeakWorkingSetSize / MB

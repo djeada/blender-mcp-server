@@ -42,7 +42,7 @@ ALLOWED_NODES = (
 )  # fmt: skip
 
 
-def check_expression(text: str, variables: set[str]) -> None:
+def check_expression(text: object, variables: set[str]) -> None:
     """Refuse anything but arithmetic on numbers, the frame, named variables and a few math functions."""
     if not isinstance(text, str) or not text.strip():
         raise ValueError("'expression' must be text such as 'frame / 24'")

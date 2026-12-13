@@ -309,7 +309,7 @@ def test_blender_render_animation_accepts_the_range_the_flight_sets(call, empty,
     )
     _fly(call, camera="Reel", position=[{"t": 0, "xyz": [0, -20, 4]}, {"t": 0.5, "xyz": [20, -20, 4]}], smoothing=0)
     assert _python(call, "s = bpy.context.scene\n__result__ = [s.frame_start, s.frame_end]") == [1, 13]
-    rendered = call("render_animation", output_path=str(tmp_path / "reel_"), engine="WORKBENCH")
+    rendered = call("render_animation", output_path=str(tmp_path / "reel_"), engine="CYCLES", samples=1, denoise=False)
     assert rendered["frame_range"] == [1, 13]
     assert len(list(tmp_path.glob("reel_*.png"))) == 13
 

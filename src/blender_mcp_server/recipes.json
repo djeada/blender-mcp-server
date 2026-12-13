@@ -9424,7 +9424,7 @@
               "path"
             ],
             "additionalProperties": false,
-            "description": "Contact sheet of the flight in Workbench"
+            "description": "Contact sheet of the flight (Workbench, or Cycles on the CPU in background Blender)"
           },
           "replace_other_keys": {
             "type": "boolean",
@@ -9478,7 +9478,7 @@
       },
       "side_effects": [
         "Makes the camera if missing, replaces its own earlier keys, keys every frame, and makes it the scene camera",
-        "Sets the scene's frame range and fps to the flight; the preview renders in Workbench and writes a PNG"
+        "Sets the scene's frame range and fps to the flight; the preview renders (Workbench; Cycles on the CPU in background Blender) and writes a PNG"
       ],
       "prerequisites": [
         "Meshes named in clearance exist"

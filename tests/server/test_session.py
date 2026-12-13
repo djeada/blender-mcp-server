@@ -78,6 +78,22 @@ def test_a_gone_process_with_modest_memory_does_not_blame_memory_and_needs_no_au
     assert text.endswith("open the file with blender_project_open.") and "autosave" not in facts
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="reads /proc")
+def test_a_process_that_died_but_was_not_collected_is_gone_not_still_running():
+    """A crashed Blender is a zombie while its launcher has not waited for it, and signal 0 still reaches a zombie."""
+    child = subprocess.Popen([sys.executable, "-c", "pass"])
+    try:
+        deadline = time.time() + 10
+        while session._read_state(child.pid) != "Z" and time.time() < deadline:
+            time.sleep(0.02)
+        assert session._read_state(child.pid) == "Z"  # exited, and nobody has called wait()
+        os.kill(child.pid, 0)  # the bare liveness probe is fooled
+        assert session.process_alive(child.pid) is False
+    finally:
+        child.wait()
+    assert session.process_alive(os.getpid()) is True
+
+
 def test_a_process_that_still_runs_is_reported_as_busy_not_dead(state):
     _record(state, pid=os.getpid())
     text, facts = session.explain_lost_blender("127.0.0.1", 9876)

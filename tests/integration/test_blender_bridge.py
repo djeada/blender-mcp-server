@@ -474,10 +474,11 @@ _RECIPE_RUN_ORDER = (
     ),
     # The bake writes a picture: the run below gives it a path and a small, quick render.
     ("sky-bake", {"path": "", "resolution": 256, "samples": 4, "position": [0, 0, 2], "denoise": False}),
-    # The render recipe writes images: the run below gives it a folder and a small, quick render.
+    # The render recipe writes images: the run below gives it a folder and a small, quick render. It uses Cycles on the
+    # CPU: Workbench and EEVEE need a GPU, which a background Blender on a CI runner does not have.
     (
         "render-frames",
-        {"output_dir": "", "frame_start": 1, "frame_end": 2, "resolution": [32, 32], "engine": "WORKBENCH"},
+        {"output_dir": "", "frame_start": 1, "frame_end": 2, "resolution": [32, 32], "engine": "CYCLES", "samples": 1},
     ),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),

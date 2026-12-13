@@ -25,7 +25,8 @@ async def _estimate(
         return await executor.execute_command(
             "scene.query", query, blend_file=blend_file, factory_startup=factory_startup
         )
-    return await bridge_result(ctx, "scene.query", **query)
+    estimate: dict[str, Any] = await bridge_result(ctx, "scene.query", **query)
+    return estimate
 
 
 def _limit(found: dict[str, Any], budget: int | None) -> float | None:
@@ -56,19 +57,19 @@ def _refusal(found: dict[str, Any], limit: float, where: str, hint: str) -> prot
 
 async def _preflight(
     ctx: Context,
-    transport: str,
+    transport: RenderTransport,
     blend_file: str | None,
     factory_startup: bool | None,
     budget: int | None,
     arguments: dict[str, Any],
-) -> tuple[str, str | None, dict[str, Any]]:
+) -> tuple[RenderTransport, str | None, dict[str, Any]]:
     """Check the render against a memory budget before it starts.
 
     Nothing is checked, and nothing changes, unless a budget is given or transport is 'auto'. Returns the transport
     and project file to render with, and a summary to put in the result."""
     if budget is None and transport != "auto":
         return transport, blend_file, {}
-    first = "headless" if transport == "headless" else "bridge"
+    first: RenderTransport = "headless" if transport == "headless" else "bridge"
     found = await _estimate(ctx, first, blend_file, factory_startup, arguments)
     limit = _limit(found, budget)
     summary = {"predicted_peak_mb": found["predicted_peak_mb"], "limit_mb": limit, "checked_in": first}

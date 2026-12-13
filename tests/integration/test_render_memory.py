@@ -15,6 +15,9 @@ from tests.integration.test_blender_bridge import bridge, call, pytestmark  # no
 from tests.integration.test_mesh_recipes import _python
 from tests.integration.test_scene_query import _SCENE, _WIPE
 
+# Workbench and EEVEE need a GPU, which a background Blender on a CI runner does not have: render on the CPU.
+_CPU = {"engine": "CYCLES", "samples": 1, "denoise": False, "device": "cpu"}
+
 MB = 1024 * 1024
 
 
@@ -214,7 +217,7 @@ def test_a_live_render_over_its_budget_is_refused_before_anything_changes_or_is_
         call, "s = bpy.context.scene\n__result__ = [s.render.engine, s.render.resolution_x, s.frame_current]"
     )
     with pytest.raises(protocol.BridgeError) as error:
-        call("render_still", output_path=str(target), engine="WORKBENCH", memory_budget_mb=300)
+        call("render_still", output_path=str(target), **_CPU, memory_budget_mb=300)
     assert error.value.code == "resource_limit" and "against a limit of 300 MB" in str(error.value)
     assert "Box with 3,145,728 triangles, 65536x its viewport subdivision" in str(error.value)
     assert not target.exists() and not list(tmp_path.glob("never*"))
@@ -235,7 +238,7 @@ def test_a_render_inside_its_budget_runs_and_says_what_was_estimated(call, empty
         output_path=str(target),
         resolution_x=32,
         resolution_y=32,
-        engine="WORKBENCH",
+        **_CPU,
         memory_budget_mb=100_000,
     )
     assert target.is_file() and result["preflight"]["checked_in"] == "bridge"
@@ -250,7 +253,7 @@ def test_auto_renders_in_the_live_blender_when_the_free_memory_is_enough(call, e
         output_path=str(tmp_path / "auto.png"),
         resolution_x=32,
         resolution_y=32,
-        engine="WORKBENCH",
+        **_CPU,
         transport="auto",
     )
     assert (tmp_path / "auto.png").is_file() and "moved_to" not in result["preflight"]
@@ -267,7 +270,7 @@ def test_a_headless_render_is_estimated_in_its_own_process_from_the_saved_projec
         both_transports(
             "render_still",
             output_path=str(tmp_path / "headless.png"),
-            engine="WORKBENCH",
+            **_CPU,
             transport="headless",
             blend_file=str(project),
             memory_budget_mb=300,
@@ -287,7 +290,7 @@ def test_auto_will_not_render_an_unsaved_project_in_a_fresh_process(call, both_t
             output_path=str(tmp_path / "a.png"),
             resolution_x=32,
             resolution_y=32,
-            engine="WORKBENCH",
+            **_CPU,
             transport="auto",
             memory_budget_mb=64,
         )
@@ -324,7 +327,7 @@ def test_auto_moves_a_saved_project_to_a_fresh_process_when_the_live_blender_is_
             output_path=str(tmp_path / "b.png"),
             resolution_x=32,
             resolution_y=32,
-            engine="WORKBENCH",
+            **_CPU,
             transport="auto",
             memory_budget_mb=900,
         )
@@ -339,7 +342,10 @@ def test_auto_moves_a_saved_project_to_a_fresh_process_when_the_live_blender_is_
 
 # --- the render-frames recipe
 
-_SHOTS = "bpy.context.scene.render.engine = 'BLENDER_WORKBENCH'\n"
+_SHOTS = (
+    "scene = bpy.context.scene\nscene.render.engine = 'CYCLES'\nscene.cycles.samples = 1\n"
+    "scene.cycles.device = 'CPU'\nscene.cycles.use_denoising = False\n"
+)
 
 
 def _frames_scene(call):
