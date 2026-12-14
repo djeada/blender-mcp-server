@@ -2681,7 +2681,7 @@
           }
         }
       ],
-      "version": 4,
+      "version": 5,
       "blender_min": "3.6"
     },
     {
@@ -2888,7 +2888,7 @@
           }
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -2944,6 +2944,11 @@
             "type": "boolean",
             "description": "Add IK targets and poles",
             "default": false
+          },
+          "fingers": {
+            "type": "boolean",
+            "default": false,
+            "description": "Finger bones; anatomical bodies only"
           }
         },
         "required": [
@@ -2987,7 +2992,7 @@
           "ik": true
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {
@@ -4599,11 +4604,14 @@
       "id": "face-parts",
       "file": "face_parts.py",
       "category": "characters",
-      "title": "Eyes and eyebrows",
-      "description": "Add separate eyes and eyebrows to a humanoid from its landmarks, parented to the head bone when rigged.",
+      "title": "Eyes, lids, lashes and eyebrows",
+      "description": "Add eyes that can turn, lids that can blink, lashes and strand eyebrows to a humanoid from its landmarks, parented to the head bone when rigged.",
       "tags": [
         "face",
         "eyes",
+        "eyelids",
+        "blink",
+        "gaze",
         "brows",
         "character",
         "humanoid"
@@ -4623,11 +4631,13 @@
               "type": "string",
               "enum": [
                 "eyes",
+                "lids",
+                "lashes",
                 "brows"
               ]
             },
             "minItems": 1,
-            "maxItems": 2,
+            "maxItems": 4,
             "default": [
               "eyes"
             ],
@@ -4686,15 +4696,399 @@
         "Adds mesh objects and materials, parented to the head bone or to the figure"
       ],
       "prerequisites": [
-        "fit_to from humanoid-base-mesh, best with body anatomical; finish shaping it first"
+        "fit_to from humanoid-base-mesh, best with body anatomical; finish shaping it and assign its skin material first"
       ],
       "examples": [
         {
           "fit_to": "Orc",
           "parts": [
             "eyes",
+            "lids",
             "brows"
           ]
+        }
+      ],
+      "version": 3,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-clothing",
+      "file": "humanoid_clothing.py",
+      "category": "characters",
+      "title": "Dress a rigged humanoid",
+      "description": "Make a T-shirt, long-sleeved shirt, trousers, shorts or shoes from the body's own surface, with its bone weights, so the garment bends exactly as the body does.",
+      "tags": [
+        "clothing",
+        "clothes",
+        "shirt",
+        "tshirt",
+        "trousers",
+        "shorts",
+        "shoes",
+        "garment",
+        "character",
+        "humanoid",
+        "dress"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Rigged humanoid mesh to dress"
+          },
+          "garment": {
+            "type": "string",
+            "enum": [
+              "tshirt",
+              "long_sleeve",
+              "trousers",
+              "shorts",
+              "shoes"
+            ],
+            "description": "What to make"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; default <fit_to>_<Garment>"
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB"
+          },
+          "offset": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.05,
+            "description": "Gap between skin and cloth, meters; default by garment"
+          },
+          "loose": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "default": 0.7,
+            "description": "Shirts: 0 follows the body, 1 hangs straight from the chest"
+          },
+          "hide_body": {
+            "type": "boolean",
+            "default": true,
+            "description": "Mask the skin under the garment so it cannot poke through"
+          }
+        },
+        "required": [
+          "fit_to",
+          "garment"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "garment",
+          "material",
+          "vertices",
+          "faces",
+          "hidden_vertices",
+          "notes"
+        ],
+        "properties": {
+          "object": {},
+          "garment": {},
+          "material": {},
+          "vertices": {},
+          "faces": {},
+          "hidden_vertices": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a mesh object and a material; with hide_body, a vertex group and a Mask modifier on the figure"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh (body anatomical), rigged with humanoid-rig and in its rest pose"
+      ],
+      "examples": [
+        {
+          "fit_to": "Orc",
+          "garment": "trousers"
+        }
+      ],
+      "version": 2,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-hair",
+      "file": "humanoid_hair.py",
+      "category": "characters",
+      "title": "Strand hair for a humanoid",
+      "description": "Grow hair on a humanoid's scalp as hair curves, inside a natural hairline and gathered in tufts: a crop, a buzz cut or swept back. Follows the head bone when rigged.",
+      "tags": [
+        "hair",
+        "hairstyle",
+        "strands",
+        "curves",
+        "scalp",
+        "haircut",
+        "character",
+        "humanoid",
+        "head"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "fit_to": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Humanoid mesh in its rest pose"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "crop",
+              "buzz",
+              "swept"
+            ],
+            "default": "crop",
+            "description": "crop: short sides, textured top; buzz: millimetres all over; swept: longer, combed back"
+          },
+          "length": {
+            "type": "number",
+            "minimum": 0.3,
+            "maximum": 3,
+            "default": 1,
+            "description": "Multiplies the style's lengths"
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Hair colour, linear RGB; default dark brown"
+          },
+          "strands": {
+            "type": "integer",
+            "minimum": 2000,
+            "maximum": 150000,
+            "default": 40000,
+            "description": "Number of strands"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0,
+            "description": "Which strands and tufts"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; default <fit_to>_Hair"
+          }
+        },
+        "required": [
+          "fit_to"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "object",
+          "style",
+          "strands",
+          "points",
+          "material",
+          "attached_to",
+          "notes"
+        ],
+        "properties": {
+          "object": {},
+          "style": {},
+          "strands": {},
+          "points": {},
+          "material": {},
+          "attached_to": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a Curves object and a material; parents it to the head bone or the figure"
+      ],
+      "prerequisites": [
+        "fit_to from humanoid-base-mesh in its rest pose; rig it first so the hair follows the head"
+      ],
+      "examples": [
+        {
+          "fit_to": "Orc",
+          "style": "crop"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-motion",
+      "file": "humanoid_motion.py",
+      "category": "characters",
+      "title": "Walk, run, jump or idle animation",
+      "description": "Key a walk, run, jump, idle, attack, hit or death on a humanoid rig from measured gait and planted feet, with eyes that glance and blink. The action carries its loop flag, rate, license and events.",
+      "tags": [
+        "animation",
+        "walk",
+        "run",
+        "jump",
+        "idle",
+        "cycle",
+        "gait",
+        "locomotion",
+        "blink",
+        "gaze",
+        "character",
+        "humanoid",
+        "keyframes",
+        "attack",
+        "hit",
+        "death",
+        "combat",
+        "events"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature with humanoid bone names"
+          },
+          "motion": {
+            "type": "string",
+            "enum": [
+              "walk",
+              "run",
+              "jump",
+              "idle",
+              "attack",
+              "hit",
+              "death"
+            ],
+            "default": "walk",
+            "description": "Which movement to key. attack: overhead slash. hit: flinch. death: fall onto the back"
+          },
+          "cycles": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "description": "Strides, jumps, slashes or flinches; death takes 1. Default: 2 (death: 1)"
+          },
+          "cycle_frames": {
+            "type": "integer",
+            "minimum": 8,
+            "maximum": 400,
+            "description": "Frames in one cycle; default by motion and frame rate"
+          },
+          "frame_start": {
+            "type": "integer",
+            "default": 1,
+            "description": "First frame of the action"
+          },
+          "travel": {
+            "type": "boolean",
+            "default": false,
+            "description": "walk, run: move the root forward by what the planted feet cover"
+          },
+          "distance": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3,
+            "default": 0,
+            "description": "jump: meters covered in the air"
+          },
+          "energy": {
+            "type": "number",
+            "minimum": 0.5,
+            "maximum": 1.5,
+            "default": 1,
+            "description": "Multiplies the swing of legs, arms and trunk"
+          },
+          "gaze": {
+            "type": "boolean",
+            "description": "Glance with eyes and head, and blink. Default: true (false for attack, hit, death)"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000000,
+            "default": 0,
+            "description": "Varies the glances"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "Replace existing animation of the rig and its eyes"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "motion",
+          "action",
+          "frame_start",
+          "frame_end",
+          "cycle_frames",
+          "distance",
+          "animated",
+          "loops",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "motion": {},
+          "action": {},
+          "frame_start": {},
+          "frame_end": {},
+          "cycle_frames": {},
+          "distance": {},
+          "animated": {},
+          "loops": {},
+          "notes": {},
+          "events": {}
+        }
+      },
+      "side_effects": [
+        "Adds an action to the armature and to its eye and lid objects; sets pose bones to quaternion rotation"
+      ],
+      "prerequisites": [
+        "Rig from humanoid-rig without IK; eyes and lids from face-parts for gaze"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig",
+          "motion": "walk",
+          "cycles": 2
         }
       ],
       "version": 1,
@@ -4743,7 +5137,7 @@
               "minItems": 3,
               "maxItems": 3
             },
-            "description": "Object-space points on the surface; one point is a dab"
+            "description": "Object-space points; one is a dab"
           },
           "radius": {
             "type": "number",
@@ -4765,7 +5159,7 @@
           },
           "strength": {
             "type": "number",
-            "description": "Height for draw, inflate, crease (negative carves); 0-1 for flatten, smooth; multiplier for grab"
+            "description": "Height (negative carves); 0-1 for flatten, smooth; multiplier for grab"
           },
           "direction": {
             "type": "array",
@@ -4803,6 +5197,19 @@
             "maxItems": 64,
             "description": "0-1 values along the path"
           },
+          "taper": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0.05,
+              "maximum": 1
+            },
+            "description": "Radius multipliers along the path"
+          },
+          "curve": {
+            "type": "boolean",
+            "description": "Round the path's corners"
+          },
           "distance": {
             "type": "string",
             "enum": [
@@ -4810,7 +5217,7 @@
               "straight"
             ],
             "default": "surface",
-            "description": "Reach along the surface or through space"
+            "description": "Along the surface or through space"
           },
           "symmetry": {
             "type": "string",
@@ -4846,7 +5253,7 @@
               "apply"
             ],
             "default": "shape_key",
-            "description": "Write a layer or move vertices"
+            "description": "Layer or move vertices"
           },
           "layer": {
             "type": "string",
@@ -4862,7 +5269,7 @@
               "basis"
             ],
             "default": "mix",
-            "description": "mix: the shape you see; basis: ignore shape keys"
+            "description": "basis ignores shape keys"
           },
           "dry_run": {
             "type": "boolean",
@@ -4950,7 +5357,7 @@
           "symmetry": "x"
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {
@@ -5290,6 +5697,5093 @@
           "radius": 0.4
         }
       ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "street-block",
+      "file": "street_block.py",
+      "category": "environment",
+      "title": "Lay out a city street",
+      "description": "Lay out a city street along Y with wet asphalt, curbs, paved sidewalks, road paint and street lamps with lights.",
+      "tags": [
+        "city",
+        "street",
+        "road",
+        "asphalt",
+        "sidewalk",
+        "pavement",
+        "lamp",
+        "urban",
+        "wet",
+        "crosswalk"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix",
+            "default": "Street"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the road surface",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "length": {
+            "type": "number",
+            "description": "Metres along Y",
+            "default": 60,
+            "minimum": 6,
+            "maximum": 500
+          },
+          "road_width": {
+            "type": "number",
+            "description": "Carriageway metres",
+            "default": 9,
+            "minimum": 3,
+            "maximum": 40
+          },
+          "sidewalk_width": {
+            "type": "number",
+            "description": "Each sidewalk, metres",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 15
+          },
+          "wetness": {
+            "type": "number",
+            "description": "0 dry, 1 puddles",
+            "default": 0.5,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "markings": {
+            "type": "boolean",
+            "default": true,
+            "description": "Centre dashes and edge lines"
+          },
+          "crosswalk_at": {
+            "type": "number",
+            "description": "Y offset of a zebra crossing"
+          },
+          "lamp_spacing": {
+            "type": "number",
+            "description": "Metres between lamps; 0 for none",
+            "default": 14,
+            "minimum": 0,
+            "maximum": 200
+          },
+          "lamp_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 5.5,
+            "minimum": 2,
+            "maximum": 15
+          },
+          "lamp_color": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB",
+            "default": [
+              1.0,
+              0.6,
+              0.28
+            ]
+          },
+          "lamp_power": {
+            "type": "number",
+            "description": "Watts per lamp",
+            "default": 700,
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Varies puddles",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "lamps",
+          "building_lines",
+          "sidewalk_height",
+          "materials",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "lamps": {},
+          "building_lines": {},
+          "sidewalk_height": {},
+          "materials": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection with road, sidewalks, markings, lamps, lights and materials"
+      ],
+      "prerequisites": [
+        "No collection with that name"
+      ],
+      "examples": [
+        {
+          "length": 50,
+          "wetness": 0.7,
+          "crosswalk_at": -10
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "building",
+      "file": "building_facade.py",
+      "category": "environment",
+      "title": "Build city buildings",
+      "description": "Build one city building or a row of different ones: recessed windows, lit rooms, floor bands, shopfronts and roofs.",
+      "tags": [
+        "city",
+        "building",
+        "facade",
+        "window",
+        "house",
+        "architecture",
+        "skyline",
+        "shop",
+        "urban",
+        "street"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object, or row collection and prefix",
+            "default": "Building"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the front wall at ground level",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "rotation_z": {
+            "type": "number",
+            "description": "Degrees; 0 faces -Y, 90 faces +X, -90 faces -X",
+            "default": 0,
+            "minimum": -360,
+            "maximum": 360
+          },
+          "row_length": {
+            "type": "number",
+            "description": "Fill this length with varied buildings",
+            "minimum": 6,
+            "maximum": 600
+          },
+          "width": {
+            "type": "number",
+            "description": "Metres",
+            "default": 12,
+            "minimum": 3,
+            "maximum": 80
+          },
+          "depth": {
+            "type": "number",
+            "description": "Metres",
+            "default": 10,
+            "minimum": 2,
+            "maximum": 60
+          },
+          "floors": {
+            "type": "integer",
+            "description": "Including the ground floor",
+            "default": 5,
+            "minimum": 1,
+            "maximum": 40
+          },
+          "floor_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 3.2,
+            "minimum": 2.4,
+            "maximum": 6
+          },
+          "ground_height": {
+            "type": "number",
+            "description": "Metres",
+            "default": 4,
+            "minimum": 2.6,
+            "maximum": 8
+          },
+          "bay_width": {
+            "type": "number",
+            "description": "Window spacing",
+            "default": 2.4,
+            "minimum": 1,
+            "maximum": 8
+          },
+          "wall": {
+            "type": "string",
+            "enum": [
+              "brick",
+              "concrete",
+              "plaster",
+              "glass",
+              "mixed"
+            ],
+            "default": "mixed",
+            "description": "Wall surface"
+          },
+          "lit_fraction": {
+            "type": "number",
+            "description": "Share of windows lit",
+            "default": 0.25,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shopfront": {
+            "type": "boolean",
+            "default": true,
+            "description": "Glazed ground floor with sign"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes the variation",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "collection",
+          "buildings",
+          "windows",
+          "lit_windows",
+          "faces",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "collection": {},
+          "buildings": {},
+          "windows": {},
+          "lit_windows": {},
+          "faces": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds building meshes and City_* materials"
+      ],
+      "prerequisites": [
+        "No object with those names"
+      ],
+      "examples": [
+        {
+          "name": "RightRow",
+          "row_length": 50,
+          "location": [
+            7.5,
+            0,
+            0
+          ],
+          "rotation_z": -90,
+          "seed": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "place-instances",
+      "file": "place_instances.py",
+      "category": "environment",
+      "title": "Repeat along a path or grid",
+      "description": "Repeat an object or collection along a path or on a grid with seeded jitter and gaps: cars, trees, poles, props.",
+      "tags": [
+        "instance",
+        "array",
+        "path",
+        "grid",
+        "row",
+        "repeat",
+        "cars",
+        "trees",
+        "distribute",
+        "city"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object or collection name"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "path",
+              "grid"
+            ],
+            "default": "path",
+            "description": "Layout"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3,
+              "description": "Corner"
+            },
+            "minItems": 2,
+            "maxItems": 64,
+            "description": "Path corners"
+          },
+          "spacing": {
+            "type": "number",
+            "description": "Path: metres between copies",
+            "default": 5,
+            "minimum": 0.05,
+            "maximum": 1000
+          },
+          "side_offset": {
+            "type": "number",
+            "description": "Path: shift to the right",
+            "default": 0,
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "align": {
+            "type": "boolean",
+            "default": true,
+            "description": "Path: source +Y follows the path"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Grid: along X",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "rows": {
+            "type": "integer",
+            "description": "Grid: along Y",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 2000
+          },
+          "grid_spacing": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Grid: [x, y] metres",
+            "default": [
+              5,
+              5
+            ]
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Grid: centre",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "rotation_z": {
+            "type": "number",
+            "description": "Added degrees",
+            "default": 0,
+            "minimum": -360,
+            "maximum": 360
+          },
+          "rotation_jitter": {
+            "type": "number",
+            "description": "Random degrees either way",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 180
+          },
+          "position_jitter": {
+            "type": "number",
+            "description": "Random metres in X and Y",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "scale_jitter": {
+            "type": "number",
+            "description": "Random scale fraction",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 0.9
+          },
+          "skip": {
+            "type": "number",
+            "description": "Chance of a gap",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 0.9
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection for the copies"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Variation",
+            "default": 0
+          }
+        },
+        "required": [
+          "source"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "source",
+          "source_type",
+          "collection",
+          "count",
+          "names",
+          "notes"
+        ],
+        "properties": {
+          "source": {},
+          "source_type": {},
+          "collection": {},
+          "count": {},
+          "names": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of up to 2000 linked copies or collection instances"
+      ],
+      "prerequisites": [
+        "The source exists"
+      ],
+      "examples": [
+        {
+          "source": "Car",
+          "points": [
+            [
+              2.5,
+              -25,
+              0
+            ],
+            [
+              2.5,
+              25,
+              0
+            ]
+          ],
+          "spacing": 7,
+          "position_jitter": 0.2,
+          "skip": 0.3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "fog-volume",
+      "file": "fog_volume.py",
+      "category": "environment",
+      "title": "Add fog or haze",
+      "description": "Add bounded fog, mist or haze that thins with height and can be patchy, so lamps and sun show halos and shafts.",
+      "tags": [
+        "fog",
+        "mist",
+        "haze",
+        "atmosphere",
+        "volumetric",
+        "volume",
+        "smoke",
+        "god rays",
+        "depth",
+        "weather"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object and material name",
+            "default": "Fog"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Centre of the floor",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Width, depth, height in metres",
+            "default": [
+              60,
+              80,
+              14
+            ]
+          },
+          "density": {
+            "type": "number",
+            "description": "Per metre at the floor",
+            "default": 0.015,
+            "minimum": 1e-05,
+            "maximum": 5
+          },
+          "color": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Scattering color",
+            "default": [
+              0.8,
+              0.84,
+              0.9
+            ]
+          },
+          "anisotropy": {
+            "type": "number",
+            "description": "Positive gives halos",
+            "default": 0.35,
+            "minimum": -0.9,
+            "maximum": 0.9
+          },
+          "height_falloff": {
+            "type": "number",
+            "description": "0 even, 1 gone at the top",
+            "default": 0.7,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "patchiness": {
+            "type": "number",
+            "description": "0 uniform",
+            "default": 0.3,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "patch_size": {
+            "type": "number",
+            "description": "Metres",
+            "default": 8,
+            "minimum": 0.1,
+            "maximum": 1000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Moves the patches",
+            "default": 0
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "material",
+          "size",
+          "density",
+          "nodes",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "material": {},
+          "size": {},
+          "density": {},
+          "nodes": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a wire-displayed box and a volume material",
+        "May raise EEVEE's volumetric end distance"
+      ],
+      "prerequisites": [
+        "No object with that name"
+      ],
+      "examples": [
+        {
+          "size": [
+            40,
+            70,
+            12
+          ],
+          "density": 0.02
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "facade-detail",
+      "file": "facade_detail.py",
+      "category": "environment",
+      "title": "Building facade detail",
+      "description": "Add balconies, doors, blade signs, rooftop equipment, treated back and side walls and window interiors to buildings from the building recipe, by style and seed.",
+      "tags": [
+        "facade",
+        "building",
+        "balcony",
+        "door",
+        "roof",
+        "parapet",
+        "fire escape",
+        "signage",
+        "sign",
+        "window",
+        "interior",
+        "detail",
+        "close-up",
+        "street",
+        "city",
+        "back wall",
+        "air conditioner",
+        "residential",
+        "commercial",
+        "industrial"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "A building object or the collection of a building row"
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "residential",
+              "commercial",
+              "industrial",
+              "mixed"
+            ],
+            "description": "residential, commercial, industrial; mixed picks per building by seed",
+            "default": "mixed"
+          },
+          "balconies": {
+            "type": "number",
+            "description": "Share of upper bays with a balcony; default by style",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "doors": {
+            "type": "boolean",
+            "description": "A street door in place of one ground-floor window on buildings without a shopfront",
+            "default": true
+          },
+          "signs": {
+            "type": "number",
+            "description": "Share of buildings with a blade sign; default by style",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "roof": {
+            "type": "boolean",
+            "description": "Coping, tank, vents, air conditioners, stair bulkhead, antenna",
+            "default": true
+          },
+          "rear": {
+            "type": "boolean",
+            "description": "Pipes, vents, air conditioners, small windows and a fire escape on the back wall",
+            "default": true
+          },
+          "sides": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "left",
+                "right"
+              ]
+            },
+            "maxItems": 2,
+            "description": "Also treat these side walls",
+            "default": []
+          },
+          "interior": {
+            "type": "number",
+            "description": "Share of lit windows given curtains, plants, lamps or shelves",
+            "default": 0.8,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "replace": {
+            "type": "boolean",
+            "description": "Rebuild details a previous call added",
+            "default": false
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a request that would add more than this",
+            "default": 60000,
+            "minimum": 100,
+            "maximum": 5000000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Varies the details",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "details",
+          "triangles",
+          "materials",
+          "skipped",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "details": {},
+          "triangles": {},
+          "materials": {},
+          "skipped": {},
+          "seed": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one mesh <building>_detail per building, parented to it",
+        "Creates City_* materials if missing"
+      ],
+      "prerequisites": [
+        "The target was made by the building recipe (it has an mcp_building record)"
+      ],
+      "examples": [
+        {
+          "target": "RightRow",
+          "style": "residential",
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "place-decals",
+      "file": "place_decals.py",
+      "category": "environment",
+      "title": "Weathering decals",
+      "description": "Place cracks, patches, stains, puddles, damp patches, manholes, drains and curb wear on streets and other surfaces, aligned to the surface with no z-fighting.",
+      "tags": [
+        "decal",
+        "crack",
+        "patch",
+        "stain",
+        "puddle",
+        "wet",
+        "manhole",
+        "drain",
+        "curb",
+        "weathering",
+        "asphalt",
+        "road",
+        "street"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": [
+              "string",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "minLength": 1,
+            "maxItems": 16,
+            "description": "Street or other collection, or object names"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Decals"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "daytime",
+              "wet-night"
+            ],
+            "description": "daytime or wet-night mix",
+            "default": "daytime"
+          },
+          "kinds": {
+            "type": "object",
+            "description": "Count per kind, replacing the preset; drain and curb-wear need a street",
+            "propertyNames": {
+              "enum": [
+                "crack",
+                "patch",
+                "stain",
+                "puddle",
+                "wet-patch",
+                "manhole",
+                "drain",
+                "curb-wear",
+                "custom"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 600
+            }
+          },
+          "scale": {
+            "type": "number",
+            "description": "Size multiplier",
+            "default": 1,
+            "minimum": 0.25,
+            "maximum": 4
+          },
+          "offset": {
+            "type": "number",
+            "description": "Height above the surface in metres",
+            "default": 0.006,
+            "minimum": 0.0005,
+            "maximum": 0.05
+          },
+          "min_up": {
+            "type": "number",
+            "description": "Smallest upward normal for ground decals",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "tone": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "dark",
+              "light"
+            ],
+            "description": "Decal tone; auto picks by surface colour",
+            "default": "auto"
+          },
+          "image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, colour and alpha"
+          },
+          "roughness_image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, roughness"
+          },
+          "normal_image": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Custom: loaded image name, normal map"
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Custom decal width and height in metres",
+            "default": [
+              1,
+              1
+            ]
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes where and how the decals land",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "max_decals": {
+            "type": "integer",
+            "description": "Refuse more than this many",
+            "default": 120,
+            "minimum": 1,
+            "maximum": 600
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "counts",
+          "rejected",
+          "layers",
+          "offset_range",
+          "triangles",
+          "materials",
+          "placement_hash",
+          "stopped",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "counts": {},
+          "rejected": {},
+          "layers": {},
+          "offset_range": {},
+          "triangles": {},
+          "materials": {},
+          "placement_hash": {},
+          "stopped": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of decal quads that share one mesh and one material per kind",
+        "Does not change the surfaces they sit on"
+      ],
+      "prerequisites": [
+        "The target has mesh surfaces; drain and curb-wear need a street made by street-block"
+      ],
+      "examples": [
+        {
+          "target": "Street",
+          "name": "Wear",
+          "seed": 3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "street-furniture",
+      "file": "street_furniture.py",
+      "category": "environment",
+      "title": "Street furniture and anchors",
+      "description": "Place bollards, benches, hydrants, bins and sign posts on a street's sidewalks without collisions, and anchors for imported cars and people.",
+      "tags": [
+        "street furniture",
+        "bench",
+        "bollard",
+        "hydrant",
+        "bin",
+        "signpost",
+        "sign post",
+        "anchor",
+        "car",
+        "people",
+        "parking",
+        "sidewalk",
+        "street",
+        "city",
+        "props",
+        "pedestrian",
+        "parked"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "street": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "The street collection made by street-block"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Furniture"
+          },
+          "items": {
+            "type": "object",
+            "description": "Count per kind; default 6 bollards, 3 benches, 4 bins, 2 hydrants, 2 sign posts",
+            "properties": {
+              "bollard": {
+                "type": "integer",
+                "description": "bollard",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "bench": {
+                "type": "integer",
+                "description": "bench",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "hydrant": {
+                "type": "integer",
+                "description": "hydrant",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "bin": {
+                "type": "integer",
+                "description": "bin",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "signpost": {
+                "type": "integer",
+                "description": "signpost",
+                "minimum": 0,
+                "maximum": 400
+              }
+            },
+            "additionalProperties": false
+          },
+          "anchors": {
+            "type": "object",
+            "description": "Anchor empties for imported models: cars along the curb, people on the sidewalk",
+            "properties": {
+              "cars": {
+                "type": "integer",
+                "description": "Parked car anchors",
+                "minimum": 0,
+                "maximum": 400
+              },
+              "people": {
+                "type": "integer",
+                "description": "Pedestrian anchors",
+                "minimum": 0,
+                "maximum": 400
+              }
+            },
+            "additionalProperties": false
+          },
+          "clearance": {
+            "type": "number",
+            "description": "Smallest gap between footprints in metres",
+            "default": 0.3,
+            "minimum": 0,
+            "maximum": 3
+          },
+          "max_objects": {
+            "type": "integer",
+            "description": "Refuse a request for more than this",
+            "default": 120,
+            "minimum": 1,
+            "maximum": 400
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes where things go",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "street"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "objects",
+          "counts",
+          "anchors",
+          "rejected",
+          "triangles",
+          "placement_hash",
+          "stopped",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "objects": {},
+          "counts": {},
+          "anchors": {},
+          "rejected": {},
+          "triangles": {},
+          "placement_hash": {},
+          "stopped": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a collection of linked furniture copies and anchor empties",
+        "Creates City_* materials if missing"
+      ],
+      "prerequisites": [
+        "The street collection has an mcp_street record from the street-block recipe"
+      ],
+      "examples": [
+        {
+          "street": "Street",
+          "name": "Furniture",
+          "anchors": {
+            "cars": 2,
+            "people": 2
+          },
+          "seed": 1
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "terrain",
+      "file": "terrain.py",
+      "category": "environment",
+      "title": "Procedural terrain",
+      "description": "Seeded islands, coasts, hills and mountains as one editable grid mesh with elevation, slope and shore-distance masks.",
+      "tags": [
+        "terrain",
+        "landscape",
+        "island",
+        "coast",
+        "mountain",
+        "hills",
+        "heightmap",
+        "elevation",
+        "erosion",
+        "shoreline",
+        "sea level",
+        "noise",
+        "landform",
+        "beach"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; must not exist",
+            "default": "Terrain"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Origin of the grid",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 2,
+              "maximum": 20000
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] metres",
+            "default": [
+              200,
+              200
+            ]
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Cells along the longer side",
+            "default": 128,
+            "minimum": 8,
+            "maximum": 512
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "island",
+              "coast",
+              "hills",
+              "mountains",
+              "plain"
+            ],
+            "description": "Landform",
+            "default": "island"
+          },
+          "elevation_range": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[lowest, highest] height; default by preset"
+          },
+          "sea_level": {
+            "type": "number",
+            "description": "Water height; default 0 for island and coast"
+          },
+          "land_fraction": {
+            "type": "number",
+            "description": "Share of the surface above the sea; needs sea_level",
+            "minimum": 0.02,
+            "maximum": 0.98
+          },
+          "feature_size": {
+            "type": "number",
+            "description": "Largest landform in metres; default half the shorter side",
+            "exclusiveMinimum": 0,
+            "maximum": 100000
+          },
+          "octaves": {
+            "type": "integer",
+            "description": "Layers of finer detail; default by preset",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "ridged": {
+            "type": "number",
+            "description": "0 rounded hills, 1 sharp ridges; default by preset",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "shore": {
+            "type": "string",
+            "enum": [
+              "beach",
+              "cliff",
+              "none"
+            ],
+            "description": "Slope through the waterline",
+            "default": "beach"
+          },
+          "shore_edge": {
+            "type": "string",
+            "enum": [
+              "none",
+              "-x",
+              "+x",
+              "-y",
+              "+y"
+            ],
+            "description": "Side where land runs into the sea; coast uses -y"
+          },
+          "erosion": {
+            "type": "object",
+            "description": "Thermal erosion; default by preset",
+            "properties": {
+              "iterations": {
+                "type": "integer",
+                "description": "Passes",
+                "minimum": 0,
+                "maximum": 60
+              },
+              "talus_degrees": {
+                "type": "number",
+                "description": "Steepest stable slope",
+                "minimum": 10,
+                "maximum": 60
+              }
+            },
+            "additionalProperties": false
+          },
+          "heightmap": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Image used as the base shape (Non-Color data)"
+          },
+          "detail": {
+            "type": "number",
+            "description": "Noise added over a heightmap, default 0.15",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "vertices",
+          "faces",
+          "size",
+          "cell_size",
+          "elevation_range",
+          "sea_level",
+          "land_fraction",
+          "bounds",
+          "attributes",
+          "height_hash",
+          "seconds",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "vertices": {},
+          "faces": {},
+          "size": {},
+          "cell_size": {},
+          "elevation_range": {},
+          "sea_level": {},
+          "land_fraction": {},
+          "bounds": {},
+          "attributes": {},
+          "height_hash": {},
+          "seconds": {},
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds one terrain mesh with UVs and the point attributes elevation, slope and shore_distance",
+        "Sets mcp_terrain and mcp_recipe on the object; on_exists replace removes its unedited earlier output"
+      ],
+      "prerequisites": [
+        "A heightmap, if given, is an image already in the file"
+      ],
+      "examples": [
+        {
+          "name": "Isle",
+          "preset": "island",
+          "size": [
+            300,
+            300
+          ],
+          "seed": 3
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "terrain-material",
+      "file": "terrain_material.py",
+      "category": "environment",
+      "title": "Terrain surface material",
+      "description": "Blend sand, soil, grass and rock by slope, elevation and distance to the shore, with real-world texture scale and optional local PBR images.",
+      "tags": [
+        "terrain",
+        "material",
+        "landscape",
+        "rock",
+        "grass",
+        "sand",
+        "soil",
+        "slope",
+        "pbr",
+        "wet sand",
+        "beach",
+        "blend"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Terrain mesh with slope, elevation and shore_distance attributes"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "New material name; default <object>_Terrain"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "texture_scale": {
+            "type": "number",
+            "description": "Metres per image tile and detail patch",
+            "default": 4,
+            "exclusiveMinimum": 0,
+            "maximum": 1000
+          },
+          "grass_max_slope": {
+            "type": "number",
+            "description": "Grass thins above this slope in degrees",
+            "default": 28,
+            "minimum": 1,
+            "maximum": 85
+          },
+          "rock_min_slope": {
+            "type": "number",
+            "description": "Bare rock above this slope in degrees",
+            "default": 40,
+            "minimum": 1,
+            "maximum": 89
+          },
+          "rock_line": {
+            "type": "number",
+            "description": "Share of the elevation range where rock takes over; 1 is off",
+            "default": 0.85,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "beach_width": {
+            "type": "number",
+            "description": "Metres inland that stay sand; default 2.5% of the larger side",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "wet_width": {
+            "type": "number",
+            "description": "Metres inland that are dark and glossy; default half the beach",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "breakup": {
+            "type": "number",
+            "description": "0 clean contours, 1 ragged and noisy",
+            "default": 0.6,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "layers": {
+            "type": "object",
+            "description": "rock, soil, grass, sand: each color, color_variation, roughness, bump and textures {color, roughness, height} (image names)"
+          },
+          "assign": {
+            "type": "boolean",
+            "description": "Put the material on the terrain",
+            "default": true
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Shifts the noise",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "object"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "material",
+          "layers",
+          "attributes",
+          "thresholds",
+          "nodes",
+          "assigned",
+          "engine_notes"
+        ],
+        "properties": {
+          "material": {},
+          "layers": {},
+          "attributes": {},
+          "thresholds": {},
+          "nodes": {},
+          "assigned": {},
+          "engine_notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds one material and assigns it to the terrain's first slot unless assign is false",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The mesh has the point attributes slope, elevation and shore_distance (see terrain)",
+        "Texture images are already in the file"
+      ],
+      "examples": [
+        {
+          "object": "Isle",
+          "texture_scale": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "scatter-on-surface",
+      "file": "scatter_on_surface.py",
+      "category": "environment",
+      "title": "Scatter on a surface",
+      "description": "Place linked copies on terrain by raycast, at random (weights, slope, height, water, masks, exclusions, clusters) or at exact listed spots.",
+      "tags": [
+        "scatter",
+        "terrain",
+        "vegetation",
+        "palms",
+        "rocks",
+        "ground cover",
+        "forest",
+        "raycast",
+        "distribute",
+        "ecosystem",
+        "instance",
+        "surface",
+        "exclusion",
+        "shoreline"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh object to place on"
+          },
+          "species": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "number"
+                },
+                "scale": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                },
+                "align": {
+                  "type": "number"
+                },
+                "offset": {
+                  "type": "number"
+                },
+                "pivot": {
+                  "type": "string",
+                  "enum": [
+                    "origin",
+                    "base"
+                  ]
+                },
+                "radius": {
+                  "type": "number"
+                },
+                "max_slope": {
+                  "type": "number"
+                },
+                "height_range": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "required": [
+                "source"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "description": "For random placement, things to scatter by weight: source is an object or collection; align 0-1 to the normal; radius is clearance"
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "maxItems": 500,
+            "description": "Instead of species, exact spots: {source, xy, yaw (degrees), scale, tilt_to_normal 0-1, pivot origin|base, name, offset, radius, max_slope, height_range}. Failures are reported, never moved"
+          },
+          "count": {
+            "type": "integer",
+            "description": "Copies to place; ignored with placements",
+            "default": 100,
+            "minimum": 1,
+            "maximum": 5000
+          },
+          "area": {
+            "type": "object",
+            "description": "{center, radius} or {box: [x0, y0, x1, y1]} in world metres; default the whole surface"
+          },
+          "max_slope": {
+            "type": "number",
+            "description": "Steepest ground in degrees",
+            "default": 35,
+            "minimum": 0,
+            "maximum": 90
+          },
+          "water_level": {
+            "type": "number",
+            "description": "World Z of water to stay above; default the terrain's sea level"
+          },
+          "water_margin": {
+            "type": "number",
+            "description": "Metres above the water kept clear",
+            "default": 0.25,
+            "minimum": -1000,
+            "maximum": 1000
+          },
+          "masks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 4,
+            "description": "Per-vertex rules {attribute, channel, min, max, soft}; soft turns min to max into the chance of keeping a copy"
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 32,
+            "description": "Places to keep clear: {object, margin}, {circle: [x, y, r]} or {box: [x0, y0, x1, y1]}"
+          },
+          "min_spacing": {
+            "type": "number",
+            "description": "Least distance between copies",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "clusters": {
+            "type": "object",
+            "description": "{count, radius, share}: group copies around random centres"
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Stop at this many instanced triangles",
+            "default": 5000000,
+            "minimum": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection for the copies; must not exist",
+            "default": "Scatter"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Placement seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [
+          "surface"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "requested",
+          "placed",
+          "species",
+          "rejected",
+          "attempts",
+          "bounds",
+          "triangles",
+          "estimated_memory_mb",
+          "placement_hash",
+          "stopped",
+          "names",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "requested": {},
+          "placed": {},
+          "species": {},
+          "rejected": {},
+          "attempts": {},
+          "bounds": {},
+          "triangles": {},
+          "estimated_memory_mb": {},
+          "placement_hash": {},
+          "stopped": {},
+          "names": {},
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "placed_items": {
+            "type": "array",
+            "description": "With placements: {name, source, position, ground, gap} for the first 50 placed; gap is how far the lowest point sits above the ground, 0 at rest",
+            "items": {
+              "type": "object"
+            }
+          },
+          "rejected_items": {
+            "type": "array",
+            "description": "With placements: {index, name, source, xy, reason, detail} for the first 50 not placed",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a collection of up to 5000 linked copies or collection instances",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The surface and every source exist",
+        "Attributes named in masks are per-vertex on the surface"
+      ],
+      "examples": [
+        {
+          "surface": "Isle",
+          "count": 200,
+          "species": [
+            {
+              "source": "Palm_01",
+              "weight": 3,
+              "pivot": "base"
+            },
+            {
+              "source": "Rock_01",
+              "align": 1,
+              "offset": -0.1
+            }
+          ],
+          "seed": 4
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "ocean-surface",
+      "file": "ocean_surface.py",
+      "category": "environment",
+      "title": "Ocean and shoreline",
+      "description": "Ocean modifier water out to the horizon with a depth-aware shader, and shore distance, foam and beach masks measured on the terrain.",
+      "tags": [
+        "ocean",
+        "sea",
+        "water",
+        "waves",
+        "shoreline",
+        "coast",
+        "foam",
+        "beach",
+        "wetness",
+        "horizon",
+        "island",
+        "lagoon",
+        "shallow"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object name; must not exist",
+            "default": "Ocean"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "terrain": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Terrain mesh the water meets; omit for open sea"
+          },
+          "sea_level": {
+            "type": "number",
+            "description": "World Z of the water; default the terrain's sea level, else 0"
+          },
+          "extent": {
+            "type": "number",
+            "description": "Side of the finely meshed square; default 1.6x the terrain",
+            "minimum": 10,
+            "maximum": 50000
+          },
+          "horizon": {
+            "type": "number",
+            "description": "Metres from the centre to the farthest water; 0 stops at extent",
+            "minimum": 0,
+            "maximum": 200000
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Cells across extent",
+            "default": 160,
+            "minimum": 16,
+            "maximum": 400
+          },
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to check for water covering the frame below the horizon"
+          },
+          "waves": {
+            "type": "object",
+            "description": "height (significant, m), wind_direction (deg), wind_speed (m/s), choppiness (0-2), seed"
+          },
+          "water": {
+            "type": "object",
+            "description": "ior, roughness, shallow_color, deep_color ([r, g, b]), clarity (m of depth before the bed fades)"
+          },
+          "shore": {
+            "type": "object",
+            "description": "foam (0-1), foam_width (m), breaking (crest foam), beach_width and wet_width (m inland, for terrain masks)"
+          },
+          "animate": {
+            "type": "boolean",
+            "description": "Drive the waves with the frame number",
+            "default": false
+          },
+          "update_terrain": {
+            "type": "boolean",
+            "description": "Write shore_distance, beach and wetness on the terrain",
+            "default": true
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "material",
+          "sea_level",
+          "vertices",
+          "wave_height",
+          "depth_range",
+          "shoreline",
+          "camera",
+          "terrain_updated",
+          "attributes",
+          "engine_notes"
+        ],
+        "properties": {
+          "name": {},
+          "material": {},
+          "sea_level": {},
+          "vertices": {},
+          "wave_height": {},
+          "depth_range": {},
+          "shoreline": {},
+          "camera": {},
+          "terrain_updated": {},
+          "attributes": {},
+          "engine_notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds an ocean mesh with an Ocean modifier and a water material",
+        "Writes the attributes shore_distance, beach and wetness on the terrain unless update_terrain is false",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The terrain and camera exist, if given",
+        "A Blender build with the Ocean modifier"
+      ],
+      "examples": [
+        {
+          "terrain": "Isle",
+          "waves": {
+            "height": 0.6,
+            "seed": 2
+          },
+          "shore": {
+            "foam": 0.7
+          }
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "vegetation",
+      "file": "vegetation.py",
+      "category": "environment",
+      "title": "Palms, bushes, ferns and grass",
+      "description": "Seeded vegetation variants at hero, mid and distant detail, with base pivots and shared materials, ready for scatter-on-surface.",
+      "tags": [
+        "vegetation",
+        "palm",
+        "palm tree",
+        "tree",
+        "bush",
+        "shrub",
+        "fern",
+        "grass",
+        "ground cover",
+        "foliage",
+        "tropical",
+        "plants",
+        "lod",
+        "variants"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "palm",
+              "bush",
+              "fern",
+              "grass"
+            ],
+            "description": "Plant",
+            "default": "palm"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; default the kind"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the first variant stands",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Different plants, in a row along X",
+            "default": 3,
+            "minimum": 1,
+            "maximum": 12
+          },
+          "lod": {
+            "type": "string",
+            "enum": [
+              "hero",
+              "mid",
+              "distant"
+            ],
+            "description": "hero: leaflets are geometry; mid: alpha cards; distant: few cards",
+            "default": "mid"
+          },
+          "height": {
+            "type": "number",
+            "description": "Overall metres; default 8, 1.2, 0.9, 0.4 by kind",
+            "minimum": 0.02,
+            "maximum": 100
+          },
+          "spread": {
+            "type": "number",
+            "description": "Crown or clump radius in metres",
+            "minimum": 0.01,
+            "maximum": 100
+          },
+          "density": {
+            "type": "number",
+            "description": "Share of the usual fronds, leaves or blades",
+            "default": 1,
+            "minimum": 0.2,
+            "maximum": 1.5
+          },
+          "lean": {
+            "type": "number",
+            "description": "Trunk curve, or how far blades and fronds arch",
+            "default": 0.35,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a variant over this; default 12000, 3500, 700 by lod",
+            "minimum": 4,
+            "maximum": 200000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "variants",
+          "triangles",
+          "materials",
+          "lod",
+          "kind",
+          "pivot",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "variants": {},
+          "triangles": {},
+          "materials": {},
+          "lod": {},
+          "kind": {},
+          "pivot": {},
+          "seed": {},
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a collection of mesh objects with the custom property mcp_asset",
+        "Creates the materials Palm_Bark, Plant_Stem and <Kind>_Foliage_<lod> if missing",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The name is not used by a collection or by objects called <name>_*"
+      ],
+      "examples": [
+        {
+          "kind": "palm",
+          "name": "Palm",
+          "lod": "hero",
+          "variants": 3,
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "rock-variants",
+      "file": "rock_variants.py",
+      "category": "environment",
+      "title": "Rock variants",
+      "description": "Boulders, fractured stone or layered outcrops with flat footing and a shared procedural material, ready for scatter-on-surface.",
+      "tags": [
+        "rock",
+        "rocks",
+        "boulder",
+        "stone",
+        "cliff",
+        "outcrop",
+        "geology",
+        "strata",
+        "variants",
+        "lod"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Collection and object prefix; neither may exist",
+            "default": "Rock"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the first rock stands",
+            "default": [
+              0,
+              0,
+              0
+            ]
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Different rocks, in a row along X",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 12
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "boulder",
+              "angular",
+              "layered"
+            ],
+            "description": "boulder rounded; angular fractured; layered strata",
+            "default": "boulder"
+          },
+          "size": {
+            "type": "number",
+            "description": "Longest dimension of a typical rock in metres",
+            "default": 1,
+            "minimum": 0.05,
+            "maximum": 50
+          },
+          "flatness": {
+            "type": "number",
+            "description": "0 tall, 1 flat",
+            "default": 0.4,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "lod": {
+            "type": "string",
+            "enum": [
+              "hero",
+              "mid",
+              "distant"
+            ],
+            "description": "hero 5120, mid 1280, distant 320 triangles",
+            "default": "mid"
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Refuse a rock over this; default by lod",
+            "minimum": 20,
+            "maximum": 100000
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Seed",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "collection",
+          "variants",
+          "triangles",
+          "material",
+          "lod",
+          "style",
+          "pivot",
+          "seed",
+          "notes"
+        ],
+        "properties": {
+          "collection": {},
+          "variants": {},
+          "triangles": {},
+          "material": {},
+          "lod": {},
+          "style": {},
+          "pivot": {},
+          "seed": {},
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "side_effects": [
+        "Adds a collection of mesh objects with the custom property mcp_asset",
+        "Creates the material Rock_Procedural if missing",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The name is not used by a collection or by objects called <name>_*"
+      ],
+      "examples": [
+        {
+          "name": "Rock",
+          "style": "layered",
+          "variants": 4,
+          "seed": 1
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sky-weather",
+      "file": "sky_weather.py",
+      "category": "environment",
+      "title": "Sky and weather preset",
+      "description": "Physical sky with a matching sun lamp and exposure from a named preset (clear midday, hazy, golden hour, overcast); counts the sun once and reports what this Blender supports.",
+      "tags": [
+        "sky",
+        "weather",
+        "sun",
+        "daylight",
+        "atmosphere",
+        "physical sky",
+        "nishita",
+        "golden hour",
+        "sunset",
+        "overcast",
+        "haze",
+        "turbidity",
+        "exposure",
+        "time of day",
+        "lighting",
+        "azimuth",
+        "elevation"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Prefix of the sun light and of a new world; the light must be absent or made by this recipe",
+            "default": "Sky"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "clear-tropical-midday",
+              "hazy-humid",
+              "golden-hour",
+              "overcast"
+            ],
+            "description": "Look: clear tropical midday, hazy humid, golden hour or overcast (no sun)",
+            "default": "clear-tropical-midday"
+          },
+          "azimuth": {
+            "type": "number",
+            "description": "Compass direction of the sun in degrees: 0 is +Y, 90 is +X; default by preset",
+            "minimum": -360,
+            "maximum": 360
+          },
+          "elevation": {
+            "type": "number",
+            "description": "Sun height above the horizon in degrees; default by preset",
+            "minimum": 0.5,
+            "maximum": 90
+          },
+          "sun": {
+            "type": "string",
+            "enum": [
+              "lamp",
+              "sky",
+              "none"
+            ],
+            "description": "lamp: a sun light and no sky disc; sky: the disc only (exact in Cycles); none. Default lamp, none for overcast"
+          },
+          "sun_size": {
+            "type": "number",
+            "description": "Angular diameter of the sun in degrees",
+            "default": 0.545,
+            "minimum": 0.05,
+            "maximum": 20
+          },
+          "sun_intensity": {
+            "type": "number",
+            "description": "Multiplier of the sun's strength; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "air": {
+            "type": "number",
+            "description": "Air density of the sky model; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "dust": {
+            "type": "number",
+            "description": "Dust or aerosol density (named aerosol in Blender 5); default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "ozone": {
+            "type": "number",
+            "description": "Ozone density; default by preset",
+            "minimum": 0,
+            "maximum": 10
+          },
+          "altitude": {
+            "type": "number",
+            "description": "Viewer altitude in metres",
+            "default": 0,
+            "minimum": 0,
+            "maximum": 60000
+          },
+          "exposure": {
+            "type": "number",
+            "description": "Scene exposure in stops; default by preset",
+            "minimum": -20,
+            "maximum": 20
+          },
+          "set_exposure": {
+            "type": "boolean",
+            "description": "Change the scene exposure; false leaves it",
+            "default": true
+          },
+          "new_world": {
+            "type": "boolean",
+            "description": "Give the scene its own new world and keep the current one",
+            "default": false
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "update",
+              "replace"
+            ],
+            "default": "error",
+            "description": "error: refuse a world with nodes this recipe did not make; update: change only this recipe's own nodes in place; replace: rebuild them and keep links to other nodes"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "preset",
+          "sky_type",
+          "orientation",
+          "sun",
+          "parameters",
+          "unsupported",
+          "exposure",
+          "fog",
+          "capabilities",
+          "world",
+          "engine_notes",
+          "notes"
+        ],
+        "properties": {
+          "preset": {},
+          "sky_type": {},
+          "orientation": {},
+          "sun": {},
+          "parameters": {},
+          "unsupported": {},
+          "exposure": {},
+          "fog": {},
+          "capabilities": {},
+          "world": {},
+          "engine_notes": {},
+          "notes": {},
+          "world_nodes": {
+            "type": "string",
+            "enum": [
+              "built",
+              "updated",
+              "rebuilt"
+            ],
+            "description": "What was done to the world's nodes"
+          }
+        }
+      },
+      "side_effects": [
+        "Replaces the sky nodes of the scene's world (or of a new one) and may set the scene exposure",
+        "Adds, updates or removes one SUN light named <name>_sun"
+      ],
+      "prerequisites": [
+        "The world is not shared with another scene and has no custom nodes, or new_world is true",
+        "Blender has a physical sky node (3.6 or later)"
+      ],
+      "examples": [
+        {
+          "preset": "golden-hour",
+          "azimuth": 250
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "cloud-layer",
+      "file": "cloud_layer.py",
+      "category": "environment",
+      "title": "Cloud layer",
+      "description": "Seeded cloud cover as a bounded Cycles volume (a layer, or separate cumulus heaps with flat bases and lit tops) or a cheap alpha sheet, with a camera check that reports coverage and warns when the clouds read as a flat sheet.",
+      "tags": [
+        "cloud",
+        "clouds",
+        "cumulus",
+        "sky",
+        "cloudscape",
+        "volume",
+        "weather",
+        "atmosphere",
+        "overcast",
+        "cover",
+        "heaps",
+        "flat-base"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Object and material name; neither may exist",
+            "default": "Clouds"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace its earlier unedited output"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Middle of the layer at its base: x, y and the altitude of the base",
+            "default": [
+              0,
+              0,
+              600
+            ]
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 100,
+              "maximum": 20000
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[x, y] of the layer in metres",
+            "default": [
+              3000,
+              3000
+            ]
+          },
+          "thickness": {
+            "type": "number",
+            "description": "Height of the volume box in metres; the sheet ignores it",
+            "default": 250,
+            "minimum": 20,
+            "maximum": 3000
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "volume",
+              "sheet"
+            ],
+            "description": "volume: Cycles, lit and shadowed; sheet: one alpha plane, fast, works in EEVEE",
+            "default": "volume"
+          },
+          "coverage": {
+            "type": "number",
+            "description": "Share of the layer that is cloud",
+            "default": 0.45,
+            "minimum": 0.02,
+            "maximum": 0.98
+          },
+          "density": {
+            "type": "number",
+            "description": "Volume extinction in the core per metre; 0.05 is a dense cumulus",
+            "default": 0.05,
+            "minimum": 0.002,
+            "maximum": 1
+          },
+          "opacity": {
+            "type": "number",
+            "description": "Sheet opacity",
+            "default": 0.9,
+            "minimum": 0.05,
+            "maximum": 1
+          },
+          "feature_size": {
+            "type": "number",
+            "description": "Width of one cloud puff in metres",
+            "default": 400,
+            "minimum": 20,
+            "maximum": 5000
+          },
+          "softness": {
+            "type": "number",
+            "description": "0 hard edges, 1 wispy",
+            "default": 0.5,
+            "minimum": 0,
+            "maximum": 1
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Fixes the cloud pattern",
+            "default": 0,
+            "minimum": -1000000,
+            "maximum": 1000000
+          },
+          "volume_bounces": {
+            "type": "integer",
+            "description": "Cycles volume bounces: raises the scene value to this, never lowers it; 0 leaves it",
+            "default": 3,
+            "minimum": 0,
+            "maximum": 12
+          },
+          "style": {
+            "type": "string",
+            "enum": [
+              "layer",
+              "cumulus"
+            ],
+            "description": "layer (one noisy slab) or cumulus (volume mode: separate heaps with flat bases, domed tops, a bluish low tint and clear sky between)",
+            "default": "layer"
+          },
+          "base_tint": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Linear RGB of the lower part of cumulus heaps; tops are white",
+            "default": [
+              0.62,
+              0.7,
+              0.82
+            ]
+          },
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to check with a small transparent render of the clouds alone: coverage, shape and flat-sheet warnings"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "mode",
+          "material",
+          "bounds",
+          "size",
+          "thickness",
+          "coverage",
+          "optical_depth",
+          "seed",
+          "volume_bounces",
+          "engine_notes",
+          "notes",
+          "style"
+        ],
+        "properties": {
+          "name": {},
+          "mode": {},
+          "material": {},
+          "bounds": {},
+          "size": {},
+          "thickness": {},
+          "coverage": {},
+          "optical_depth": {},
+          "seed": {},
+          "volume_bounces": {},
+          "engine_notes": {},
+          "notes": {},
+          "replaced": {
+            "type": "object",
+            "description": "With on_exists replace: what was removed and what was kept",
+            "properties": {
+              "removed": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "kept": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "style": {},
+          "camera_check": {}
+        }
+      },
+      "side_effects": [
+        "Adds a box (volume) or a plane (sheet) with a cloud material",
+        "May raise the scene's Cycles volume bounces",
+        "Marks its output (mcp_recipe); on_exists replace removes its earlier unedited output"
+      ],
+      "prerequisites": [
+        "The name is not used by an object or a material"
+      ],
+      "examples": [
+        {
+          "name": "Cumulus",
+          "location": [
+            0,
+            0,
+            700
+          ],
+          "seed": 2
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sky-bake",
+      "file": "sky_bake.py",
+      "category": "environment",
+      "title": "Bake the sky for animation",
+      "description": "Render the sky and named cloud objects once to an equirectangular EXR and show it to camera rays, while lighting keeps the live sky. Cuts animation frame time when volume clouds are in view.",
+      "tags": [
+        "sky",
+        "bake",
+        "clouds",
+        "backdrop",
+        "animation",
+        "equirectangular",
+        "panorama",
+        "background",
+        "faster",
+        "volume",
+        "hdri",
+        "fly-through"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024,
+            "description": "Where to save the picture, ending in .exr (recommended) or .hdr; // is relative to the saved project"
+          },
+          "resolution": {
+            "type": "integer",
+            "minimum": 256,
+            "maximum": 8192,
+            "description": "Width in pixels; the height is half",
+            "default": 4096
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "Cycles samples per pixel for the bake",
+            "default": 32
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "The point to render from; default where the scene camera is"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "description": "Objects to include, such as cloud boxes and the light they need; only these and the world are baked"
+          },
+          "rotation": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "Degrees to turn the picture about Z when it is used",
+            "default": 0
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "Use the picture as the camera background of the scene's world",
+            "default": true
+          },
+          "denoise": {
+            "type": "boolean",
+            "description": "Denoise the bake",
+            "default": true
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Refuse to start if the estimated bake memory is over this"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "error, or replace this recipe's earlier picture and backdrop"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "path",
+          "resolution",
+          "samples",
+          "position",
+          "objects",
+          "seconds",
+          "bytes",
+          "estimate_mb",
+          "applied",
+          "notes"
+        ],
+        "properties": {
+          "path": {},
+          "resolution": {},
+          "samples": {},
+          "position": {},
+          "objects": {},
+          "seconds": {},
+          "bytes": {},
+          "estimate_mb": {},
+          "applied": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Writes the picture at path; with apply, adds a Light Path mix and an environment texture behind the world's surface, using the same nodes as blender_world_set camera_background_image",
+        "Renders in a temporary scene that is removed again; the project's scene, camera and render settings are untouched"
+      ],
+      "prerequisites": [
+        "A scene world with a sky, and Cycles; a camera or a position"
+      ],
+      "examples": [
+        {
+          "path": "//sky_backdrop.exr",
+          "resolution": 4096,
+          "samples": 32,
+          "objects": [
+            "Clouds"
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "armature-rig",
+      "file": "armature_rig.py",
+      "category": "rigging",
+      "title": "Rig any mesh from joint positions",
+      "description": "Build a skeleton from given joint positions and bind any mesh with bone-heat, distance or rigid weights, optional IK.",
+      "tags": [
+        "rig",
+        "armature",
+        "skeleton",
+        "bones",
+        "skinning",
+        "weights",
+        "bind",
+        "creature",
+        "animal",
+        "robot",
+        "machine",
+        "ik",
+        "any mesh"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "bones": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "{name, head, tail, parent?, deform?}; parents first",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "head": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                },
+                "tail": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                },
+                "parent": {
+                  "type": "string"
+                },
+                "deform": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "name",
+                "head",
+                "tail"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "object": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Mesh to bind; omit for the armature alone"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature object name"
+          },
+          "weights": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "distance",
+              "rigid",
+              "none"
+            ],
+            "default": "auto",
+            "description": "Binding method"
+          },
+          "max_influences": {
+            "type": "integer",
+            "description": "Bones per vertex for distance weights",
+            "default": 4,
+            "minimum": 1,
+            "maximum": 8
+          },
+          "ik": {
+            "type": "array",
+            "maxItems": 32,
+            "description": "{bone, length}: IK chains with a control bone",
+            "items": {
+              "type": "object",
+              "properties": {
+                "bone": {
+                  "type": "string"
+                },
+                "length": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "bone",
+                "length"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "bones"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "mesh",
+          "bones",
+          "control_bones",
+          "weights",
+          "unweighted_vertices",
+          "notes"
+        ],
+        "properties": {
+          "armature": {},
+          "mesh": {},
+          "bones": {},
+          "control_bones": {},
+          "weights": {},
+          "unweighted_vertices": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds an armature object",
+        "Adds vertex groups and an Armature modifier, and parents the mesh"
+      ],
+      "prerequisites": [
+        "A mesh without parent or armature, in Object Mode"
+      ],
+      "examples": [
+        {
+          "object": "Tail",
+          "weights": "distance",
+          "bones": [
+            {
+              "name": "a",
+              "head": [
+                0,
+                0,
+                0
+              ],
+              "tail": [
+                0,
+                0,
+                1
+              ]
+            },
+            {
+              "name": "b",
+              "head": [
+                0,
+                0,
+                1
+              ],
+              "tail": [
+                0,
+                0,
+                2
+              ],
+              "parent": "a"
+            }
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "wheel-rig",
+      "file": "wheel_rig.py",
+      "category": "rigging",
+      "title": "Rig a vehicle's wheels",
+      "description": "Rig a car or cart: one control drives it, wheels roll with the distance travelled and front wheels steer.",
+      "tags": [
+        "rig",
+        "car",
+        "vehicle",
+        "wheel",
+        "roll",
+        "steer",
+        "truck",
+        "cart",
+        "mechanical",
+        "driver",
+        "animate"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Body object"
+          },
+          "wheels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Wheels with origins on their axles"
+          },
+          "steering": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "description": "Wheels that steer"
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "-y",
+              "y",
+              "-x",
+              "x"
+            ],
+            "default": "-y",
+            "description": "Direction the vehicle faces"
+          },
+          "radius": {
+            "type": "number",
+            "description": "Wheel radius; measured if omitted",
+            "minimum": 0.001,
+            "maximum": 100
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Control object name"
+          }
+        },
+        "required": [
+          "body",
+          "wheels"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "control",
+          "hubs",
+          "radius",
+          "travel_axis",
+          "notes"
+        ],
+        "properties": {
+          "control": {},
+          "hubs": {},
+          "radius": {},
+          "travel_axis": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds a control empty and one hub per wheel with drivers",
+        "Parents body and wheels"
+      ],
+      "prerequisites": [
+        "Body and wheels have no other parent"
+      ],
+      "examples": [
+        {
+          "body": "CarBody",
+          "wheels": [
+            "FL",
+            "FR",
+            "RL",
+            "RR"
+          ],
+          "steering": [
+            "FL",
+            "FR"
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "render-frames",
+      "file": "render_frames.py",
+      "category": "rendering",
+      "title": "Render frames safely",
+      "description": "Render a frame range one frame at a time: skips frames that exist, writes each atomically, reports seconds and memory per frame, and stops cleanly on cancel or high memory so a rerun resumes.",
+      "tags": [
+        "render",
+        "frames",
+        "animation",
+        "sequence",
+        "headless",
+        "resume",
+        "memory",
+        "batch",
+        "turntable",
+        "film"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "output_dir": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Folder for the frames; created if missing"
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "File name start; frame number and extension follow",
+            "default": "frame_"
+          },
+          "frame_start": {
+            "type": "integer",
+            "description": "First frame; the scene's if omitted"
+          },
+          "frame_end": {
+            "type": "integer",
+            "description": "Last frame, included; the scene's if omitted"
+          },
+          "frame_step": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "description": "Render every n-th frame",
+            "default": 1
+          },
+          "file_format": {
+            "type": "string",
+            "enum": [
+              "PNG",
+              "JPEG",
+              "OPEN_EXR"
+            ],
+            "description": "Image format",
+            "default": "PNG"
+          },
+          "skip_existing": {
+            "type": "boolean",
+            "description": "Leave a frame alone if its file exists, so a rerun carries on",
+            "default": true
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "CYCLES",
+              "EEVEE",
+              "WORKBENCH"
+            ],
+            "description": "Render engine; the scene's if omitted"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65536,
+            "description": "Samples per pixel (Cycles, EEVEE); the scene's if omitted"
+          },
+          "resolution": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16384
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] at 100 percent; the scene's if omitted"
+          },
+          "motion_blur": {
+            "type": "boolean",
+            "description": "Motion blur on or off; the scene's if omitted"
+          },
+          "persistent_data": {
+            "type": "boolean",
+            "description": "Cycles keeps scene data between frames: faster, more memory",
+            "default": false
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Refuse to start if the estimated peak is over this"
+          },
+          "stop_above_mb": {
+            "type": "integer",
+            "minimum": 64,
+            "description": "Stop cleanly after a frame if the process holds more than this"
+          }
+        },
+        "required": [
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "output_dir",
+          "frames",
+          "rendered",
+          "skipped",
+          "stopped",
+          "next_frame",
+          "error",
+          "seconds",
+          "memory_mb",
+          "estimate",
+          "settings"
+        ],
+        "properties": {
+          "output_dir": {},
+          "frames": {},
+          "rendered": {},
+          "skipped": {},
+          "stopped": {},
+          "next_frame": {},
+          "error": {},
+          "seconds": {},
+          "memory_mb": {},
+          "estimate": {},
+          "settings": {}
+        }
+      },
+      "side_effects": [
+        "Writes one image per frame in output_dir; the scene's engine, samples, resolution and motion blur are restored after",
+        "Run headless with background=true: job status then lists seconds and memory per frame; cancel stops between frames"
+      ],
+      "prerequisites": [
+        "A scene with a camera"
+      ],
+      "examples": [
+        {
+          "output_dir": "/tmp/shots",
+          "frame_start": 1,
+          "frame_end": 24,
+          "resolution": [
+            960,
+            540
+          ],
+          "memory_budget_mb": 8000
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "camera-flight",
+      "file": "camera_flight.py",
+      "category": "camera",
+      "title": "Camera flight",
+      "description": "Fly a camera along timed waypoints with smoothing, a target path or look-ahead, quaternion keys, speed and turn tables, limits, clearance checks and a contact-sheet preview.",
+      "tags": [
+        "camera",
+        "flight",
+        "fly-through",
+        "path",
+        "waypoints",
+        "keyframes",
+        "animation",
+        "quaternion",
+        "look-at",
+        "clearance",
+        "preview"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "camera": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Camera to fly; made if missing",
+            "default": "FlightCam"
+          },
+          "position": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "xyz": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                }
+              },
+              "required": [
+                "t",
+                "xyz"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 2,
+            "maxItems": 200,
+            "description": "Waypoints {t, xyz}, t rising"
+          },
+          "target": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "xyz": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 3,
+                  "maxItems": 3,
+                  "description": "World position"
+                }
+              },
+              "required": [
+                "t",
+                "xyz"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Aim waypoints {t, xyz}; default look ahead"
+          },
+          "look_ahead": {
+            "type": "number",
+            "minimum": 0.05,
+            "maximum": 10,
+            "description": "Without a target, aim this many seconds ahead",
+            "default": 1
+          },
+          "roll": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "t": {
+                  "type": "number",
+                  "description": "Seconds"
+                },
+                "degrees": {
+                  "type": "number",
+                  "description": "Bank in degrees"
+                }
+              },
+              "required": [
+                "t",
+                "degrees"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Bank waypoints {t, degrees}"
+          },
+          "fps": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "Frames per second; the scene is set to it. Default: the scene's"
+          },
+          "start_frame": {
+            "type": "integer",
+            "description": "First key's frame. Default: the scene's first frame"
+          },
+          "smoothing": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Gaussian width in seconds; 0 keeps corners",
+            "default": 0.35
+          },
+          "lens": {
+            "type": "number",
+            "minimum": 8,
+            "maximum": 300,
+            "description": "Focal length in mm",
+            "default": 35
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "max_speed": {
+                "type": "number",
+                "minimum": 0,
+                "description": "m/s"
+              },
+              "max_turn_rate": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Degrees per second"
+              },
+              "max_pitch": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Degrees up or down"
+              }
+            },
+            "additionalProperties": false,
+            "description": "A path over a limit is refused"
+          },
+          "clearance": {
+            "type": "object",
+            "properties": {
+              "objects": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Objects or collections (bounding boxes)"
+              },
+              "surfaces": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Mesh names: height above and nearest point"
+              },
+              "water_level": {
+                "type": "number",
+                "description": "Z of the water"
+              },
+              "margin": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Metres to keep clear",
+                "default": 1
+              },
+              "fail": {
+                "type": "boolean",
+                "description": "Refuse the flight on a violation"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Check every frame; violations name objects and frames"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": ".png file; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
+              },
+              "frames": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 24,
+                "description": "Evenly spaced frames",
+                "default": 8
+              },
+              "width": {
+                "type": "integer",
+                "minimum": 64,
+                "maximum": 640,
+                "description": "Pixels per frame",
+                "default": 240
+              }
+            },
+            "additionalProperties": false,
+            "description": "Contact sheet of the flight, rendered in Workbench or Cycles on the CPU"
+          },
+          "replace_other_keys": {
+            "type": "boolean",
+            "description": "Replace animation this recipe did not make",
+            "default": false
+          }
+        },
+        "required": [
+          "position"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "camera",
+          "created",
+          "replaced",
+          "frames",
+          "fps",
+          "duration",
+          "speed",
+          "turn_rate_max",
+          "pitch",
+          "roll_max",
+          "window_seconds",
+          "per_window",
+          "scene",
+          "key_hash",
+          "notes"
+        ],
+        "properties": {
+          "camera": {},
+          "created": {},
+          "replaced": {},
+          "frames": {},
+          "fps": {},
+          "duration": {},
+          "speed": {},
+          "turn_rate_max": {},
+          "pitch": {},
+          "roll_max": {},
+          "window_seconds": {},
+          "per_window": {},
+          "scene": {},
+          "key_hash": {},
+          "notes": {},
+          "clearance": {},
+          "preview": {}
+        }
+      },
+      "side_effects": [
+        "Makes the camera if missing, replaces its own earlier keys, keys every frame, and makes it the scene camera",
+        "Sets the scene's frame range and fps to the flight; the preview renders (Workbench; Cycles on the CPU in background Blender) and writes a PNG"
+      ],
+      "prerequisites": [
+        "Meshes named in clearance exist"
+      ],
+      "examples": [
+        {
+          "camera": "Fly",
+          "position": [
+            {
+              "t": 0,
+              "xyz": [
+                0,
+                -40,
+                8
+              ]
+            },
+            {
+              "t": 4,
+              "xyz": [
+                0,
+                0,
+                10
+              ]
+            },
+            {
+              "t": 8,
+              "xyz": [
+                40,
+                30,
+                12
+              ]
+            }
+          ],
+          "target": [
+            {
+              "t": 0,
+              "xyz": [
+                0,
+                0,
+                2
+              ]
+            },
+            {
+              "t": 8,
+              "xyz": [
+                10,
+                10,
+                2
+              ]
+            }
+          ],
+          "fps": 24,
+          "limits": {
+            "max_speed": 20
+          }
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sprite-render",
+      "file": "sprite_render.py",
+      "category": "sprites",
+      "title": "Render directional sprite frames",
+      "description": "Render a character or prop into transparent frames from 1, 4 or 8 directions, with fixed scale, canvas and ground anchor, a manifest, checks and a contact sheet.",
+      "tags": [
+        "sprite",
+        "2d",
+        "isometric",
+        "pixel",
+        "directions",
+        "frames",
+        "animation",
+        "orthographic",
+        "anchor",
+        "rig"
+      ],
+      "side_effects": [
+        "Writes <name>_<clip>_<direction>_<frame>.png and sprites.json in output_dir",
+        "Renders with Cycles; the scene's render settings, camera, world, hidden objects, action and frame are put back"
+      ],
+      "prerequisites": [
+        "A subject with a mesh; an armature and action to animate it"
+      ],
+      "examples": [
+        {
+          "subject": "Hero",
+          "output_dir": "/tmp/hero_sprites",
+          "action": "walk",
+          "directions": 8,
+          "preview": {
+            "columns": 8
+          }
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Collection, or object with its children and the meshes its armature deforms",
+            "minLength": 1
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder for the frames and sprites.json; created if missing",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start. Default: the subject's name"
+          },
+          "clip": {
+            "type": "string",
+            "description": "Clip name. Default: the action's, else still"
+          },
+          "action": {
+            "type": "string",
+            "description": "Action to play on the armature (restored after)"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "minItems": 1,
+            "maxItems": 2048,
+            "description": "Frames to render"
+          },
+          "frame_start": {
+            "type": "integer",
+            "description": "First frame. Default: the action's, else the current one",
+            "minimum": 0,
+            "maximum": 99999
+          },
+          "frame_end": {
+            "type": "integer",
+            "description": "Last frame, included",
+            "minimum": 0,
+            "maximum": 99999
+          },
+          "frame_step": {
+            "type": "integer",
+            "description": "Every n-th frame",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "directions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  4,
+                  8
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "S",
+                    "SW",
+                    "W",
+                    "NW",
+                    "N",
+                    "NE",
+                    "E",
+                    "SE"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 8
+              }
+            ],
+            "description": "1, 4, 8 or compass names; S faces the viewer",
+            "default": 8
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "+X",
+              "-X",
+              "+Y",
+              "-Y"
+            ],
+            "description": "Subject's front axis"
+          },
+          "elevation": {
+            "type": "number",
+            "description": "Camera angle above the ground, degrees",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 30
+          },
+          "pixels_per_unit": {
+            "type": "number",
+            "description": "Pixels per world unit",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 32
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 1024
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] in pixels",
+            "default": [
+              128,
+              128
+            ]
+          },
+          "anchor_px": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Pixel (from top left) of the ground anchor. Default: bottom centre"
+          },
+          "anchor": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "World point that falls on anchor_px. Default: the origin, on the lowest point"
+          },
+          "follow_root": {
+            "type": "boolean",
+            "description": "Keep the anchor under the origin each frame (root motion in place)"
+          },
+          "lighting": {
+            "type": "string",
+            "enum": [
+              "key",
+              "flat",
+              "scene"
+            ],
+            "description": "key: light fixed to the camera; flat: ambient; scene: as it is",
+            "default": "key"
+          },
+          "shadows": {
+            "type": "boolean",
+            "description": "The key light casts shadows"
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Cycles samples per pixel",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 64
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ],
+            "description": "cpu is the reproducible choice"
+          },
+          "alpha_threshold": {
+            "type": "integer",
+            "description": "Alpha from here counts as subject in the checks",
+            "minimum": 1,
+            "maximum": 255
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "The clip repeats. Default: true with an action"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace",
+              "skip"
+            ],
+            "description": "skip keeps whole frames, so a rerun carries on"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
+              },
+              "columns": {
+                "type": "integer",
+                "description": "Frames across",
+                "minimum": 2,
+                "maximum": 24
+              }
+            },
+            "additionalProperties": false,
+            "description": "Contact sheet, a row per direction"
+          }
+        },
+        "required": [
+          "subject",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "output_dir",
+          "manifest",
+          "clip",
+          "directions",
+          "size",
+          "anchor_px",
+          "rendered",
+          "checks"
+        ],
+        "properties": {
+          "output_dir": {},
+          "manifest": {},
+          "clip": {},
+          "directions": {},
+          "frame_numbers": {},
+          "size": {},
+          "anchor_px": {},
+          "anchor_world": {},
+          "scale": {},
+          "rendered": {},
+          "skipped": {},
+          "stopped": {},
+          "seconds": {},
+          "checks": {},
+          "preview": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sprite-atlas",
+      "file": "sprite_atlas.py",
+      "category": "sprites",
+      "title": "Pack sprite frames into a pixel-art atlas",
+      "description": "Turn sprite-render frames into a game-ready atlas: reduce, harden alpha, one shared palette, dither, outline, trim and pack into a fixed grid, with PNG and JSON metadata and checks.",
+      "tags": [
+        "sprite",
+        "atlas",
+        "pixel",
+        "palette",
+        "spritesheet",
+        "2d",
+        "godot",
+        "packing",
+        "quantize",
+        "dither"
+      ],
+      "side_effects": [
+        "Writes <name>.png and <name>.json in output_dir; the scene is not touched"
+      ],
+      "prerequisites": [
+        "sprites.json files from sprite-render"
+      ],
+      "examples": [
+        {
+          "manifests": [
+            "/tmp/hero_sprites/sprites.json"
+          ],
+          "output_dir": "/tmp/hero_atlas",
+          "downscale": 2,
+          "palette": {
+            "size": 24
+          },
+          "outline": {
+            "color": "#10101a"
+          },
+          "trim": true
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "manifests": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Absolute paths of sprites.json files from sprite-render, one per clip"
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder for the atlas PNG and JSON; created if missing",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start",
+            "maxLength": 64,
+            "default": "atlas"
+          },
+          "downscale": {
+            "type": "integer",
+            "description": "Reduce frames by this whole factor",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 1
+          },
+          "resample": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "box"
+            ],
+            "description": "nearest: the centre pixel; box: the average by alpha",
+            "default": "box"
+          },
+          "upscale": {
+            "type": "integer",
+            "description": "Repeat every pixel this many times at the end",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 1
+          },
+          "alpha_threshold": {
+            "type": "integer",
+            "description": "Alpha from this value becomes opaque, the rest clear; 0 keeps partial alpha",
+            "minimum": 0,
+            "maximum": 255,
+            "default": 128
+          },
+          "palette": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "type": "integer",
+                "description": "Colours to find across all frames",
+                "minimum": 2,
+                "maximum": 256
+              },
+              "colors": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "minItems": 2,
+                "maxItems": 256,
+                "description": "Fixed #rrggbb colours"
+              }
+            },
+            "additionalProperties": false,
+            "description": "One shared palette: size or colors. Default: none"
+          },
+          "dither": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bayer2",
+              "bayer4",
+              "bayer8"
+            ],
+            "description": "Ordered dither toward the palette",
+            "default": "none"
+          },
+          "outline": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "#rrggbb",
+                "default": "#000000"
+              },
+              "connectivity": {
+                "type": "integer",
+                "enum": [
+                  4,
+                  8
+                ],
+                "default": 4
+              }
+            },
+            "additionalProperties": false,
+            "description": "One pixel round the subject"
+          },
+          "trim": {
+            "type": "boolean",
+            "description": "Cut each frame to its opaque box and record the offset",
+            "default": false
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "rows",
+              "grid"
+            ],
+            "description": "rows: a row per clip and direction; grid: in order",
+            "default": "rows"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Cells per row for grid. Default: about square",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "padding": {
+            "type": "integer",
+            "description": "Clear pixels round every cell",
+            "minimum": 0,
+            "maximum": 16,
+            "default": 1
+          },
+          "extrude": {
+            "type": "integer",
+            "description": "Repeat edge pixels outward this far",
+            "minimum": 0,
+            "maximum": 8,
+            "default": 0
+          },
+          "max_size": {
+            "type": "integer",
+            "description": "Largest atlas side; larger is refused",
+            "minimum": 64,
+            "maximum": 8192,
+            "default": 2048
+          },
+          "power_of_two": {
+            "type": "boolean",
+            "description": "Round the atlas up to powers of two",
+            "default": false
+          },
+          "fps": {
+            "type": "number",
+            "description": "Frames per second in the metadata",
+            "minimum": 0.1,
+            "maximum": 240,
+            "default": 12
+          },
+          "expect_frames": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "{clip: frames per direction}; a different count is reported"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png file; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
+              },
+              "scale": {
+                "type": "integer",
+                "description": "Enlarge by this whole factor",
+                "minimum": 1,
+                "maximum": 16,
+                "default": 2
+              },
+              "animation": {
+                "type": "string",
+                "description": "Absolute .png file: an animated PNG of one clip, directions side by side"
+              },
+              "clip": {
+                "type": "string",
+                "description": "Clip the animation plays. Default: the first"
+              }
+            },
+            "additionalProperties": false,
+            "description": "The atlas on a checkerboard, and optionally an animated preview"
+          }
+        },
+        "required": [
+          "manifests",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "image",
+          "metadata",
+          "size",
+          "cell",
+          "frames",
+          "palette",
+          "checks"
+        ],
+        "properties": {
+          "image": {},
+          "metadata": {},
+          "size": {},
+          "cell": {},
+          "frames": {},
+          "clips": {},
+          "palette": {},
+          "checks": {},
+          "sha256": {},
+          "preview": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "animation-clips",
+      "file": "animation_clips.py",
+      "category": "characters",
+      "title": "Name, edit, export and import animation clips",
+      "description": "List an armature's actions as game clips, set their range, loop flag, rate, root-motion bone, events and license, play one, or export it to JSON and import it on another rig through a bone map.",
+      "tags": [
+        "animation",
+        "clip",
+        "action",
+        "export",
+        "import",
+        "retarget",
+        "loop",
+        "events",
+        "root motion",
+        "game",
+        "armature"
+      ],
+      "side_effects": [
+        "set changes the action's range, cyclic flag, markers and mcp_clip property",
+        "apply assigns the action to the armature and, by default, sets the scene's frame range and rate",
+        "import creates an action and may switch bones' rotation modes to the clip's; export writes one .json file"
+      ],
+      "prerequisites": [
+        "An armature with an action; import needs a .json file made by export"
+      ],
+      "examples": [
+        {
+          "operation": "list"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "set",
+              "apply",
+              "export",
+              "import"
+            ],
+            "description": "What to do. Default: list",
+            "default": "list"
+          },
+          "clip": {
+            "type": "string",
+            "description": "The action. Needed for set, apply, export; for import it names the new one",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "armature": {
+            "type": "string",
+            "description": "Armature object: plays the clip (apply, import), filters list, picks the slot (export)",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "rename": {
+            "type": "string",
+            "description": "set: new name",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "set: first frame played"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "set: last frame played"
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "set: the clip repeats"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "set: frame rate it was made for"
+          },
+          "root_motion": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "set: bone that carries the figure; \"\" for none"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "frame": {
+                  "type": "integer",
+                  "description": "Frame of the event"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Event name",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "frame",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "set: replaces the clip's markers"
+          },
+          "source": {
+            "type": "string",
+            "description": "set: where it came from",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "license": {
+            "type": "string",
+            "description": "set: terms it is under",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "scene": {
+            "type": "boolean",
+            "description": "apply: set the scene range and rate to the clip's",
+            "default": true
+          },
+          "path": {
+            "type": "string",
+            "description": "export, import: absolute .json file",
+            "minLength": 1
+          },
+          "bone_map": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxProperties": 500,
+            "description": "import: {file bone: armature bone}"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace",
+              "rename"
+            ],
+            "description": "import: replace only clears a clip nothing uses",
+            "default": "error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {},
+          "clips": {},
+          "count": {},
+          "truncated": {},
+          "clip": {},
+          "changed": {},
+          "info": {},
+          "armature": {},
+          "frame_range": {},
+          "fps": {},
+          "slot": {},
+          "scene": {},
+          "path": {},
+          "channels": {},
+          "keys": {},
+          "skipped": {},
+          "bytes": {},
+          "sha256": {},
+          "missing_bones": {},
+          "rotation_modes": {},
+          "applied": {},
+          "renamed": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "animation-check",
+      "file": "animation_check.py",
+      "category": "characters",
+      "title": "Check a clip for loop seams, foot sliding and root drift",
+      "description": "Play an animation clip on its armature and measure the jump where it loops, how far planted feet slide for a given travel speed, and sideways or vertical drift of the root bone. Changes nothing.",
+      "tags": [
+        "animation",
+        "clip",
+        "loop",
+        "seam",
+        "foot sliding",
+        "root motion",
+        "validate",
+        "walk",
+        "game",
+        "armature"
+      ],
+      "side_effects": [
+        "Plays the clip frame by frame; the rig's action and the scene frame are put back"
+      ],
+      "prerequisites": [
+        "An armature that plays an action, or a clip name",
+        "Foot bones named foot.L and foot.R, or named in feet; the rest pose stands on the floor"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "armature": {
+            "type": "string",
+            "description": "Armature object that plays the clip",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "clip": {
+            "type": "string",
+            "description": "Action to check. Default: the one the rig plays",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "seam",
+                "feet",
+                "root"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "description": "Default: seam, feet. root needs a root-motion bone"
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: the clip's first frame"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: the clip's last frame"
+          },
+          "root_motion": {
+            "type": "string",
+            "description": "Bone that carries the figure. Default: the clip's setting",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "feet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Foot bones, judged at heel, ball and toe tip. Default: foot.L, foot.R"
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "+X",
+              "-X",
+              "+Y",
+              "-Y"
+            ],
+            "description": "The figure's front in the rig's axes",
+            "default": "-Y"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "Frames per second. Default: the clip's, else the scene's"
+          },
+          "seam_degrees": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 90,
+            "description": "Largest rotation jump at the loop",
+            "default": 5
+          },
+          "seam_distance": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 1,
+            "description": "Largest location jump at the loop, as a fraction of height",
+            "default": 0.02
+          },
+          "contact_height": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.2,
+            "description": "A foot is planted within this of its lowest point, as a fraction of height",
+            "default": 0.03
+          },
+          "slide_limit": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.5,
+            "description": "Largest slide of a planted foot, as a fraction of height",
+            "default": 0.02
+          },
+          "travel_speed": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Units per second the game moves the figure. Default: the speed that plants the feet best"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "clip",
+          "frame_range",
+          "frames",
+          "fps",
+          "height",
+          "ok",
+          "checks"
+        ],
+        "properties": {
+          "armature": {},
+          "clip": {},
+          "frame_range": {},
+          "frames": {},
+          "fps": {},
+          "height": {},
+          "ok": {},
+          "checks": {},
+          "seam": {},
+          "feet": {},
+          "root": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-sockets",
+      "file": "humanoid_sockets.py",
+      "category": "characters",
+      "title": "Add hand, head and back sockets and attach equipment",
+      "description": "Add named non-deforming socket bones for hands, head and back to a humanoid armature, list them, attach an object to one so it follows every pose and clip, or let it go.",
+      "tags": [
+        "socket",
+        "attachment",
+        "equipment",
+        "weapon",
+        "hand",
+        "head",
+        "back",
+        "bone",
+        "armature",
+        "game",
+        "humanoid"
+      ],
+      "side_effects": [
+        "add creates non-deforming bones named socket_<place> on the armature (replace rebuilds empty ones)",
+        "equip parents the object to a socket bone and moves it there; release unparents it where it stands"
+      ],
+      "prerequisites": [
+        "An armature with hand.L, hand.R, head and chest bones, as humanoid-rig makes; equip needs the sockets added first"
+      ],
+      "examples": [
+        {
+          "operation": "add",
+          "armature": "Orc_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "equip",
+              "release"
+            ],
+            "default": "list",
+            "description": "What to do. Default: list"
+          },
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature with humanoid bone names"
+          },
+          "sockets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "hand.L",
+                "hand.R",
+                "head",
+                "back"
+              ]
+            },
+            "description": "add: which sockets. Default: all four"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error",
+            "description": "add: what to do with sockets already there"
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "equip, release: the object to attach or let go"
+          },
+          "socket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "equip: place (hand.R) or bone name (socket_hand.R)"
+          },
+          "offset": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10
+            },
+            "description": "equip: meters along the socket's X, Y, Z"
+          },
+          "rotation": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -3600,
+              "maximum": 3600
+            },
+            "description": "equip: degrees about the socket's X, Y, Z"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "equip: take the item from its current parent"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "armature"
+        ],
+        "properties": {
+          "operation": {},
+          "armature": {},
+          "sockets": {},
+          "count": {},
+          "created": {},
+          "replaced": {},
+          "notes": {},
+          "item": {},
+          "socket": {},
+          "parent": {},
+          "position": {},
+          "offset": {},
+          "rotation": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-retarget",
+      "file": "humanoid_retarget.py",
+      "category": "characters",
+      "title": "Compare two skeletons and retarget a clip between them",
+      "description": "Report how two humanoid armatures differ (bone partners, rest directions, size), then carry an animation clip from one onto the other with rest pose, bone orientation and scale handled explicitly.",
+      "tags": [
+        "retarget",
+        "skeleton",
+        "bone map",
+        "compatibility",
+        "animation",
+        "clip",
+        "rest pose",
+        "a-pose",
+        "t-pose",
+        "scale",
+        "humanoid",
+        "armature",
+        "game"
+      ],
+      "side_effects": [
+        "compare changes nothing",
+        "retarget adds an action to the target (replacing its own with replace), sets the keyed bones to quaternion rotation and mutes IK constraints on it; the source's action and the scene frame are put back"
+      ],
+      "prerequisites": [
+        "Two armatures whose bones correspond by name or by bone_map; retarget needs an action on the source"
+      ],
+      "examples": [
+        {
+          "source": "Orc_Rig",
+          "target": "Twin_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "compare",
+              "retarget"
+            ],
+            "default": "compare",
+            "description": "What to do. Default: compare"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature that plays the clip"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature that receives it"
+          },
+          "clip": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "retarget: the action. Default: the source's current one"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "retarget: name of the new action"
+          },
+          "bone_map": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxProperties": 500,
+            "description": "{source bone: target bone} for pairs the naming does not give; wins over it"
+          },
+          "naming": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "exact"
+            ],
+            "default": "auto",
+            "description": "auto pairs the same body part on humanoid-rig, Mixamo, Unreal and Rigify names; exact, identical names only"
+          },
+          "rest": {
+            "type": "string",
+            "enum": [
+              "match",
+              "keep"
+            ],
+            "default": "match",
+            "description": "match: turn target bones to the source's rest first (A vs T pose). keep: add the clip's turns to the target's own rest"
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "description": "retarget: multiplier for hips and root travel. Default: target hips height over source's"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "retarget: replace the target's own animation"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "source",
+          "target"
+        ],
+        "properties": {
+          "operation": {},
+          "source": {},
+          "target": {},
+          "naming": {},
+          "mapped": {},
+          "unmapped_source": {},
+          "unmapped_target": {},
+          "canonical": {},
+          "bones": {},
+          "hierarchy_ok": {},
+          "height_ratio": {},
+          "scale": {},
+          "rest_difference_degrees": {},
+          "worst_bone": {},
+          "ok": {},
+          "warnings": {},
+          "clip": {},
+          "action": {},
+          "frame_range": {},
+          "frames": {},
+          "location_bones": {},
+          "rest": {},
+          "rest_correction_degrees": {},
+          "muted_ik": {},
+          "notes": {}
+        }
+      },
       "version": 1,
       "blender_min": "3.6"
     }

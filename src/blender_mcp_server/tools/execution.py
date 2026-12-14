@@ -2,11 +2,13 @@
 
 import json
 import logging
+import time
 from typing import Annotated
 
 from mcp.server.fastmcp import Context
 from pydantic import Field
 
+from blender_mcp_server import journal
 from blender_mcp_server.app import (
     HEADLESS_JOB_MANAGER,
     Transport,
@@ -17,8 +19,41 @@ from blender_mcp_server.app import (
     page_limit,
 )
 from blender_mcp_server.headless import validate_source
+from blender_mcp_server.shared import protocol
 
 logger = logging.getLogger(__name__)
+
+
+async def _journal_script(
+    ctx: Context,
+    code: str | None,
+    script_path: str | None,
+    args: dict | None,
+    began: float,
+    text: str | None,
+    error: str | None,
+) -> None:
+    """Write down a script run in the live session. Starting a job is `started`; a script that stopped on an error
+    may have changed the scene."""
+    outcome: dict = {}
+    if text is not None:
+        try:
+            parsed = json.loads(text)
+            outcome = parsed if isinstance(parsed, dict) else {}
+        except ValueError:
+            outcome = {}
+    status = "failed" if error or outcome.get("error") else "started" if "job_id" in outcome else "ok"
+    entry = journal.script_entry(
+        code=code,
+        script_path=script_path,
+        arguments=args,
+        result=outcome.get("result"),
+        seconds=time.monotonic() - began,
+        status=status,
+        error=error or outcome.get("error"),
+        job_id=outcome.get("job_id"),
+    )
+    await journal.record(get_connection(ctx), entry)
 
 
 @mcp.tool(
@@ -30,7 +65,7 @@ logger = logging.getLogger(__name__)
         "Set '__result__' in the script to return a JSON-serializable value. "
         "Returns the result, captured stdout/stderr, and execution duration. "
         "Use transport='bridge' for the live Blender add-on session, or transport='headless' to run the script "
-        "in a separate `blender -b` process. For long-running tasks like baking, use blender_python_exec_async."
+        "in a separate `blender -b` process (max_memory_mb caps its memory). For long-running tasks like baking, use blender_python_exec_async."
     ),
 )
 async def python_exec(
@@ -42,6 +77,7 @@ async def python_exec(
     transport: Transport = "bridge",
     blend_file: str | None = None,
     factory_startup: bool | None = None,
+    max_memory_mb: int | None = None,
 ) -> str:
     if transport == "headless":
         result = await (await headless_executor(ctx, "python.execute")).execute(
@@ -51,16 +87,25 @@ async def python_exec(
             timeout_seconds=timeout_seconds,
             blend_file=blend_file,
             factory_startup=factory_startup,
+            max_memory_mb=max_memory_mb,
         )
         return json.dumps(result, indent=2)
-    return await bridge(
-        ctx,
-        "python.execute",
-        code=code,
-        script_path=script_path,
-        args=args,
-        timeout_seconds=timeout_seconds,
-    )
+    began = time.monotonic()
+    try:
+        text = await bridge(
+            ctx,
+            "python.execute",
+            code=code,
+            script_path=script_path,
+            args=args,
+            timeout_seconds=timeout_seconds,
+        )
+    except protocol.BridgeError as exc:
+        if exc.code not in {"invalid_arguments", "permission_denied", "not_found", "queue_timeout", "busy"}:
+            await _journal_script(ctx, code, script_path, args, began, None, str(exc))
+        raise
+    await _journal_script(ctx, code, script_path, args, began, text, None)
+    return text
 
 
 @mcp.tool(
@@ -97,7 +142,8 @@ async def python_exec_async(
             factory_startup=factory_startup,
         )
         return json.dumps({"job_id": job_id}, indent=2)
-    return await bridge(
+    began = time.monotonic()
+    text = await bridge(
         ctx,
         "python.execute_async",
         code=code,
@@ -105,6 +151,8 @@ async def python_exec_async(
         args=args,
         timeout_seconds=timeout_seconds,
     )
+    await _journal_script(ctx, code, script_path, args, began, text, None)
+    return text
 
 
 @mcp.tool(

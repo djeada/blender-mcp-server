@@ -1,10 +1,12 @@
 """List, inspect and run reviewed recipes by ID."""
 
+import time
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import Context
 from pydantic import Field
 
+from blender_mcp_server import journal
 from blender_mcp_server.app import (
     HEADLESS_JOB_MANAGER,
     Transport,
@@ -18,6 +20,18 @@ from blender_mcp_server.search import rank
 from blender_mcp_server.shared import protocol
 
 MAX_RECIPE_RESULTS = 20
+# Failures after which the scene is as it was: the request never reached a script, or the script refused it.
+NOTHING_RAN = {
+    "invalid_arguments",
+    "resource_limit",
+    "permission_denied",
+    "not_found",
+    "queue_timeout",
+    "busy",
+    "tool_not_enabled",
+    "discovery_required",
+    "unsupported",
+}
 
 
 def _version(text: str) -> tuple[int, int]:
@@ -143,6 +157,7 @@ async def _start_job(
             timeout_seconds=timeout_seconds,
             blend_file=blend_file,
             factory_startup=factory_startup,
+            progress=recipe.reports_progress,
         )
         return {"job_id": job_id}
     started = await _run_in_bridge(ctx, recipe, values, timeout_seconds, command="python.execute_async")
@@ -169,6 +184,42 @@ async def recipe_run(
 ) -> dict[str, Any]:
     found = get_recipe(recipe)
     values = found.arguments(arguments or {})
+    began = time.monotonic()
+    try:
+        outcome = await _execute_recipe(
+            ctx, found, values, timeout_seconds, transport, blend_file, factory_startup, background
+        )
+    except protocol.BridgeError as exc:
+        if transport == "bridge":
+            # Nothing ran for these; for any other failure the script may have changed the scene before it stopped.
+            status = "rejected" if exc.code in NOTHING_RAN else "failed"
+            entry = journal.recipe_entry(found, values, seconds=time.monotonic() - began, status=status, error=str(exc))
+            await journal.record(get_connection(ctx), entry)
+        raise
+    if transport == "bridge":
+        started = "job_id" in outcome
+        entry = journal.recipe_entry(
+            found,
+            values,
+            result=outcome.get("result"),
+            seconds=time.monotonic() - began,
+            status="started" if started else "ok",
+            job_id=outcome.get("job_id"),
+        )
+        await journal.record(get_connection(ctx), entry)
+    return outcome
+
+
+async def _execute_recipe(
+    ctx: Context,
+    found: Recipe,
+    values: dict,
+    timeout_seconds: int | None,
+    transport: Transport,
+    blend_file: str | None,
+    factory_startup: bool | None,
+    background: bool,
+) -> dict[str, Any]:
     if background:
         return {
             "recipe": found.id,
@@ -197,6 +248,13 @@ async def recipe_run(
         )
     value = outcome.get("result")
     # Reviewed recipes report rejected input as a result, apart from failures, which arrive as script errors.
+    if isinstance(value, dict) and "resource_limit" in value:
+        raise protocol.BridgeError(
+            "resource_limit",
+            f"Recipe {found.id} did not start: {str(value['recipe_error'])[:600]}",
+            command="python.execute",
+            details={"estimate": value["resource_limit"]},
+        )
     if isinstance(value, dict) and "recipe_error" in value:
         raise protocol.InvalidArgumentsError(
             f"Recipe {found.id} rejected the request and changed nothing: {str(value['recipe_error'])[:500]}"

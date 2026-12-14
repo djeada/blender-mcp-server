@@ -46,7 +46,8 @@ GROUPS: dict[str, Group] = {
         },
     ),
     "scene": Group(
-        "Hierarchy, duplicating, naming, parenting, collections, ordered batches, redo and .blend project files.",
+        "Hierarchy, scene queries, duplicating, naming, parenting, collections, ordered batches, redo, project files "
+        "and imports.",
         {
             "blender_object_get_hierarchy": ("object.get_hierarchy",),
             "blender_object_duplicate": ("object.duplicate",),
@@ -59,11 +60,13 @@ GROUPS: dict[str, Group] = {
             "blender_collection_rename": ("collection.rename",),
             "blender_collection_add_object": ("collection.add_object",),
             "blender_collection_remove_object": ("collection.remove_object",),
+            "blender_scene_query": ("scene.query",),
             "blender_scene_execute_batch": ("scene.execute_batch",),
             "blender_project_get_info": ("project.get_info",),
             "blender_project_save": ("project.save",),
             "blender_project_open": ("project.open",),
             "blender_project_revert": ("project.revert",),
+            "blender_import_file": ("import.file",),
         },
     ),
     "modeling": Group(
@@ -109,6 +112,7 @@ GROUPS: dict[str, Group] = {
             "blender_color_management_set": ("render.set_color_management",),
             "blender_light_create": ("light.create",),
             "blender_light_update": ("light.update",),
+            "blender_light_link": ("light.link_get", "light.link_set"),
         },
     ),
     "animation": Group(
@@ -119,6 +123,7 @@ GROUPS: dict[str, Group] = {
             "blender_keyframe_add": ("keyframe.insert",),
             "blender_keyframe_list": ("keyframe.list",),
             "blender_keyframe_remove": ("keyframe.remove",),
+            "blender_driver": ("driver.list", "driver.edit"),
         },
     ),
     "rendering": Group(
@@ -130,6 +135,9 @@ GROUPS: dict[str, Group] = {
             "blender_view_capture": ("view.capture",),
             "blender_render_still": ("render.still",),
             "blender_render_animation": ("render.animation",),
+            "blender_render_settings": ("render.settings_get", "render.settings_set", "render.devices"),
+            "blender_reference_set": ("reference.list", "reference.set"),
+            "blender_reference_compare": ("reference.compare",),
             "blender_export_gltf": ("export.gltf",),
             "blender_export_obj": ("export.obj",),
             "blender_export_fbx": ("export.fbx",),
@@ -154,8 +162,18 @@ GROUPS: dict[str, Group] = {
             "blender_recipe_search": (),
             "blender_recipe_get": (),
             "blender_recipe_run": ("python.execute",),
+            # Server-side: they read the journal file and start their own headless Blender, so no bridge command.
+            "blender_journal_get": (),
+            "blender_journal_replay": (),
         },
-        "Searching works offline. Running needs the same permission as Python execution.",
+        "Searching works offline. Running needs the same permission as Python execution. The journal of runs is read "
+        "offline; replaying it needs the headless transport.",
+    ),
+    "pipeline": Group(
+        "Persistent asset projects: shared resources, versioned templates and resumable headless builds.",
+        # The registry lives in this server; builds start their own headless Blender.
+        {"blender_pipeline_project": (), "blender_pipeline_library": (), "blender_pipeline_run": ()},
+        "An absolute project directory. Builds need the headless transport in the policy.",
     ),
     "scripting": Group(
         "Run Python in Blender, immediately or as cancellable background jobs.",
@@ -173,8 +191,8 @@ GROUPS: dict[str, Group] = {
 # Task words that a tool's name and description may not contain.
 KEYWORDS: dict[str, str] = {
     "blender_workflow": "plan how to start approach steps stage guidance orc sword house character prop building "
-    "texture material lighting portrait product interior night",
-    "blender_guide_search": "how to technique learn tutorial help advice best practice",
+    "texture material lighting portrait product interior night environment scene city street landscape forest coast beach island",
+    "blender_guide_search": "how to technique learn tutorial help advice best practice environment landscape",
     "blender_guide_get": "read documentation tutorial technique",
     "blender_recipe_search": "ready-made template tree scatter glow emissive physics rigid camera",
     "blender_recipe_run": "ready-made template tree scatter glow emissive physics rigid apply transform",
@@ -191,9 +209,21 @@ KEYWORDS: dict[str, str] = {
     "blender_object_parent": "attach hierarchy",
     "blender_object_unparent": "detach",
     "blender_collection_create": "organize group folder",
+    "blender_render_settings": "sampling samples noise denoise bounces clamp caustics fireflies motion blur shutter "
+    "persistent data threads tile gpu cuda optix hip metal compute device light paths film transparent exposure",
+    "blender_reference_set": "reference image photo overlay background trace match attach camera region saved set",
+    "blender_reference_compare": "compare match reference difference brightness colour color luminance region ratio side by side "
+    "overlay edges histogram checkpoint how close similar",
+    "blender_journal_get": "journal history log record manifest seeds versions reproduce what was run",
+    "blender_journal_replay": "replay rebuild redo reproduce journal rerun recover restore crash scene from history",
+    "blender_light_link": "light linking shadow linking receiver blocker only affect exclude include",
+    "blender_driver": "driver expression animate procedural follow frame automatic motion linked",
+    "blender_scene_query": "ground height slope terrain shore distance camera projection frame visible occluded "
+    "clearance collision path bounds bounding box measure raycast",
     "blender_scene_execute_batch": "multiple several sequence bulk",
     "blender_project_save": "persist write",
     "blender_project_open": "load",
+    "blender_import_file": "import asset model glb gltf fbx obj usd blend append bring external download library",
     "blender_mesh_inspect": "topology geometry diagnostic validate check hole manifold watertight triangle polygon "
     "vertex count normal duplicate dimension bound game ready",
     "blender_object_add_modifier": "bevel round edge subdivide subdivision smooth mirror symmetry symmetric thickness "
@@ -234,6 +264,10 @@ KEYWORDS: dict[str, str] = {
     "blender_export_gltf": "glb game engine web asset download",
     "blender_export_obj": "wavefront asset",
     "blender_export_fbx": "unity unreal game engine asset",
+    "blender_pipeline_project": "game asset production registry sqlite persist save reopen backup",
+    "blender_pipeline_library": "game asset template profile art direction style palette shared material texture "
+    "consistent family reuse",
+    "blender_pipeline_run": "game asset build batch pipeline resume rebuild stale checkpoint approval",
     "blender_python_exec": "script code bpy custom automation procedural rig bake sculpt uv unwrap",
     "blender_python_exec_async": "script code long running bake simulation physics",
 }
@@ -331,6 +365,11 @@ class Exposure:
                 "permission_denied", f"{subject} is in the '{group}' group, which this server does not allow"
             )
 
+    def require_command_group(self, command: str, subject: str) -> None:
+        """Apply the allowed groups to a bridge command reached through another tool."""
+        if group := _COMMAND_GROUPS.get(command):
+            self.require_allowed_group(group, subject)
+
     def require_advertised(self, tool: str) -> None:
         if tool in SUPPORT_TOOLS:
             if not self.advertises(tool):
@@ -354,8 +393,8 @@ class Exposure:
         steps = arguments.get("commands")
         for step in steps if isinstance(steps, list) else ():
             command = step.get("command") if isinstance(step, dict) else None
-            if isinstance(command, str) and (group := _COMMAND_GROUPS.get(command)):
-                self.require_allowed_group(group, f"Batch command {command}")
+            if isinstance(command, str):
+                self.require_command_group(command, f"Batch command {command}")
 
 
 def _split(value: str) -> list[str]:

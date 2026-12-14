@@ -1,74 +1,85 @@
 # Blender MCP Server
 
-Give an MCP client access to Blender. Inspect the open scene, build and edit objects and materials, animate, render, export, and save a project through typed tools. The server runs over stdio and connects to an authenticated add-on in Blender.
+An MCP server that lets an AI assistant work in your own Blender. It models, sculpts, textures, rigs, animates, lights and renders through typed tools, 59 reviewed recipes for the hard parts, and offline guides that plan the work.
 
-![Midnight Observatory, a Cycles render with a copper-rimmed radio telescope and illuminated instrument platform](docs/images/observatory-render.jpg)
+<img src="docs/showcase/walk.gif" alt="A person in a red jumper walks along a wet pavement at night toward the camera, past lit shopfronts reflected in the road, glancing to the side" width="100%">
 
-[Reproduce the Midnight Observatory scene](examples/demos/04_midnight_observatory.py) · [More demos](docs/demos/README.md)
+> *"Build a wet city street at night with lit shopfronts and low fog. Put a person on the pavement, have them walk toward the camera and look around, and track back with them."*
 
-## Get started
+<table>
+<tr>
+<td width="50%" valign="top"><img src="docs/showcase/portrait.gif" alt="Head and shoulders of the same person: the eyes glance, the head follows and the eyelids blink" width="100%"></td>
+<td width="50%" valign="top"><img src="docs/showcase/jump.gif" alt="The person crouches, swings both arms, jumps forward and lands with bent knees" width="100%"></td>
+</tr>
+<tr>
+<td valign="top"><em>"Close up on the face while they stand and look around."</em></td>
+<td valign="top"><em>"Now a standing jump, a bit under a metre forward."</em></td>
+</tr>
+<tr>
+<td valign="top"><img src="docs/showcase/city_night.jpg" alt="A wet city street at night with lit shopfronts, street lamps, fog and a parked red car" width="100%"></td>
+<td valign="top"><img src="docs/showcase/still_life.jpg" alt="A green glass bottle, a blue glazed vase, a copper cup, a metal bowl and a brass ball on a wooden table" width="100%"></td>
+</tr>
+<tr>
+<td valign="top"><em>"Park a red car by the kerb and shoot the street from low down with a shallow depth of field."</em></td>
+<td valign="top"><em>"A still life on a walnut table: green glass, glazed blue, copper, old metal and polished brass, lit by a window."</em></td>
+</tr>
+</table>
 
-Install Python 3.10+ and Blender 3.6+. Clone the repository and run the commands from its root.
+Nothing here is downloaded or motion-captured. Recipes generate the street, the buildings, the fog, and the person with face, eyes, strand hair, clothes and gait; the car's model and the glass and metal materials are `bpy` code of the kind an assistant writes. Lighting is Cycles with the CC0 HDRIs that ship with Blender ([Poly Haven](https://polyhaven.com)). The quotes show the kind of request to make, not transcripts: [`scripts/render_showcase.py`](scripts/render_showcase.py) sends the MCP calls an assistant would send, so every picture can be reproduced and changed.
 
-On macOS or Linux, run setup and start your client.
+The person is a stylized figure, not a photoreal one. Lifelike skin, long hair and cloth that folds are not there yet, and detailed vehicles, plants and props are better [imported](docs/scenes.md#importing).
+
+## Install
+
+You need Python 3.10+ and Blender 3.6+. Clone the repository and run from its root:
 
 ```sh
-./scripts/setup.sh
-./scripts/start.sh codex
+./scripts/setup.sh           # virtual environment and the Blender add-on
+./scripts/start.sh claude    # or: codex, none (Blender only)
 ```
 
-Use `claude` for Claude Code or `none` to launch Blender by itself. Run `./scripts/stop.sh` to stop the launched Blender instance.
+On Windows, use `.\scripts\windows.ps1 Setup` and `.\scripts\windows.ps1 Start`. [Setup](docs/setup.md) covers manual install, client configuration, Docker and a second Blender window; the [compatibility matrix](docs/compatibility.md) lists the releases and platforms that CI exercises.
 
-For a second Blender window, give it its own port. Each port has its own PID and log files, and `stop.sh` stops only that one:
+## First request
 
-```bash
-BLENDER_MCP_PORT=9877 ./scripts/start.sh none
-BLENDER_MCP_PORT=9877 ./scripts/stop.sh
-```
-
-Each MCP server process talks to one port, so a client that drives both windows needs one server entry per port.
-
-On Windows, run setup, start, and status from PowerShell.
-
-```powershell
-.\scripts\windows.ps1 Setup
-.\scripts\windows.ps1 Start
-.\scripts\windows.ps1 Status
-```
-
-`Status` makes an authenticated `scene.get_info` call. Setup also writes `.venv/blender-mcp.json` for your client. See the [Windows client instructions](docs/setup.md#windows) for Claude Desktop, Codex, and alternative install paths.
-
-For manual install, client configuration, and Docker, see [Setup](docs/setup.md). Check the [compatibility matrix](docs/compatibility.md) for the releases and platforms exercised by CI.
-
-## Try it
-
-Confirm that **3D Viewport → N → MCP** shows the bridge listening, then ask your client:
+Check that **3D Viewport → N → MCP** shows the bridge listening, then ask your client:
 
 > Create a beveled copper cube on a dark plane. Set up a camera and a warm key light, render a preview, and save the scene to a new .blend file.
 
-Start with `blender_scene_get_info` to inspect the scene and `blender_status` to check the connection. Use `blender_scene_execute_batch` for ordered edits and `blender_project_save` to persist them. The [tool reference](docs/tools.md) includes a batch example, modifier settings, and project lifecycle details.
+For anything larger, the assistant starts with `blender_workflow`, which returns a staged plan and the guide sections and recipes for each stage.
 
-![The Midnight Observatory project open in Blender with the MCP Bridge panel visible](docs/images/observatory-viewport.jpg)
+## What it can do
 
-## Modeling guidance
+| Area | Highlights |
+|---|---|
+| Modeling | Sweeps, lofts, extrusions, booleans, bevels, remeshing ([mesh recipes](docs/mesh-recipes.md)) |
+| Sculpting | Brush strokes along curves, layers, surface displacement, shrinkwrap fitting ([sculpting](docs/sculpting.md)) |
+| Texturing | UV unwrap and checks, layered procedural materials, PBR texture sets, baking ([texturing](docs/texturing-recipes.md)) |
+| Characters | Humanoid bodies with faces, eyes that look and blink, strand hair, clothing and armor; walk, run, jump, idle, attack, hit and death animation with equipment sockets ([characters](docs/character-recipes.md)) |
+| Rigs | Humanoids, any mesh from joint positions, and vehicles whose wheels roll and steer ([rigs](docs/scenes.md#rigs)) |
+| Scenes | Streets, buildings, facade detail, weathering, street furniture, fog, HDRI and sky, lighting rigs ([scenes](docs/scenes.md)) |
+| Landscapes | Seeded terrain, slope-aware materials, scattering, palms, rocks, ocean, physical sky ([landscapes](docs/landscapes.md)) |
+| Sprites | Characters and props rendered into directional sprite frames with a fixed scale and anchor, then packed into a pixel-art atlas with a shared palette and engine-ready JSON ([sprites](docs/sprites.md)) |
+| Delivery | Stills and animations, glTF, FBX and OBJ import and export, LODs and budget checks ([game readiness](docs/game-readiness.md)) |
+| Asset production | Saved projects with shared materials, versioned templates and resumable batch builds ([pipelines](docs/pipelines.md)) |
+| Licensed assets | Opt-in search and verified download of CC0 HDRIs, PBR sets and models, with license and provenance kept ([acquisition](docs/acquisition.md)) |
 
-Packaged [guides and staged workflows](docs/knowledge.md) help a model choose a technique, such as lofted forms for a creature, layered rust on metal or softboxes for a product, and check each stage with diagnostics and rendered views. They work offline.
+## Documentation
 
-For shapes that stacked primitives cannot make well, [mesh modeling recipes](docs/mesh-recipes.md) sweep horns and limbs, loft loops, extrude hard-surface parts and run bevels and booleans with input checks.
-
-[Character recipes](docs/character-recipes.md) build an original humanoid base mesh in six presets, edit its proportions, rig and weight it, test it in poses and fit armor to it. [UV, baking and material recipes](docs/texturing-recipes.md) unwrap and inspect UVs, bake normal, AO and color maps, and build layered procedural materials with edge wear, dirt and painted masks. [Game readiness](docs/game-readiness.md) checks assets against mobile, PC and character budgets and makes LODs, and [sculpting through data](docs/sculpting.md) covers displacement, remeshing and template fitting. [Asset benchmarks](docs/benchmarks.md#asset-and-lighting-quality) measure the results.
-
-![Six humanoid presets built by humanoid-base-mesh](docs/images/humanoid-presets.png)
+- [Tools](docs/tools.md) and [recipes](docs/recipes.md): every tool and recipe with its arguments.
+- [Guides and workflows](docs/knowledge.md): the offline planning material the assistant reads.
+- [Demos](docs/demos/README.md): three worked sessions, from a still life to a headless animation.
+- [Benchmarks](docs/benchmarks.md): measured asset, lighting, scene and small-model results.
+- [Render memory and crash safety](docs/resource-safety.md): estimates, budgets, resumable frame renders and what happens when Blender is lost.
+- [Architecture](docs/architecture.md): how the server and the add-on fit together.
 
 ## Small-context clients
 
-By default the server advertises every tool. If that list does not fit your model's context window, start the server with `--profile compact`: it advertises 15 tools (5.9 KB of schemas instead of 66.8 KB), pages listings and bounds long responses, and the model finds and runs other actions on demand, at the cost of extra calls. A smaller list is not automatically better, and the full list has grown large: about 10,700 tokens for the model in our [small-model benchmark](docs/benchmarks.md), too big for an 8,192-token window. See [Tool profiles](docs/profiles.md) for client configurations.
+By default the server advertises every tool: 89.4 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
 
-## Policy and recovery
+## Security
 
-The add-on listens on loopback and authenticates requests using a private token. A shared policy file can restrict commands, paths, and execution budgets. Headless Blender requires explicit opt-in. Python scripts run with the permissions of the Blender process, so only enable script execution for trusted code.
-
-If a command times out after starting, inspect the scene before retrying a mutation. `blender_status` checks that Blender's main thread can answer. See [Policy and recovery](docs/policy.md) for setup, headless migration, timeouts, and error codes.
+The add-on listens on loopback and authenticates every request with a private token. A policy file can restrict commands, paths, network access and execution budgets, and headless Blender needs an explicit opt-in. Python scripts run with the permissions of the Blender process, so enable script execution only for code you trust. If a command times out after starting, inspect the scene before retrying a mutation. See [policy and recovery](docs/policy.md).
 
 ## Development
 
@@ -78,4 +89,4 @@ pytest
 BLENDER_MCP_INTEGRATION=1 pytest tests/integration --no-cov
 ```
 
-[Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [MIT license](LICENSE)
+[Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

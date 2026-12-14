@@ -51,6 +51,11 @@ class Recipe:
     def source(self) -> str:
         return self.path.read_text(encoding="utf-8")
 
+    @property
+    def reports_progress(self) -> bool:
+        """Whether the script reads _progress_file, the name a background job uses for per-step reports."""
+        return "_progress_file" in self.source()
+
     def arguments(self, supplied: dict[str, Any]) -> dict[str, Any]:
         """Validate arguments and fill in the manifest's defaults."""
         _require_finite(supplied)

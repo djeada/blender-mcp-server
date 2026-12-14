@@ -11,7 +11,12 @@ def create(params: dict) -> dict:
     cam_data = bpy.data.cameras.new(name)
     obj = bpy.data.objects.new(name, cam_data)
     bpy.context.scene.collection.objects.link(obj)
-    apply_camera_settings(cam_data, obj, params)
+    try:
+        apply_camera_settings(cam_data, obj, params)
+    except Exception:
+        bpy.data.objects.remove(obj)
+        bpy.data.cameras.remove(cam_data)
+        raise
     return _camera_result(cam_data, obj)
 
 
@@ -49,9 +54,46 @@ def apply_camera_settings(cam_data, obj, params: dict) -> None:
         cam_data.clip_end = clip_end
     if clip_start is not None and clip_end is not None and clip_start >= clip_end:
         raise ValueError("'clip_start' must be smaller than 'clip_end'")
+    apply_depth_of_field(cam_data, obj, params)
     apply_placement(obj, params)
     if params.get("set_active"):
         bpy.context.scene.camera = obj
+
+
+def apply_depth_of_field(cam_data, obj, params: dict) -> None:
+    """Any focus or aperture setting turns depth of field on, unless depth_of_field=false."""
+    enabled = params.get("depth_of_field")
+    given = [key for key in ("f_stop", "focus_distance", "focus_object") if params.get(key) is not None]
+    if enabled is False and given:
+        raise ValueError(f"{', '.join(given)} needs depth of field; remove depth_of_field=false")
+    if enabled is None and not given:
+        return
+    if params.get("focus_distance") is not None and params.get("focus_object") is not None:
+        raise ValueError("Provide 'focus_distance' or 'focus_object', not both")
+    dof = cam_data.dof
+    if params.get("focus_object") is not None:
+        target = bpy.data.objects.get(params["focus_object"])
+        if target is None or target is obj:
+            raise ValueError("'focus_object' must name another existing object")
+        dof.focus_object = target
+    elif params.get("focus_distance") is not None:
+        dof.focus_object = None  # a focus object overrides the distance
+        dof.focus_distance = params["focus_distance"]
+    if params.get("f_stop") is not None:
+        dof.aperture_fstop = params["f_stop"]
+    dof.use_dof = enabled is not False
+
+
+def _depth_of_field(cam_data) -> dict | None:
+    dof = cam_data.dof
+    if not dof.use_dof:
+        return None
+    info: dict = {"f_stop": round(dof.aperture_fstop, 4)}
+    if dof.focus_object is not None:
+        info["focus_object"] = dof.focus_object.name
+    else:
+        info["focus_distance"] = round(dof.focus_distance, 4)
+    return info
 
 
 def _camera_result(cam_data, obj) -> dict:
@@ -64,5 +106,6 @@ def _camera_result(cam_data, obj) -> dict:
         "ortho_scale": cam_data.ortho_scale,
         "clip_start": cam_data.clip_start,
         "clip_end": cam_data.clip_end,
+        "depth_of_field": _depth_of_field(cam_data),
         "active": bpy.context.scene.camera is obj,
     }

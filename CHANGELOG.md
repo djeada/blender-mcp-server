@@ -7,29 +7,182 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-- `humanoid-rig` distance weights keep the back of the skull on the head bone.
-- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
-  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
-  The same arguments therefore give a different shape than before.
-- `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
-  checked too (up to 200,000 moved faces).
-- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
-  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
-- `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
-- `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
-  fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
-- `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
-  chin follow the head instead of the neck.
-- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
-- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
-  timeout on Blender 3.6.
-- `blender_project_save` reports `dirty: false` after a successful save.
-- A failed script reports the exception message and line number to the caller; the status report and add-on panel
-  leave the message out.
-- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
+## [0.4.1] — 2026-12-14
+
+0.4.0 was withdrawn after bugs were found in it. This release contains everything that was in 0.4.0 and everything
+added since, listed here and in the 0.4.0 section below.
 
 ### Added
+- Epic #106, the gaps found building a tropical island scene.
+- `blender_scene_query` (#108): read-only questions about a scene, answered without a script: ground height and slope
+  at points, distance to shore, rays, bounds, clearance between objects, camera projection, frame coverage and what
+  is visible or occluded. Bounded, with the numbers a script would have computed by hand.
+- Placement at named positions (#109): `scatter-on-surface` takes `placements`, an exact list of positions with
+  rotation, scale and the source to use, instead of a random scatter.
+- Resource safety (#110): render memory is estimated before a render starts (`memory_budget_mb`, `transport: "auto"`),
+  headless runs have a memory cap, progress and cancellation, and `render-frames` renders long ranges in resumable
+  parts. See `docs/resource-safety.md`. `blender_status` also reports GPU video memory (NVIDIA through
+  `nvidia-smi`, AMD through `/sys`) and warns when little is left. `blender_python_exec` on the headless transport takes
+  `max_memory_mb`, a kernel-enforced limit for that one call through a systemd scope (the smaller of it and
+  `BLENDER_MCP_HEADLESS_MEMORY_MB` applies; refused, not ignored, where it cannot be applied). The full tool list grows by
+  134 bytes to 89.4 KB.
+- `camera-flight` recipe (#111): keyed camera paths through named points with ease, banking, look-at targets and a
+  preview, checked against the scene so the camera does not pass through objects. The preview contact sheet comes
+  back as a picture the client sees (or a file with `path`).
+- `sprite-render` and `sprite-atlas` recipes (#70, #71): directional sprite frames from a rig (1, 4 or 8 views, one
+  fixed orthographic scale, canvas and ground anchor, a manifest and checks for empty, clipped and drifting frames),
+  then an atlas with downscaling, hard alpha, one shared palette, ordered dithering, outline, trim and a verified
+  grid layout, written as a PNG and JSON for engines, and an animated PNG preview of a clip (`preview.animation`: every
+  direction side by side, at the clip's rate). Same scene, same bytes. See `docs/sprites.md`, which includes a Godot import
+  example; the tests run that exact code in Godot 4.7.2 and compare every rebuilt frame with the rendered one. The
+  `animated-sprite` pipeline example builds a rigged humanoid's walk into a four-direction atlas with that preview.
+- Game animation assets (#72): `animation-clips` lists an armature's actions as clips (range, rate, loop flag,
+  root-motion bone, events, source and license), sets those, plays a clip, and exports it to a JSON file that imports
+  on another rig through a bone map (every key keeps its value, interpolation and handles, on Blender 3.6 through
+  5.1). `animation-check` plays a clip and measures the jump where it loops, how far planted feet slide for a travel
+  speed (and the speed that plants them best) and root-motion drift. `humanoid-retarget` compares two skeletons (bone
+  partners, recognised by naming scheme: this project's, Mixamo, the Unreal mannequin and Rigify's human metarig, which
+  the suite checks against the one Blender generates; rest directions, size, humanoid bones with no partner) and carries a clip from one onto the other with
+  rest pose, bone roll and scale handled explicitly: a T-posed source drives an A-posed target, and a smaller body
+  gets its hips and root travel scaled. `humanoid-sockets` adds hand, head and back socket bones to a humanoid and
+  attaches equipment that follows every pose, and survives glTF export as child nodes. `humanoid-motion` gains
+  `attack`, `hit` and `death` (the feet planted, the skin kept above the floor), and every motion now comes with its
+  rate, source, license, loop flag, root-motion bone and events (`footstep`, `takeoff`, `land`, `impact`). Clips are
+  pipeline resources (`kind: "clip"`, an `animation-clips` export pinned by content), so a template can play one on
+  its own character and the sprite recipes render it; skeletons were already a resource kind. See `docs/sprites.md`.
+- `blender_render_settings`, `blender_light_link` and `blender_driver` (#112): sampling, light paths, film, motion blur
+  and compute devices, each checked against Blender's range before anything is set; light and shadow linking with its
+  own collections; and drivers from validated expressions of the frame, variables and listed math functions. Version
+  differences are in `docs/compatibility.md`.
+- `blender_reference_set` and `blender_reference_compare` (#113): attach a reference picture to a camera, save named
+  regions with the project, and measure a render against the reference per region (luminance and colour ratios,
+  histogram distance, side-by-side, overlay and edge pictures). The island workflow's `review` stage uses them.
+- Recipes own their output (#114): `cloud-layer`, `terrain`, `ocean-surface`, `vegetation`, `rock-variants`,
+  `sky-weather`, `scatter-on-surface` and `terrain-material` take `on_exists` (`error` or `replace`). A rerun
+  removes only its own unedited output and refuses an object somebody edited.
+- Ground-level clouds and a baked sky (#115): `cloud-layer` `style: "cumulus"` makes separate heaps with flat bases, a
+  bluish underside and clear sky between them, and `camera` checks the result with a small transparent render and says
+  whether it reads as heaps, a flat block, a thin band or an overcast sheet. `sky-bake` renders the sky and chosen
+  objects once to an equirectangular EXR and shows it to camera rays (`blender_world_set` `camera_background_image`),
+  so an animation stops paying for volumes every frame: 26.5 s against 6.4 s per frame in the benchmark in
+  `docs/benchmarks.md`, reproduced by `scripts/sky_bake_benchmark.py`.
+- A journal of recipe runs and scripts (#116): an append-only JSON Lines file next to the saved project records recipe
+  runs (version, source hash, arguments, seed, result hashes), scripts by path and SHA-256, renders and saves. Nothing
+  is written while the project is unsaved, secrets and inline code are never stored, and `blender_journal_get` pages it
+  or exports a manifest. `blender_journal_replay` rebuilds the scene in headless Blender from an empty file or a base
+  `.blend`, runs only what the journal names, and stops at the first entry that fails or returns other hashes. See
+  `docs/tools.md`.
+- `humanoid-motion` recipe: a walk, run, jump or idle keyed on a humanoid rig from measured gait. The hips are placed
+  so the lower foot always touches the ground; with `travel` the root advances by what the planted foot covers, so
+  feet do not slide. Arms swing against the legs, the chest turns against the hips, the eyes glance, the head follows
+  and the lids blink. A jump stays in the air for as long as gravity allows for its height.
+- `humanoid-hair` recipe: strand hair as a Curves object, 40,000 strands inside a natural hairline, laid away from a
+  whorl and gathered in tufts, as a crop, a buzz cut or swept back. It follows the head bone.
+- `humanoid-clothing` recipe: T-shirt, long-sleeved shirt, trousers, shorts and shoes made from the
+  body's own surface with its bone weights, so a garment bends exactly as the body does. Hems are straight, and a
+  Mask modifier hides the skin underneath.
+- `sculpt-stroke` takes `curve` (a smooth curve through the path's points) and `taper` (radius multipliers along
+  the path, for strokes that start or end narrow).
+- `scripts/render_showcase.py walk`, `portrait` and `jump` render the new README animations.
+
+- Asset pipelines (#66-#69): a project directory with a SQLite registry of resources, art-direction profiles,
+  versioned templates, assets and runs. Templates mandate materials and textures by version and hash, lock settings,
+  record overrides and compile to a checked build plan of reviewed recipes, typed actions, quality gates and review
+  checkpoints. Builds run in headless Blender, resume after a failure or restart, publish outputs with a provenance
+  manifest, and rebuild only what changed. Three tools, `blender_pipeline_project`, `blender_pipeline_library` and
+  `blender_pipeline_run`, in a new `pipeline` group. See `docs/pipelines.md`.
+- Staged environment workflows for streets, landscapes, coasts and tropical islands, with early camera and light
+  tests, saved review checkpoints and four offline environment guides (#93).
+
+- Landscape recipes (#94-#97): `terrain` (seeded island, coast, hills, mountains or a heightmap, with `elevation`, `slope` and
+  `shore_distance` attributes), `terrain-material` (sand, soil, grass and rock by slope, elevation and shore distance),
+  `scatter-on-surface` (raycast placement of weighted species with slope, water, mask, exclusion and spacing rules),
+  `ocean-surface` (Ocean modifier water to the horizon with measured depth, shore distance and foam), `vegetation` (palm,
+  bush, fern and grass at three levels of detail) and `rock-variants`. Three guides, `terrain-modeling`,
+  `ecosystem-scattering` and `ocean-shoreline`, and the island, coast and landscape workflows use them. See
+  `docs/landscapes.md`. `scripts/render_showcase.py island` renders the new showcase picture.
+- Street detail recipes (#98): `facade-detail` (balconies, doors, blade signs, roof equipment, back and side walls,
+  window interiors, by style and seed), `place-decals` (cracks, patches, stains, puddles, manholes, drains and curb
+  wear aligned to the surface, with layered heights against z-fighting, tone chosen from the surface and wetness kept
+  apart from darkening) and `street-furniture` (collision-free furniture and anchors for imported cars and people).
+  `building` and `street-block` now record `mcp_building` and `mcp_street` layouts; their defaults and geometry are
+  unchanged. `scripts/render_showcase.py street_detail` renders the new picture.
+- Sky and weather recipes (#99): `sky-weather` (clear midday, hazy, golden hour and overcast presets; one sun counted
+  once as a lamp or the sky's disc; exposure; capability report across Blender 3.6 to 5; a haze density for
+  `fog-volume`) and `cloud-layer` (a bounded volume or an alpha sheet). The `sky-weather` guide and the outdoor
+  workflows' lighting and atmosphere stages use them.
+- Licensed asset acquisition (#100): the `find` and `acquire` actions of `blender_pipeline_library` search Poly Haven
+  or an offline manifest and register a downloaded HDRI, PBR set or single-file model as a project resource with its
+  license, authors and source. The network is off until the policy sets `allow_network`; `allowed_licenses` (CC0 by
+  default), `network_hosts`, `max_download_bytes` and `download_timeout` bound it. Downloads are https-only, checked
+  against published hashes and size budgets, and archives are refused for path traversal, links and bombs. Nothing
+  executable or `.blend` is acquired. See `docs/acquisition.md`.
+- Scene benchmarks (#101): three versioned briefs (`street-day`, `street-night-wet`, `tropical-island`) with fixed
+  cameras, real-world scale, look and budgets, in `scripts/asset_benchmark.py` with `scripts/scene_benchmark.py`.
+  Scripted baseline and enhanced runs are staged with previews, rendered from the fixed camera, measured (budgets,
+  ground contact, shore alignment, materials, UVs, camera coverage, scale, exposure and clipping), rebuilt to prove
+  reproducibility, and stored as manifests with hashes instead of `.blend` files. A visual review is kept apart from the
+  objective score and may be `unreviewed`; the committed reviews are by a vision model and say so. The autonomous
+  `model` mode accepts scene briefs, but no autonomous scene result is committed. See `docs/benchmarks.md`.
+
+### Changed
+- The anatomical `humanoid-base-mesh` has a rebuilt figure: a head built as one egg (the hull of skull, brow,
+  cheekbones, jaw corners and chin) with the eyes at half its height, about seven and a half heads to the body,
+  wider shoulders, a trunk that ends below the hip joints, fuller arms, a rib cage and waist with a side profile, larger
+  pectorals and glutes, collarbones, kneecaps, calf heads and ankle bones, a nose with wings and nostrils, lips with a
+  clean seam, ears that lie close to the head, and open eyelids around an eyeball surface. The head is remeshed on a
+  grid 1.7 times finer than the body's, so the face holds at every `detail`; faces grow by about a fifth. The
+  `eye.L/R` landmarks are now the eyeball centres, and a `lips` attribute marks the lips.
+- `face-parts` makes two eyeballs that turn (`<prefix>_Eye.L/.R`, replacing `_Eyes` and `_Irises`) with a
+  material that draws pupil, iris and white, optional `lids` that blink, `lashes` that frame the eye, and brows of
+  fine strands instead of a tube.
+- `layered-material`: the `skin` preset is less glossy, has finer pores and colours the lips; a base `color` given
+  without a `color_variation` now recolors the preset's variation instead of keeping the preset's hue.
+- The README is rewritten: it leads with a person walking a night street, a portrait, a jump and two stills, and is
+  about half as long. The setup details, the rig animations and the guidance text moved to the pages under `docs/`.
+- The README links images and pages by relative path, so it reads right on every branch and fork;
+  `hatch-fancy-pypi-readme` points the copy published to PyPI at the repository.
+- The tool lists are now 5.9 KB (compact, unchanged), 72.9 KB (standard, 76 tools) and 89.4 KB (full, 91 tools). The
+  eight tools below cost about 15 KB; the compact profile reaches them through `blender_capability_search`. The limits in
+  `tests/context_budgets.json` were raised to match, and `recipe_card` to 4,400 bytes and `workflow_stage` to 950: the island
+  recipes carry `on_exists`, many options and an output record, and the island `review` stage names the two reference tools.
+- `blender_world_set` takes `camera_background_image` and `camera_background_rotation`; `blender_world_get` reports them.
+- `cloud-layer` takes `style`, `base_tint` and `camera`; `scatter-on-surface` takes `placements`; the recipes that make
+  objects take `on_exists` (see Added).
+- The policy's `allowed_commands` also takes `journal.read` and `journal.replay`.
+- `blender_render_still`, `blender_render_animation` and `blender_python_exec` check an estimate first and can refuse
+  (see Added: resource safety).
+- The `pipeline.step` command accepts `report_failure` and per-operation `expect`, used by the journal replay.
+- The policy's `allowed_commands` also takes `pipeline.read`, `pipeline.write` and `pipeline.run`.
+- The policy file accepts `allow_network`, `network_hosts`, `allowed_licenses`, `max_download_bytes` and
+  `download_timeout`, and `blender_status` reports them.
+
+### Fixed
+- `blender_workflow` no longer sends a brief that names several domains to the wrong workflow, and a later call with a
+  complete-scene brief re-routes to the scene workflow (#107).
+- Whole-scene briefs select the scene workflow even when they mention modeling, textures and lighting (#92).
+- `humanoid-base-mesh` (anatomical): a limb pointing nearly straight down had the width and depth of its muscle
+  volumes swapped, which could weld heavy thighs together.
+
+### Removed
+- Unused constants and parameters in the add-on, the acquisition and pipeline packages and a benchmark script.
+
+## 0.4.0 — 2026-12-07 (withdrawn)
+
+Everything below is part of 0.4.1.
+
+### Added
+- Whole scenes: `blender_workflow` has a `scene` domain whose plans run from layout to the final render, with a
+  city street plan, a rigging plan for existing models, and `atmosphere` and `scene-building` guides.
+- Fog: the `fog-volume` recipe, volume nodes in `blender_shader_graph_edit`, and an `atmosphere` section in
+  `blender_lighting_inspect`.
+- `blender_import_file` imports local glTF, FBX, OBJ and USD files and appends from `.blend`. The tool lists are now
+  5.9 KB (compact), 61.2 KB (standard) and 69.4 KB (full).
+- `blender_render_still` and `blender_render_animation` take `samples`, `denoise` and `device`; the camera tools
+  take `depth_of_field`, `f_stop`, `focus_distance` and `focus_object`.
+- City recipes: `street-block`, `building` and `place-instances`.
+- Rigging recipes: `armature-rig` binds any mesh to a skeleton from joint positions, `wheel-rig` drives vehicle
+  wheels, and `humanoid-rig` takes `fingers` for anatomical bodies, which now store finger landmarks.
 - `humanoid-joints` recipe: places joints at given positions, for example to match a reference, and bends
   the mesh and landmarks to follow.
 - `humanoid-base-mesh` takes `body="anatomical"`: a dense muscled body with fingers, toes and a face for sculpting
@@ -67,8 +220,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `scripts/asset_benchmark.py` with eleven asset and lighting briefs, a result schema, a deterministic rubric that
   CI checks, and committed baseline and enhanced results. See `docs/benchmarks.md`.
 - Recipe scripts get `mcp_output_path`, which checks a file path against the configured output roots.
+- A README showcase of stills and rig animations made through the MCP server, reproducible with
+  `scripts/render_showcase.py`.
 
 ### Changed
+- `blender_world_set` leaves a world's volume in place instead of treating it as a custom setup.
 - The tool list grew to 66.4 KB in the full profile (compact: 5.9 KB).
 - Tools and batch steps reject unknown parameter names, listing the valid ones, instead of running with defaults.
 - `blender_python_exec`, async script jobs and recipes each record an undo step, so undo no longer rolls back past
@@ -76,6 +232,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `armor-piece` parents pieces to an unrigged figure and reports their `parent` and `centers`.
 
 ### Fixed
+- `humanoid-rig` distance weights keep the back of the skull on the head bone.
+- `humanoid-base-mesh` anatomical bodies need less cleanup: a flat chest instead of rounded pouches, smoother
+  limbs, buttocks and shoulders, a neck that leaves the chin clear, and a face with lids, nose, lips and ears.
+  The same arguments therefore give a different shape than before.
+- `sculpt-stroke` checks for new self-intersections around the faces it moved, so meshes over 50,000 faces are
+  checked too (up to 200,000 moved faces).
+- `blender_view_capture` takes `focus` to frame a region and `reference` to blend a picture over the views. The tool
+  list grew to 66.8 KB in the full profile (compact: 5.9 KB).
+- `armor-piece` takes `level` and `width` for a belt, to set where it sits and how tall the band is.
+- `humanoid-rig` with `ik=true` no longer moves the rest pose: the pole angle follows each limb's bones, where a
+  fixed angle turned both legs 180 degrees and turned arms with off-axis elbows.
+- `humanoid-rig` distance weights follow the surface: fingers beside a thigh stay with the arm, and the face and
+  chin follow the head instead of the neck.
+- `rig-pose-test` accepts meshes up to 500,000 vertices (was 100,000), measuring them with array maths.
+- `humanoid-base-mesh` anatomical bodies build several times faster, so they no longer exceed the 30 s script
+  timeout on Blender 3.6.
+- `blender_project_save` reports `dirty: false` after a successful save.
+- A failed script reports the exception message and line number to the caller; the status report and add-on panel
+  leave the message out.
+- `scripts/start.sh` and `stop.sh` keep PID, log and client config files per bridge port.
 - `deform-region`, `surface-displace` and `shrinkwrap-fit` measure from the visible shape-key mix by default
   (`source="basis"` for the old behaviour) and no longer count other shape keys twice.
 - `voxel-remesh` enforces `max_faces` on the real result, not only on its estimate.
@@ -317,7 +493,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Architecture documentation and Python execution design spec.
 - Unit tests for MCP server and add-on (mocked `bpy`).
 
-[Unreleased]: https://github.com/djeada/blender-mcp-server/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/djeada/blender-mcp-server/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/djeada/blender-mcp-server/compare/v0.3.0...v0.4.1
 [0.3.0]: https://github.com/djeada/blender-mcp-server/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/djeada/blender-mcp-server/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/djeada/blender-mcp-server/compare/v0.1.2...v0.1.3

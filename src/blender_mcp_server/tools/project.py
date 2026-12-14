@@ -2,7 +2,8 @@
 
 from mcp.server.fastmcp import Context
 
-from blender_mcp_server.app import Transport, bridge_result, headless_executor, mcp
+from blender_mcp_server import journal
+from blender_mcp_server.app import Transport, bridge_result, get_connection, headless_executor, mcp
 
 
 @mcp.tool(
@@ -30,12 +31,20 @@ async def project_save(
     if transport == "headless":
         executor = await headless_executor(ctx, "project.save")
         return {"result": await executor.execute_command("project.save", params, blend_file=blend_file)}
-    return {"result": await bridge_result(ctx, "project.save", **params)}
+    result = await bridge_result(ctx, "project.save", **params)
+    # The first save is what lets entries made while the project was unsaved join its journal.
+    await journal.record(get_connection(ctx), journal.project_entry("save", result.get("filepath")))
+    return {"result": result}
 
 
 @mcp.tool(name="blender_project_open", description="Open an existing .blend project. Confirm before discarding edits.")
 async def project_open(ctx: Context, filepath: str, discard_changes: bool = False) -> dict:
-    return {"result": await bridge_result(ctx, "project.open", filepath=filepath, discard_changes=discard_changes)}
+    result = await bridge_result(ctx, "project.open", filepath=filepath, discard_changes=discard_changes)
+    # Entries made before are about another scene; this project's own journal carries on.
+    await journal.record(
+        get_connection(ctx), journal.project_entry("open", result.get("filepath")), forget_unsaved=True
+    )
+    return {"result": result}
 
 
 @mcp.tool(name="blender_project_revert", description="Reload the active .blend file and discard unsaved edits.")

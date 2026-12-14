@@ -159,6 +159,110 @@ class PageParams(BridgeParams):
     }
 
 
+class SceneQueryParams(BridgeParams):
+    fields = {
+        "operation": field("str", required=True),
+        "points": field("list", allow_none=True),
+        "objects": field("list", allow_none=True),
+        "surfaces": field("list", allow_none=True),
+        "camera": field("str", allow_none=True),
+        "water_level": field("float", allow_none=True),
+        "water": field("str", allow_none=True),
+        "attributes": field("list", allow_none=True),
+        "occlusion": field("bool", False),
+        "anchor": field("str", allow_none=True),
+        "margin": field("float", 0.0, ge=0),
+        "step": field("float", allow_none=True, gt=0),
+        "mesh": field("bool", False),
+        "resolution": field("list", allow_none=True),
+        "engine": field("str", allow_none=True),
+        **PageParams.fields,
+    }
+
+
+class RenderSettingsGetParams(BridgeParams):
+    fields = {"groups": field("list", allow_none=True), "ranges": field("bool", False)}
+
+
+class RenderSettingsSetParams(BridgeParams):
+    fields = {"settings": field("dict", required=True)}
+
+
+class RenderDevicesParams(BridgeParams):
+    fields = {"device_type": field("str", allow_none=True), "enable": field("list", allow_none=True)}
+
+
+class LightLinkGetParams(BridgeParams):
+    fields = {"light": field("str", allow_none=True), **PageParams.fields}
+
+
+class LightLinkSetParams(BridgeParams):
+    fields = {
+        "operation": field("str", required=True),
+        "light": field("str", required=True),
+        "receivers": field("list", allow_none=True),
+        "blockers": field("list", allow_none=True),
+        "replace": field("bool", False),
+    }
+
+
+class DriverListParams(BridgeParams):
+    fields = {"name": field("str", allow_none=True), "id_type": field("str", allow_none=True), **PageParams.fields}
+
+
+class DriverEditParams(BridgeParams):
+    fields = {
+        "operation": field("str", required=True),
+        "id_type": field("str", required=True),
+        "name": field("str", required=True),
+        "path": field("str", required=True),
+        "index": field("int", allow_none=True, ge=0),
+        "expression": field("str", allow_none=True),
+        "variables": field("list", allow_none=True),
+        "replace": field("bool", False),
+    }
+
+
+class ReferenceListParams(BridgeParams):
+    fields = {"camera": field("str", allow_none=True)}
+
+
+class ReferenceSetParams(BridgeParams):
+    fields = {
+        "operation": field("str", required=True),
+        "camera": field("str", allow_none=True),
+        "filepath": field("str", allow_none=True),
+        "opacity": field("float", 0.5, ge=0, le=1),
+        "scale": field("float", 1.0, ge=0.1, le=4),
+        "offset": field("number_list", allow_none=True, min_length=2, max_length=2),
+        "display": field("str", "FRONT"),
+        "frame": field("str", "FIT"),
+        "name": field("str", allow_none=True),
+        "regions": field("list", allow_none=True),
+        "replace": field("bool", False),
+    }
+
+
+class ReferenceCompareParams(BridgeParams):
+    fields = {
+        "render": field("str", allow_none=True),
+        "camera": field("str", allow_none=True),
+        "reference": field("str", allow_none=True),
+        "regions": field("list", allow_none=True),
+        "region_set": field("str", allow_none=True),
+        "fit": field("str", "stretch"),
+        "resolution": field("int", 512, ge=64, le=1024),
+        "samples": field("int", allow_none=True, gt=0),
+        "images": field("list", allow_none=True),
+        "opacity": field("float", 0.5, ge=0, le=1),
+        "image_size": field("int", 512, ge=128, le=1024),
+        "draw_regions": field("bool", True),
+        "save_directory": field("str", allow_none=True),
+        "include_images": field("bool", True),
+        "max_bytes": field("int", 4_000_000, ge=10_000, le=5_000_000),
+    }
+
+
 class ObjectGetTransformParams(BridgeParams):
     fields = {"name": field("str", required=True)}
 
@@ -240,6 +344,9 @@ class RenderStillParams(BridgeParams):
         "resolution_x": field("int", allow_none=True, gt=0),
         "resolution_y": field("int", allow_none=True, gt=0),
         "engine": field("str", allow_none=True),
+        "samples": field("int", allow_none=True, gt=0),
+        "denoise": field("bool", allow_none=True),
+        "device": field("str", allow_none=True),
     }
 
 
@@ -249,6 +356,19 @@ class RenderAnimationParams(BridgeParams):
         "frame_start": field("int", allow_none=True),
         "frame_end": field("int", allow_none=True),
         "engine": field("str", allow_none=True),
+        "samples": field("int", allow_none=True, gt=0),
+        "denoise": field("bool", allow_none=True),
+        "device": field("str", allow_none=True),
+    }
+
+
+class ImportFileParams(BridgeParams):
+    fields = {
+        "filepath": field("str", required=True),
+        "collection": field("str", allow_none=True),
+        "names": field("list", allow_none=True),
+        "location": field("number_list", allow_none=True, min_length=3, max_length=3),
+        "scale": field("float", allow_none=True, gt=0),
     }
 
 
@@ -281,6 +401,10 @@ class CameraCreateParams(BridgeParams):
         "clip_start": field("float", allow_none=True, gt=0),
         "clip_end": field("float", allow_none=True, gt=0),
         "set_active": field("bool", False),
+        "depth_of_field": field("bool", allow_none=True),
+        "f_stop": field("float", allow_none=True, gt=0),
+        "focus_distance": field("float", allow_none=True, gt=0),
+        "focus_object": field("str", allow_none=True),
     }
 
 
@@ -296,6 +420,10 @@ class CameraUpdateParams(BridgeParams):
         "clip_start": field("float", allow_none=True, gt=0),
         "clip_end": field("float", allow_none=True, gt=0),
         "set_active": field("bool", False),
+        "depth_of_field": field("bool", allow_none=True),
+        "f_stop": field("float", allow_none=True, gt=0),
+        "focus_distance": field("float", allow_none=True, gt=0),
+        "focus_object": field("str", allow_none=True),
     }
 
 
@@ -522,6 +650,8 @@ class WorldSetParams(BridgeParams):
         "sun_disc": field("bool", allow_none=True),
         "turbidity": field("float", allow_none=True),
         "camera_background": field("number_list", allow_none=True, min_length=3, max_length=3),
+        "camera_background_image": field("str", allow_none=True),
+        "camera_background_rotation": field("float", allow_none=True, ge=-360, le=360),
         "clear_camera_background": field("bool", False),
         "on_conflict": field("str", "error"),
     }

@@ -76,6 +76,7 @@ LEGACY_TOOLS = [
     "project_get_info",
     "project_open",
     "project_revert",
+    "import_file",
     "project_save",
     "python_exec",
     "python_exec_async",
@@ -108,9 +109,20 @@ LEGACY_TOOLS = [
     "scene_execute_batch",
     "scene_get_info",
     "scene_list_objects",
+    "scene_query",
+    "render_settings",
+    "light_link",
+    "driver",
+    "reference_set",
+    "reference_compare",
+    "journal_get",
+    "journal_replay",
     "status",
     "timeline_get",
     "timeline_set",
+    "pipeline_project",
+    "pipeline_library",
+    "pipeline_run",
 ]
 
 

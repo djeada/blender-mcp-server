@@ -8,9 +8,21 @@ Object, material, collection, keyframe and job listings accept `limit` and `offs
 
 `blender_recipe_search`, `blender_recipe_get` and `blender_recipe_run` run reviewed scripts by ID. See [Recipe catalog](recipes.md).
 
+`blender_journal_get` reads the project's journal of those runs and `blender_journal_replay` rebuilds a scene from it. See [Journal and replay](#journal-and-replay).
+
 ### Modeling Knowledge
 
 `blender_workflow`, `blender_guide_search` and `blender_guide_get` give staged modeling, surfacing and lighting plans and short technique guides offline. See [Modeling knowledge](knowledge.md).
+
+### Asset Pipelines
+
+| Tool | Description |
+|---|---|
+| `blender_pipeline_project` | Create (`init`), inspect, back up, export and import an asset project |
+| `blender_pipeline_library` | Versioned resources, profiles, templates and assets; verify, impact and contact sheets; `find` and `acquire` licensed HDRIs, PBR sets and models ([acquisition](acquisition.md)) |
+| `blender_pipeline_run` | Plan, start, review, resume, cancel and rebuild headless builds |
+
+See [Asset pipelines](pipelines.md) and [Acquiring licensed assets](acquisition.md).
 
 ### Scene Inspection
 
@@ -20,6 +32,26 @@ Object, material, collection, keyframe and job listings accept `limit` and `offs
 | `blender_scene_list_objects` | List objects with stable name sorting, optional filters (`type`, `name` substring, `collection`, `visibility`) and pagination (`limit`, `offset`); returns total matches |
 | `blender_object_get_transform` | Get position, rotation, and scale of an object by name |
 | `blender_object_get_hierarchy` | Parent/child hierarchy tree (full scene or subtree), optionally limited by `max_nodes` and `max_depth`, with `offset` paging the top level |
+
+### Scene queries
+
+`blender_scene_query` answers bounded, read-only questions that otherwise need a script. It never changes the scene, the selection or the active object, it reads evaluated objects (so modifiers and displacement count), and the same arguments give the same numbers, rounded to four decimals. It also runs in ordered batches (as `scene.query`) and, in the compact profile, through `blender_capability_describe`, as one action with an `operation`.
+
+| `operation` | Arguments | Returns |
+|---|---|---|
+| `surface_sample` | `points`: up to 2,000 `[x, y]`; `surfaces`: mesh objects; optional `water_level` or `water` (an object), `attributes` | Per point the first surface hit from above: `z`, face `normal`, `slope_degrees`, and `hit: false` off the surface. With a water level, `distance_to_water`: horizontal distance to the waterline, positive on land and negative under water, `null` if the surface never meets the level. `attributes` such as `elevation` or `color.g` are interpolated from per-vertex values. The level defaults to the sea level in a terrain's `mcp_terrain` record. With several surfaces the highest hit wins and the row names it |
+| `project` | `points`: `[x, y, z]`, and/or `objects` (names or collections, sorted by name); optional `camera` (default: the active one), `anchor` (`origin`, `center` or `base`), `occlusion` | `x` and `y` from the top left of the frame (0 to 1), `depth` in metres along the view axis, `inside` for the anchor, and for objects the projected `bounds` `[x0, y0, x1, y1]` with `overlaps` (any part in the frame), or `partly_behind`. With `occlusion`, whether another object is hit first (`occluded`, `occluder`) |
+| `clearance` | `points`: a path of 2 to 2,000 `[x, y, z]` vertices; `objects`, `surfaces` and/or `water_level` or `water`; `margin`, `step`, `mesh` | `min_distance` to the nearest object and where (`path_index`: vertex number plus the fraction along the next leg, so 3.5 is halfway between vertices 3 and 4), `closest` offenders, then per surface `min_height` (above the ground under the path) and `min_distance` (3D), and the water's `min_height`. A `margin` adds `violations`: everything nearer than that |
+| `bounds` | `objects`: names or collections | Per name its world `min`, `max`, `size`, `center` and object count, and the `combined` box. An instanced collection counts as the instanced geometry |
+| `render_memory` | optional `resolution` `[width, height]` and `engine` | A rough estimate of the memory a render needs on top of what the process holds: `triangles` (subdivision at render level), `instances`, `images`, `volumes`, the three `largest` objects with their `render_factor`, `parts_mb`, `needed_mb`, `process_mb`, `predicted_peak_mb` and `available_mb`. See [render memory](resource-safety.md) |
+
+Distances to objects use their bounding boxes by default, which are a lower bound and 0 inside the box. `mesh=true` measures the evaluated surface instead (from each path sample, not from inside) for the nearest meshes, up to 300, and says how many it measured. The path is sampled every `step` metres (default 0.25), widened when the path and obstacles would make more than 20,000 samples or 60 million box distances, and the reply states the `step` used, so a minimum can overestimate by at most half of it. `limit` and `offset` page `samples`, `items` and `closest`, as in other listings.
+
+```text
+blender_scene_query operation="surface_sample" surfaces=["Terrain"] points=[[12, -4], [30, 9]] attributes=["shore_distance"]
+blender_scene_query operation="project" objects=["Palms"] camera="Cam" occlusion=true limit=20
+blender_scene_query operation="clearance" points=[[0, -40, 6], [0, 0, 5], [30, 40, 9]] objects=["Scatter"] surfaces=["Terrain"] water_level=0 margin=1.5
+```
 
 ### Mesh Diagnostics
 
@@ -64,6 +96,7 @@ Lists of material slots, vertex groups, modifiers and regions stop at 64 entries
 | `blender_object_rename` | Rename an object (returns the canonical name after collision handling) |
 | `blender_object_parent` | Parent an object; `keep_transform=true` preserves the world transform. Self/descendant parenting is refused |
 | `blender_object_unparent` | Clear an object's parent; `keep_transform=true` bakes the world transform first |
+| `blender_import_file` | Import a local `.glb`, `.gltf`, `.fbx`, `.obj` or `.usd*` file, or append from `.blend`; see [importing](scenes.md#importing) |
 
 ### Timeline & Animation
 
@@ -74,6 +107,7 @@ Lists of material slots, vertex groups, modifiers and regions stop at 64 entries
 | `blender_keyframe_add` | Insert a keyframe on `location`, `rotation` (degrees) or `scale`, optionally setting its value and interpolation (`BEZIER`, `LINEAR`, `CONSTANT`); reports inserted vs. overwritten |
 | `blender_keyframe_list` | List keys per channel (index, frame, value — rotation stored as radians) |
 | `blender_keyframe_remove` | Remove key(s) at a frame; reports how many were removed |
+| `blender_driver` | List, add or remove drivers. A driver makes a property follow an expression of `frame`, numbers, named variables and math functions (`frame / 24`, `sin(frame * 0.1)`): it is parsed, never run as Python, so attribute access, indexing, strings and other calls are refused. See [drivers](#drivers) |
 
 Keyframe tools cover a small allowlist of object transforms; full rigging, constraints and fcurve editing remain
 available through `blender_python_exec` and the script library (e.g. `examples/library/keyframes.py`).
@@ -93,10 +127,11 @@ available through `blender_python_exec` and the script library (e.g. `examples/l
 
 | Tool | Description |
 |---|---|
-| `blender_camera_create` | Create a camera — `name`, `location`, orientation via `rotation` (degrees) or `look_at` `[x, y, z]` target, `projection` (`PERSP`/`ORTHO`), `lens` (mm, PERSP), `ortho_scale` (ORTHO), `clip_start`/`clip_end`, `set_active` |
+| `blender_camera_create` | Create a camera — `name`, `location`, orientation via `rotation` (degrees) or `look_at` `[x, y, z]` target, `projection` (`PERSP`/`ORTHO`), `lens` (mm, PERSP), `ortho_scale` (ORTHO), `clip_start`/`clip_end`, `set_active`; depth of field with `f_stop` and `focus_distance` or `focus_object`, off with `depth_of_field=false` |
 | `blender_camera_update` | Update an existing camera by `name` with any of the camera settings above |
 | `blender_light_create` | Create a light — `light_type` (`POINT`, `SUN`, `SPOT`, `AREA`), `color` `[r, g, b]` (0–1), `energy`, `size`, `size_y` (AREA), `angle` (SUN, degrees), `spot_angle`/`spot_blend` (SPOT), `look_at` |
 | `blender_light_update` | Update an existing light by `name` with any of the light settings above |
+| `blender_light_link` | Light linking (Blender 4.0+): `receivers` limit which objects a light shines on, `blockers` which objects cast its shadows; `list`, `set` and `clear`. See [light linking](#light-linking) |
 | `blender_lighting_inspect` | Read-only report of the scene's lights, active camera, world, render engine and color management |
 | `blender_color_management_set` | Change `view_transform`, `look`, `exposure`, `gamma` or `display_device` |
 
@@ -169,7 +204,7 @@ blender_light_create(light_type="AREA", name="KeyLight", location=[2, -2, 3],
 
 ### World and Environment
 
-`blender_world_get` describes the scene's world: its settings, whether it can be edited in place (and why not), the sky models this Blender offers, and whether the film is transparent. `blender_world_set` changes it. Only the settings you pass change, and the mode is kept unless you pass `mode`.
+`blender_world_get` describes the scene's world: its settings, whether it can be edited in place (and why not), the sky models this Blender offers, and whether the film is transparent. `blender_world_set` changes it. Only the settings you pass change, and the mode is kept unless you pass `mode`. `camera_background_image` shows a picture, usually an equirectangular sky from the `sky-bake` recipe, to camera rays only, with `camera_background_rotation` turning it about Z. It replaces a `camera_background` colour and the other way round, `clear_camera_background` removes either, and `blender_world_get` reports which one is set. Light, shadows and reflections still come from the live sky, so the picture changes only what the camera sees (see [baking a sky](landscapes.md#baking-the-sky-for-animation)).
 
 | Mode | Settings |
 |---|---|
@@ -350,11 +385,63 @@ Each change is checked completely before anything is modified and is one undo st
 
 | Tool | Description |
 |---|---|
-| `blender_render_still` | Render still image — output path, resolution, engine (`EEVEE`, `CYCLES`, `WORKBENCH`); `transport="headless"` renders a `.blend` file without opening Blender |
-| `blender_render_animation` | Render animation — frame range, output path, engine; also works headless |
+| `blender_render_still` | Render still image — output path, resolution, engine (`EEVEE`, `CYCLES`, `WORKBENCH`), `samples`, and for Cycles `denoise` and `device` (`cpu`, `gpu`); `transport="headless"` renders a `.blend` file without opening Blender; `memory_budget_mb` refuses a render whose estimate is over it, and `transport="auto"` renders a saved project headless when the live Blender cannot fit it ([render memory](resource-safety.md)) |
+| `blender_reference_set` | Keep a reference picture with the scene: `attach` it to a camera's view with `opacity`, `scale` and `offset`; `remove`, `list`, and `save_regions` / `remove_regions` for named boxes saved in the project. See [reference matching](#reference-matching) |
+| `blender_reference_compare` | Measure a render (a file, or a camera it renders) against the reference, per named region and overall, and optionally draw a side-by-side, overlay or edge picture |
+| `blender_render_settings` | Read and set render and light-path settings (`get`, `set`, `devices`): sampling, bounces, clamps, caustics, film, motion blur, persistent data, threads, tile size and the Cycles compute device. See [render settings](#render-settings) |
+| `blender_render_animation` | Render animation — frame range, output path, engine and the quality settings above; also works headless, with the same `memory_budget_mb` and `transport="auto"`. For long ranges use the resumable `render-frames` recipe |
 | `blender_export_gltf` | Export as glTF/GLB; `transport="headless"` exports a `.blend` file without opening Blender |
 | `blender_export_obj` | Export as OBJ; also works headless |
 | `blender_export_fbx` | Export as FBX; also works headless |
+
+### Reference matching
+
+Two tools answer "how close is this render to the reference?" with numbers, not opinions.
+
+`blender_reference_set` attaches a picture to a camera so the viewport's camera view shows it at `opacity` (default 0.5), for lining up the horizon, waterline and landmarks while you work. Attaching again to the same camera updates it, and `remove` takes it off and frees the picture unless something else uses it. Pictures somebody else put on a camera are listed (`made_by_tool: false`) and never changed or removed. Camera background pictures show in the viewport only; they are not in a render, so the comparison tool draws the overlay for renders.
+
+`save_regions` stores named boxes in the project (on the scene, so they are saved in the `.blend`): `name` for the set and `regions: [{name, box}]`. A box is `[x0, y0, x1, y1]` as fractions of the picture, 0 to 1, measured from its **top left** (`[0, 0, 1, 0.3]` is the top 30%). Values outside 0 to 1 are clamped and the row says `clamped`; a box with no area, or entirely outside the picture, is refused. A set holds up to 40 regions, a project up to 20 sets, and saving over an existing set needs `replace=true`.
+
+`blender_reference_compare` takes the render as `render` (a picture file) or renders `camera` itself (default the scene camera) at `resolution` pixels on the long side, optionally with `samples`; the scene's camera, resolution, output format and samples are put back afterwards, also if the render fails. The reference is `reference`, or the one attached to the camera. Regions come from `regions` or a saved `region_set`. It returns, for each region, the mean colour and luminance in the render and in the reference, `luminance_ratio` and `rgb_ratio` (render divided by reference: 1 is the same, 0.5 means the render is half as bright), the signed `luminance_difference`, and `low_signal` when the reference is so dark that a ratio says little. `whole_image` has the same ratios for the full picture plus `histogram.distance`, the average brightness shift between the two luminance histograms (0 for identical pictures, 1 at most) and `histogram.overlap`. `furthest_from_reference` names the three regions whose luminance ratio is furthest from 1.
+
+All values are display values, as the pictures look: 8-bit PNG and JPEG as stored, float pictures (16-bit PNG, EXR, HDR) converted with the sRGB curve and clipped at 1. Pictures larger than 1024 pixels on their long side are reduced before measuring. If the two have different shapes the same box covers different parts of each, so the reply says so; `fit="crop"` trims the wider one around its centre to compare what they share.
+
+`images` asks for up to three pictures, each with the regions outlined in its own colour (`draw_regions=false` turns that off): `side_by_side` (render left, reference right), `overlay` (the reference over the render at `opacity`) and `edges` (render edges red, reference edges cyan, white where they line up). They come back as image content no larger than `image_size` per picture (384 in the compact profile, 512 otherwise) and `max_bytes` in total; a picture that would pass the limit is left out with a note and the numbers still come back. `save_directory` writes them as `reference_side_by_side.png`, `reference_overlay.png` and `reference_edges.png`; `include_images=false` returns only the paths.
+
+The tools measure; they do not judge. Visual or model review of the same render is a separate step, and a ratio far from 1 is a lead to tune (a shaded rock at 0.5 against the reference tells you where to add light), not a verdict. The island workflow's `review` stage uses them: save the regions once, then rerun `blender_reference_compare` with `region_set` at every checkpoint.
+
+```
+blender_reference_set operation="attach" filepath="/refs/island.jpg" opacity=0.5
+blender_reference_set operation="save_regions" name="island" regions=[{"name":"sky","box":[0,0,1,0.3]},{"name":"far water","box":[0,0.45,1,0.55]},{"name":"sand lit","box":[0.1,0.7,0.4,0.9]}]
+blender_reference_compare region_set="island" resolution=512 images=["side_by_side"]
+```
+
+### Render settings
+
+`blender_render_settings` has three operations. `get` returns the settings in five groups (`sampling`, `light_paths`, `film`, `motion_blur`, `performance`); `ranges=true` adds each one's type and valid range. `set` takes `settings`, an object of names and values, checks every one against Blender's own range for the property, and changes nothing if any is wrong: the error names the valid range. It returns what changed (from and to), what was already that value, and the values now in effect. A name that this Blender does not have (for example a newer sampling option on 3.6) is reported as unavailable rather than guessed.
+
+| Group | Settings |
+|---|---|
+| `sampling` | `samples` (EEVEE's render samples while EEVEE is the engine), `adaptive_sampling`, `adaptive_threshold`, `adaptive_min_samples`, `time_limit`, `denoise`, `denoiser`, `seed`, `light_tree` |
+| `light_paths` | `max_bounces`, `diffuse_bounces`, `glossy_bounces`, `transmission_bounces`, `volume_bounces`, `transparent_bounces`, `clamp_direct`, `clamp_indirect`, `caustics_reflective`, `caustics_refractive`, `filter_glossy` |
+| `film` | `film_transparent`, `exposure`, `filter_width`, `pixel_filter` |
+| `motion_blur` | `motion_blur`, `shutter`, `motion_blur_position` |
+| `performance` | `persistent_data`, `threads` (0 for automatic; Blender's `-t` option overrides it), `tile_size`, `auto_tile`, `device` (`CPU` or `GPU`) |
+
+Cycles settings can be set while another engine is active; they take effect when the engine is Cycles, and the reply says so. `devices` lists the Cycles compute devices and, with `device_type` (`CUDA`, `OPTIX`, `HIP`, `METAL`, `ONEAPI` or `NONE`, as this build offers) and `enable` (device names, or `["all"]`), chooses them. The compute device is a Blender preference, not a scene setting, so the reply has `persists`: false unless this Blender saves its preferences on exit. A background Blender never does, so the choice is lost on restart; set it again at the start of each session, and set the scene's `device` to `GPU` to use it. Measured on one scene at 480 px, `persistent_data` and a lower `clamp_indirect` cut a frame's time by more than half; set them from here instead of through Python.
+
+### Light linking
+
+`blender_light_link` limits a light to some objects. `receivers` is a list of object or collection names: only these are lit. `blockers` is a list of names: only these cast the light's shadows. `[]` removes that side; with no receivers a light reaches everything. The names are kept in a collection of the tool's own (`LL_<light>_receivers` and `LL_<light>_blockers`, marked `mcp_recipe: light-link`), which is replaced when you set the list again and deleted by `clear`. A receiver or blocker collection that someone made by hand is refused unless `replace` is true, and then it is unlinked, never deleted or changed. Light linking needs Blender 4.0 or later (EEVEE honours it from 4.2) and is refused with `unsupported` before that.
+
+### Drivers
+
+`blender_driver add` needs `id_type` (`OBJECT`, `MATERIAL`, `WORLD`, `CAMERA`, `LIGHT`, `SCENE`, `MESH`), `name`, a data `path` and an `expression`; an array property needs `index`. For nodes use `node_tree.nodes["Mapping"].inputs[1].default_value`; a material is only evaluated while an object uses it. `variables` are `{name, id, path}` (and `id_type`, default `OBJECT`), each reading one property. Allowed in an expression: numbers, `frame`, `pi`, variables, `+ - * / % **`, comparisons, `and`, `or`, `not`, `x if c else y`, and `abs min max round floor ceil trunc fmod pow radians degrees sin cos tan asin acos atan atan2 sinh cosh tanh exp log sqrt clamp lerp smoothstep`. Blender evaluates such an expression itself, so it works with script auto-execution off, and anything else is refused. The result says whether Blender judged the driver `valid` and `simple`. `replace` changes an existing driver; `list` shows every driver with its variables.
+
+```
+blender_driver operation="add" id_type="OBJECT" name="Sea" path='modifiers["Ocean"].time' expression="frame / 24"
+blender_driver operation="add" id_type="MATERIAL" name="Water" path='node_tree.nodes["Mapping"].inputs[1].default_value' index=2 expression="frame * 0.05"
+```
 
 Render and export tools return the absolute path they wrote. A path starting with `//` is relative to the
 `.blend` file; while the file is unsaved it goes to `blender-mcp/` in the system temp directory. Missing
@@ -457,3 +544,32 @@ Width is limited to 0–1,000 and thickness to −1,000 to 1,000 in Blender unit
 For a headless save, supply the output filepath and, when cloning a saved scene, the input `blend_file`. The output must be distinct from the input.
 
 See [Policy and recovery](policy.md) for status, structured error codes, and command budgets.
+
+### Journal and replay
+
+A session that builds a scene with recipe runs and saved scripts leaves a record only in the conversation. The server now also writes an append-only journal, a JSON Lines file next to the saved project (`island.blend` gets `island.mcp-journal.jsonl`), one entry per line, numbered in order:
+
+| Entry `kind` | What it records |
+|---|---|
+| `recipe_run` | The recipe, its `version`, a SHA-256 of its source (`recipe_sha256`), the full `arguments` after defaults, the `seed`, the result's `*_hash` fields (`height_hash`, `placement_hash`, ...) as `hashes`, a hash of the whole result without timings (`result_sha256`) and the `seconds` |
+| `script` | A script run by `script_path`: the absolute `path`, the file's `sha256`, its `arguments` and any `hashes` in its result. Inline `code` is a `code_sha256` and a length only |
+| `render` | The tool, the output path, the settings asked for and the transport. The picture is not copied |
+| `save`, `open` | The project path |
+
+`status` is `ok`, `started` (a background job, outcome unknown), `rejected` (the request changed nothing) or `failed` (it stopped and may have changed the scene). `python_exec` and `recipe_run` entries are recorded for the live Blender only; `transport: "headless"` runs work on a separate scene and are not.
+
+What it never keeps: the text of a script (only its path and hash), inline code (unless you set `BLENDER_MCP_JOURNAL_CODE=1`), a rendered picture, or a value under a key that looks like a secret (`token`, `secret`, `password`, `api_key`, `credential`, ...), which becomes `<redacted>`. Long strings are cut and an entry whose arguments lost anything has `arguments_incomplete` and is never replayed. Entries are at most 16 KB, a journal at most 20,000 entries or 8 MiB, and the file is private to the user (mode `0600`) and never written through a symbolic link.
+
+Nothing is written while the project is unsaved. The last 500 entries wait in memory and join the journal at the first `blender_project_save`, and `blender_project_open` forgets them because they belong to another scene. To journal an unsaved session anyway, name a folder in `BLENDER_MCP_JOURNAL_DIR` (an absolute path; the file is `unsaved-<port>.mcp-journal.jsonl`). `BLENDER_MCP_JOURNAL=0` turns the journal off. The file is subject to the policy's `output_roots` like any other file the server causes to be written, and the server writes it only for a Blender on the same machine.
+
+`blender_journal_get` returns entries in pages (`offset`, `limit`, `kind`), with the `journal` path and the recorder's state (entries written, entries waiting for a save, why a journal was not written). `format: "manifest"` returns only what rebuilds the scene, without timings, job ids or error text, and names what is not recorded: edits made with typed tools, imported assets and where they came from, and work done in Blender's own interface. It is the recipes, versions, seeds, arguments, hashes, script hashes and render settings; it is not a full scene manifest.
+
+`blender_journal_replay` rebuilds the scene in one separate headless Blender, from an empty file or from `base` (a `.blend`), running the `recipe_run` and `script` entries in order up to entry `until`. It runs only what the journal names:
+
+- Each recipe must still be the same version with the same source hash, and each script the same file with the same SHA-256, or the replay refuses before it starts and names the entry.
+- A script must be in an approved folder: `script_roots` in the policy, or the folder of `base`. An empty file has none, so name one in `script_roots`.
+- It stops at the first entry that fails, or that returns other `*_hash` values than the original, and reports that entry's number, the code and the reason. Nothing after it runs and nothing is saved.
+- Entries that cannot be repeated refuse the replay: a `failed` entry, one with incomplete arguments, and an inline script (it has only a hash). When an inline script only read the scene, list its entry in `skip` to leave it out. `rejected` entries and renders and saves are skipped.
+- `dry_run` lists what would run, and `save_to` saves the rebuilt scene.
+
+The result has `ran` (each entry with the hashes it produced and whether they `match` the journal), `stopped` (null when it finished), `complete`, `skipped` counts and `saved`. A replay of a journal of three recipe runs and one script onto an empty file gave the same `height_hash`, `placement_hash` and script hash as the live session. The replay needs the headless transport in the [policy](policy.md); `journal.read` and `journal.replay` are the names to allow in `allowed_commands`.

@@ -1,0 +1,62 @@
+{
+  "machine": {
+    "blender": "5.1.1",
+    "python": "3.13.9",
+    "system": "Linux-6.17.0-20-generic-x86_64-with-glibc2.39"
+  },
+  "scene": {
+    "width": 960,
+    "samples": 32,
+    "frames": 3,
+    "denoise": true
+  },
+  "cloud_check": {
+    "camera": "Cam",
+    "resolution": [
+      160,
+      90
+    ],
+    "coverage": 0.175,
+    "mean_opacity": 0.176,
+    "clouds": 1,
+    "bounds_in_frame": [
+      0.0,
+      0.089,
+      1.0,
+      0.3
+    ],
+    "rectangularity": 0.821,
+    "skyline_roughness": 0.07,
+    "reads_as": "heaps",
+    "seconds": 2.27,
+    "warnings": []
+  },
+  "live": {
+    "seconds": [
+      26.56,
+      26.68,
+      26.3
+    ],
+    "mean": 26.51
+  },
+  "bake": {
+    "resolution": [
+      2048,
+      1024
+    ],
+    "samples": 32,
+    "seconds": 14.86,
+    "bytes": 1127838,
+    "estimate_mb": 224.0
+  },
+  "baked": {
+    "seconds": [
+      6.59,
+      6.4,
+      6.32
+    ],
+    "mean": 6.44
+  },
+  "speedup": 4.12,
+  "bake_pays_for_itself_after_frames": 1
+}

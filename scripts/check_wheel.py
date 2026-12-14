@@ -6,7 +6,8 @@ Usage (with the wheel installed in the interpreter that runs this): python scrip
 import sys
 from pathlib import Path
 
-from blender_mcp_server import knowledge, recipes
+from blender_mcp_server import acquire, knowledge, recipes
+from blender_mcp_server.pipeline import library
 from blender_mcp_server.server import mcp
 from blender_mcp_server.shared import ADDON_PATH
 
@@ -30,6 +31,11 @@ def main() -> int:
         compile(recipe.source(), recipe.file, "exec")
         recipe.arguments(recipe.examples[0])
     assert (ADDON_PATH / "mesh.py").is_file()
+    assert (ADDON_PATH / "pipeline.py").is_file()
+    assert library.example_names(), "pipeline examples are not packaged"
+    assert {"polyhaven", "manifest"} <= set(acquire.PROVIDERS), "the acquisition providers are not packaged"
+    for name in library.example_names():
+        assert library.example(name, None)["definitions"]
     print(
         f"OK: {len(guides)} guides, {len(recipes.catalog())} recipes and {len(mcp._tool_manager._tools)} tools "
         f"load from {installed.parent.parent}"

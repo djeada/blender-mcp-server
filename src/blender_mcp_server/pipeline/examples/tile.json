@@ -1,0 +1,21 @@
+{
+  "description": "A square floor tile rendered from above, for a 2D or 2.5D tile set.",
+  "definitions": [
+    {"kind": "resource", "id": "mossy-stone", "tags": ["stone"], "data": {"kind": "material", "color": [0.16, 0.22, 0.13], "license": "CC0-1.0", "source": "example"}},
+    {"kind": "template", "id": "floor-tile", "data": {
+      "title": "Top-down floor tile",
+      "parameters": {"pixels": {"type": "integer", "enum": [64, 128, 256, 512], "default": 128}},
+      "resources": {"surface": {"kind": "material", "resource": "mossy-stone", "overridable": true}},
+      "steps": [
+        {"id": "ground", "command": "object.create_mesh", "params": {"type": "plane", "name": "Tile", "size": 2}},
+        {"id": "surface", "material": "surface", "objects": ["Tile"]},
+        {"id": "sun", "command": "light.create", "params": {"type": "SUN", "name": "TileSun", "energy": 3, "rotation": [35, 0, 25]}},
+        {"id": "camera", "command": "camera.create", "params": {"name": "TileCamera", "location": [0, 0, 4], "rotation": [0, 0, 0], "projection": "ORTHO", "ortho_scale": 2, "set_active": true}},
+        {"id": "picture", "render": "still", "file": "tile.png", "params": {"resolution_x": {"$param": "pixels"}, "resolution_y": {"$param": "pixels"}, "engine": "CYCLES", "samples": 8, "device": "cpu"}},
+        {"id": "source", "save": true, "file": "tile.blend"}
+      ],
+      "outputs": {"image": {"file": "tile.png"}, "source": {"file": "tile.blend"}}
+    }},
+    {"kind": "asset", "id": "moss-floor", "data": {"template": "floor-tile"}}
+  ]
+}

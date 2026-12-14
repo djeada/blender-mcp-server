@@ -9,6 +9,7 @@ Recipes are reviewed scripts that run by ID with checked arguments. They cover c
 | `scatter-objects` | Seeded linked copies across a disk |
 | `emissive-material` | Glowing Principled material |
 | `setup-camera` | Create or place a camera |
+| `camera-flight` | Fly a camera along timed waypoints: smoothing, quaternion keys, speed and turn tables, limits, clearance checks and a contact-sheet preview ([camera flights](scenes.md#camera-flights)) |
 | `rigid-body` | Rigid body physics |
 | `physics-effector` | Fluid and collision obstacles |
 | `apply-transforms` | Bake transforms into mesh data |
@@ -18,13 +19,17 @@ More recipes, each family on its own page:
 | Family | Recipes | Page |
 |---|---|---|
 | Mesh modeling | Custom vertices and faces, extrusions with insets, sweeps, lofts, soft deformation, symmetry, bevels, booleans, voxel remeshing | [Mesh modeling recipes](mesh-recipes.md) |
+| Scenes and rigs | Streets, buildings, facade detail, decals, street furniture, instances, fog, rigs for any mesh and for vehicles | [Whole scenes](scenes.md) |
+| Landscapes | Seeded terrain, terrain materials, scattering on slopes, palms and rocks, ocean and shoreline, sky, sun and clouds, and baking the sky for animation | [Landscapes and coasts](landscapes.md) |
 | Sculpting | Brush strokes into reversible layers, surface analysis, local refinement, masked displacement and smoothing, template fitting | [Sculpting through data](sculpting.md) |
-| Characters | Humanoid base mesh, proportions, rig and weights, rig checks, pose tests, armor | [Character recipes](character-recipes.md) |
+| Characters | Humanoid base mesh, proportions, rig and weights, rig checks, pose tests, armor, animation clips and clip checks | [Character recipes](character-recipes.md) |
 | Texturing | UV inspection and unwrapping, baking, layered materials, curvature and painted masks | [UV, baking and material recipes](texturing-recipes.md) |
 | Optimization | LODs, game-readiness checks | [Game readiness](game-readiness.md) |
 | Assets | Ready-made bodies, armor and materials with license and budget metadata | [Asset catalog](game-readiness.md#asset-catalog) |
+| Sprites | Directional sprite frames from a rig with one fixed scale and anchor, then a shared-palette pixel-art atlas with engine-ready JSON | [Sprites for 2D games](sprites.md) |
+| Rendering | Frame ranges that skip what exists, write atomically, report seconds and memory per frame, and stop on cancel or high memory | [Render memory and crash safety](resource-safety.md) |
 
-`blender_recipe_search(category=...)` filters by family: `modeling`, `sculpting`, `characters`, `texturing`, `materials`, `optimization` or `asset`.
+`blender_recipe_search(category=...)` filters by family: `modeling`, `sculpting`, `characters`, `environment`, `rigging`, `texturing`, `materials`, `optimization`, `rendering`, `sprites` or `asset`.
 
 ## Use
 

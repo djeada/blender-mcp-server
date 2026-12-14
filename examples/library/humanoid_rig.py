@@ -8,6 +8,8 @@ Args:
         with empty groups to paint later). Default: distance
     max_influences (int): Bones per vertex, 1 to 8. Default: 4
     ik (bool): Add IK targets and poles for arms and legs (not deforming). Default: false
+    fingers (bool): Two bones for each of the index, middle, ring and pinky fingers (anatomical bodies only;
+        the thumb always has its bone). Default: false
 
 Result:
     armature, mesh, bones (deforming bone names), control_bones, vertex_groups, max_influences,
@@ -35,6 +37,8 @@ from mathutils import Vector
 
 MAX_VERTICES = 200000
 SHARPNESS = 7.0  # higher keeps each vertex closer to one bone
+FINGERS = ("index", "middle", "ring", "pinky")
+FINGER_THICKNESS = 0.0122  # radius in metres on a 1.8 m figure with hands of size 1
 CENTRE = [
     ("hips", "pelvis", "spine", None),
     ("spine", "spine", "chest", "hips"),
@@ -55,14 +59,36 @@ SIDE = [
 ]
 
 
-def bone_table(marks, radii):
+def with_fingers(marks, radii):
+    """Add radii for the finger joints and end each hand bone at the knuckles."""
+    needed = [f"{finger}_{part}.{side}" for finger in FINGERS for part in ("base", "mid", "tip") for side in "LR"]
+    if any(name not in marks for name in needed):
+        raise ValueError("fingers needs finger landmarks: rebuild with humanoid-base-mesh body=anatomical")
+    for name in needed:
+        # The hand's own radius follows the figure's size and hand proportion.
+        radii[name] = radii[f"palm.{name[-1]}"] * (FINGER_THICKNESS / 0.04)
+    for side in "LR":
+        radii[f"knuckles.{side}"] = radii[f"palm.{side}"]
+        marks[f"knuckles.{side}"] = [
+            (marks[f"middle_base.{side}"][i] + marks[f"ring_base.{side}"][i]) / 2 for i in range(3)
+        ]
+
+
+def bone_table(marks, radii, fingers=False):
     table = []
     for bone, head, tail, parent in CENTRE:
         table.append((bone, head, tail, parent))
     for side in ("L", "R"):
         for bone, head, tail, parent in SIDE:
             parent_name = parent if parent in ("chest", "hips") else f"{parent}.{side}"
-            table.append((f"{bone}.{side}", f"{head}.{side}", f"{tail}.{side}", parent_name))
+            end = "knuckles" if fingers and bone == "hand" else tail
+            table.append((f"{bone}.{side}", f"{head}.{side}", f"{end}.{side}", parent_name))
+        for finger in FINGERS if fingers else ():
+            for index, (head, tail) in enumerate((("base", "mid"), ("mid", "tip")), 1):
+                parent_name = f"hand.{side}" if index == 1 else f"{finger}_01.{side}"
+                table.append(
+                    (f"{finger}_0{index}.{side}", f"{finger}_{head}.{side}", f"{finger}_{tail}.{side}", parent_name)
+                )
     missing = sorted({name for _b, h, t, _p in table for name in (h, t) if name not in marks or name not in radii})
     if missing:
         raise ValueError(f"The landmarks lack {', '.join(missing[:6])}; build the mesh with humanoid-base-mesh")
@@ -100,7 +126,14 @@ def related_bones(table):
     for bone, _head, _tail, parent in table:
         if parent:
             near[index[bone], index[parent]] = near[index[parent], index[bone]] = True
-    return (near.astype(int) @ near.astype(int)) > 0
+    related = (near.astype(int) @ near.astype(int)) > 0
+    # Fingers are separate surfaces: one must never move another, although both hang from the hand.
+    digit = [bone.split("_0")[0] + bone[-2:] if bone.split("_0")[0] in FINGERS else None for bone in index]
+    for i, first in enumerate(digit):
+        for j, second in enumerate(digit):
+            if first and second and first != second:
+                related[i, j] = False
+    return related
 
 
 def connected_labels(labels, a, b):
@@ -283,6 +316,9 @@ def humanoid_rig(params):
     if marks is None or radii is None:
         raise ValueError(f"'{obj.name}' has no humanoid landmarks; build it with humanoid-base-mesh")
     marks, radii = marks.to_dict(), radii.to_dict()
+    fingers = bool(params.get("fingers", False))
+    if fingers:
+        with_fingers(marks, radii)
     weights_mode = params.get("weights", "distance")
     if weights_mode not in ("distance", "none"):
         raise ValueError("weights must be distance or none")
@@ -292,11 +328,11 @@ def humanoid_rig(params):
     name = params.get("name") or f"{obj.name}_Rig"
     if bpy.data.objects.get(name) is not None:
         raise ValueError(f"An object named '{name}' already exists")
-    clashing = [bone for bone, *_rest in bone_table(marks, radii) if obj.vertex_groups.get(bone)]
+    table = bone_table(marks, radii, fingers)
+    clashing = [bone for bone, *_rest in table if obj.vertex_groups.get(bone)]
     if clashing:
         raise ValueError(f"'{obj.name}' already has vertex groups named like bones: {', '.join(clashing[:5])}")
 
-    table = bone_table(marks, radii)
     rig, controls = make_armature(name, obj, table, marks, bool(params.get("ik", False)))
     groups = {bone: obj.vertex_groups.new(name=bone) for bone, *_rest in table}
     unweighted = len(obj.data.vertices)

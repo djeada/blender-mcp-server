@@ -1,0 +1,937 @@
+{
+  "brief": "street-night-wet",
+  "variant": "baseline",
+  "kind": "scene",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "autonomy": {
+    "mode": "scripted",
+    "python": "recipe-only"
+  },
+  "calls": 67,
+  "errors": 0,
+  "retries": 0,
+  "context_bytes": 13288,
+  "runtime_seconds": 0.42,
+  "steps": [
+    "blender_collection_create",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_object_create",
+    "blender_object_scale",
+    "blender_collection_add_object",
+    "blender_material_create",
+    "blender_material_create",
+    "blender_material_create",
+    "blender_material_create",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_material_assign",
+    "blender_world_set",
+    "blender_light_create",
+    "blender_light_create",
+    "blender_light_create",
+    "blender_light_create"
+  ],
+  "manifest": {
+    "brief_revision": 1,
+    "camera": {
+      "tool": "blender_camera_create",
+      "arguments": {
+        "name": "Cam",
+        "set_active": true,
+        "location": [
+          -2.0,
+          -24,
+          1.45
+        ],
+        "look_at": [
+          0.6,
+          -2,
+          2.4
+        ],
+        "lens": 32,
+        "f_stop": 2.4,
+        "focus_distance": 9.0
+      }
+    },
+    "stages": [
+      {
+        "stage": "blockout",
+        "calls": [
+          {
+            "tool": "blender_collection_create",
+            "arguments": {
+              "name": "Furniture"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Street_road",
+              "location": [
+                0,
+                0,
+                -0.05
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Street_road",
+              "scale": [
+                4.5,
+                35,
+                0.05
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Street_sidewalk_R",
+              "location": [
+                6.0,
+                0,
+                0.075
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Street_sidewalk_R",
+              "scale": [
+                1.5,
+                35,
+                0.075
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Street_sidewalk_L",
+              "location": [
+                -6.0,
+                0,
+                0.075
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Street_sidewalk_L",
+              "scale": [
+                1.5,
+                35,
+                0.075
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Right_01",
+              "location": [
+                13.5,
+                -26.25,
+                7.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Right_01",
+              "scale": [
+                6,
+                8.5,
+                7.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Right_02",
+              "location": [
+                13.5,
+                -8.75,
+                9.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Right_02",
+              "scale": [
+                6,
+                8.5,
+                9.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Right_03",
+              "location": [
+                13.5,
+                8.75,
+                8.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Right_03",
+              "scale": [
+                6,
+                8.5,
+                8.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Right_04",
+              "location": [
+                13.5,
+                26.25,
+                10.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Right_04",
+              "scale": [
+                6,
+                8.5,
+                10.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Left_01",
+              "location": [
+                -13.5,
+                -26.25,
+                8.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Left_01",
+              "scale": [
+                6,
+                8.5,
+                8.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Left_02",
+              "location": [
+                -13.5,
+                -8.75,
+                10.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Left_02",
+              "scale": [
+                6,
+                8.5,
+                10.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Left_03",
+              "location": [
+                -13.5,
+                8.75,
+                9.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Left_03",
+              "scale": [
+                6,
+                8.5,
+                9.0
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cube",
+              "name": "Left_04",
+              "location": [
+                -13.5,
+                26.25,
+                11.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Left_04",
+              "scale": [
+                6,
+                8.5,
+                11.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_01",
+              "location": [
+                5.2,
+                -20,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_01",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_01"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_02",
+              "location": [
+                -5.2,
+                -20,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_02",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_02"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_03",
+              "location": [
+                5.2,
+                0,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_03",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_03"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_04",
+              "location": [
+                -5.2,
+                0,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_04",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_04"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_05",
+              "location": [
+                5.2,
+                20,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_05",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_05"
+            }
+          },
+          {
+            "tool": "blender_object_create",
+            "arguments": {
+              "mesh_type": "cylinder",
+              "name": "Post_06",
+              "location": [
+                -5.2,
+                20,
+                2.65
+              ]
+            }
+          },
+          {
+            "tool": "blender_object_scale",
+            "arguments": {
+              "name": "Post_06",
+              "scale": [
+                0.06,
+                0.06,
+                2.5
+              ]
+            }
+          },
+          {
+            "tool": "blender_collection_add_object",
+            "arguments": {
+              "collection": "Furniture",
+              "object": "Post_06"
+            }
+          }
+        ]
+      },
+      {
+        "stage": "materials",
+        "calls": [
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Asphalt",
+              "color": [
+                0.03,
+                0.03,
+                0.035
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Concrete",
+              "color": [
+                0.35,
+                0.35,
+                0.33
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Brick",
+              "color": [
+                0.45,
+                0.2,
+                0.14
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_create",
+            "arguments": {
+              "name": "Iron",
+              "color": [
+                0.1,
+                0.1,
+                0.11
+              ]
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Street_road",
+              "material": "Asphalt"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Street_sidewalk_R",
+              "material": "Concrete"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Street_sidewalk_L",
+              "material": "Concrete"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Right_01",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Right_02",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Right_03",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Right_04",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Left_01",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Left_02",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Left_03",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Left_04",
+              "material": "Brick"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_01",
+              "material": "Iron"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_02",
+              "material": "Iron"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_03",
+              "material": "Iron"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_04",
+              "material": "Iron"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_05",
+              "material": "Iron"
+            }
+          },
+          {
+            "tool": "blender_material_assign",
+            "arguments": {
+              "object": "Post_06",
+              "material": "Iron"
+            }
+          }
+        ]
+      },
+      {
+        "stage": "lighting",
+        "calls": [
+          {
+            "tool": "blender_world_set",
+            "arguments": {
+              "mode": "color",
+              "color": [
+                0.012,
+                0.018,
+                0.04
+              ],
+              "strength": 1.0,
+              "on_conflict": "replace"
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "SUN",
+              "name": "Moon",
+              "energy": 0.12,
+              "color": [
+                0.5,
+                0.65,
+                1.0
+              ],
+              "rotation": [
+                50,
+                20,
+                30
+              ]
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "POINT",
+              "name": "Lamp_1",
+              "location": [
+                5.2,
+                -20,
+                5.3
+              ],
+              "energy": 600,
+              "color": [
+                1.0,
+                0.75,
+                0.45
+              ]
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "POINT",
+              "name": "Lamp_2",
+              "location": [
+                -5.2,
+                0,
+                5.3
+              ],
+              "energy": 600,
+              "color": [
+                1.0,
+                0.75,
+                0.45
+              ]
+            }
+          },
+          {
+            "tool": "blender_light_create",
+            "arguments": {
+              "light_type": "POINT",
+              "name": "Lamp_3",
+              "location": [
+                5.2,
+                20,
+                5.3
+              ],
+              "energy": 600,
+              "color": [
+                1.0,
+                0.75,
+                0.45
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [],
+    "resources": []
+  },
+  "render_settings": {
+    "engine": "CYCLES",
+    "device": "cpu",
+    "samples": 64,
+    "denoise": true,
+    "resolution": [
+      960,
+      540
+    ],
+    "render_seconds": 5.46
+  },
+  "metrics": {
+    "objects": 17,
+    "triangles": 684,
+    "materials": 4,
+    "material_fraction": 1.0,
+    "image_fraction": 1.0,
+    "image_megapixels": 0.0,
+    "uv_required": 0,
+    "uv_fraction": 1.0,
+    "contact": {
+      "tolerance": 0.06,
+      "groups": {
+        "Furniture": {
+          "objects": 6,
+          "touching": 6,
+          "median_gap": 0.0001
+        }
+      }
+    },
+    "shore": null,
+    "camera": {
+      "present": true,
+      "groups": {
+        "road": {
+          "objects": 1,
+          "visible": 1
+        },
+        "buildings": {
+          "objects": 8,
+          "visible": 6
+        },
+        "furniture": {
+          "objects": 6,
+          "visible": 4
+        }
+      }
+    },
+    "scale": [
+      {
+        "match": "^Street",
+        "axis": "x",
+        "extent": 15.0
+      },
+      {
+        "match": "^(Right|Left|End)",
+        "axis": "z",
+        "extent": 23.0
+      }
+    ],
+    "exposure": {
+      "display_mean": 0.1908,
+      "stops": 3.22,
+      "clipped": 0.0,
+      "crushed": 0.0002
+    },
+    "reproducible": true,
+    "digest": "1fd15f758d9b776d"
+  },
+  "score": {
+    "total": 82.9,
+    "parts": {
+      "budget": 0.0194,
+      "contact": 1.0,
+      "scale": 1.0,
+      "materials": 0.9167,
+      "camera": 1.0,
+      "exposure": 1.0,
+      "contrast": 0.9067,
+      "clipping": 1.0,
+      "reproducible": 1.0
+    }
+  },
+  "renders": [
+    "renders/street-night-wet-baseline-final.jpg"
+  ],
+  "previews": [
+    {
+      "stage": "blockout",
+      "path": "renders/street-night-wet-baseline-blockout.jpg"
+    },
+    {
+      "stage": "materials",
+      "path": "renders/street-night-wet-baseline-materials.jpg"
+    },
+    {
+      "stage": "lighting",
+      "path": "renders/street-night-wet-baseline-lighting.jpg"
+    }
+  ],
+  "render_sha256": {
+    "renders/street-night-wet-baseline-final.jpg": "3261ec02181d64ef510e4498cd6b4a0a3512f4744e21d66b8714b4436ec8b2a2",
+    "renders/street-night-wet-baseline-blockout.jpg": "d67e827db8ab651a1eac18f0a2733e79b531233e57f5a84b313f7edb4e886cec",
+    "renders/street-night-wet-baseline-materials.jpg": "843772745e6c90aeee3369862892d80dd274478306bb3d840d35a5dfc34a9bc8",
+    "renders/street-night-wet-baseline-lighting.jpg": "4878c105c1565aa201ae391ecc65b287c52960cfe0a95a7dc3c2068d26e03378"
+  },
+  "visual_review": {
+    "status": "reviewed",
+    "reviewer": "claude-sonnet-5-5 (a vision model, not a human; looked at the final render only)",
+    "final_sha256": "3261ec02181d64ef510e4498cd6b4a0a3512f4744e21d66b8714b4436ec8b2a2",
+    "scores": {
+      "composition": 1,
+      "depth": 1,
+      "scale": 1,
+      "materials": 1,
+      "lighting": 1,
+      "atmosphere": 1,
+      "repetition": 2,
+      "artifacts": 2
+    },
+    "notes": "Slabs lit by two glow blobs; the road is faintly reflective. No windows, lamps or signs, so the wet-night brief is not met beyond darkness."
+  }
+}

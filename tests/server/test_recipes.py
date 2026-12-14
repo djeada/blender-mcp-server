@@ -304,18 +304,52 @@ async def test_background_runs_start_a_job():
     assert result == {"recipe": "bake-maps", "version": get_recipe("bake-maps").version, "job_id": "job-7"}
 
 
+def test_every_environment_recipe_is_documented_where_it_is_used():
+    scenes = (ROOT / "docs" / "scenes.md").read_text() + (ROOT / "docs" / "recipes.md").read_text()
+    landscapes = (ROOT / "docs" / "landscapes.md").read_text()
+    landscape_recipes = {
+        "terrain",
+        "terrain-material",
+        "scatter-on-surface",
+        "ocean-surface",
+        "vegetation",
+        "rock-variants",
+        "sky-weather",
+        "cloud-layer",
+        "sky-bake",
+    }
+    for recipe in catalog().values():
+        if recipe.category == "environment":
+            page = landscapes if recipe.id in landscape_recipes else scenes
+            assert f"`{recipe.id}`" in page, recipe.id
+    assert landscape_recipes <= set(catalog())
+    assert "landscapes.md" in (ROOT / "docs" / "recipes.md").read_text()
+    library = (ROOT / "examples" / "library" / "README.md").read_text()
+    for recipe_id in landscape_recipes:
+        assert f"`{catalog()[recipe_id].file}`" in library, recipe_id
+
+
 def test_the_new_recipe_families_are_documented():
     pages = {
         "character-recipes.md": "characters",
         "texturing-recipes.md": "texturing",
         "sculpting.md": "sculpting",
         "game-readiness.md": "optimization",
+        "sprites.md": "sprites",
     }
     for page, category in pages.items():
         text = (ROOT / "docs" / page).read_text()
         for recipe in catalog().values():
             if recipe.category == category:
                 assert f"`{recipe.id}`" in text, (page, recipe.id)
+    library = (ROOT / "examples" / "library" / "README.md").read_text()
+    for recipe in catalog().values():
+        if recipe.category == "sprites":
+            assert f"`{recipe.file}`" in library, recipe.id
+            assert (
+                recipe.id in (ROOT / "docs" / "recipes.md").read_text()
+                or "sprites.md" in (ROOT / "docs" / "recipes.md").read_text()
+            )
     assets_page = (ROOT / "docs" / "game-readiness.md").read_text()
     for recipe in catalog().values():
         if recipe.category == "asset":

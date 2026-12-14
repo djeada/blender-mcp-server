@@ -1,4 +1,4 @@
-<!-- {"version": 1, "domain": "lighting", "title": "EEVEE, Cycles and real-time delivery",
+<!-- {"version": 2, "domain": "lighting", "title": "EEVEE, Cycles and real-time delivery",
 "summary": "Know how engines differ in shadows, bounce light and noise, and separate preview lighting from engine lighting.",
 "tags": ["lighting", "eevee", "cycles", "engine", "render", "samples", "noise", "realtime", "real-time", "baked", "game", "offline", "indirect", "shadow"],
 "related": ["lighting-diagnosis", "texture-pipeline", "game-optimization"]} -->
@@ -28,6 +28,8 @@ __result__ = {"engine": scene.render.engine, "samples": scene.cycles.samples}
 ```
 
 `blender_view_capture` and `blender_material_preview` render in a temporary scene, so they do not need these changes.
+
+`blender_render_still` takes `samples`, and for Cycles `denoise` and `device` (`gpu` or `cpu`). `blender_camera_update` takes `f_stop` with `focus_distance` or `focus_object` for depth of field.
 
 ## Pitfalls
 - Approving lighting in EEVEE and delivering in Cycles, or the reverse.

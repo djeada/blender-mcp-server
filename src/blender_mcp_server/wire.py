@@ -56,6 +56,45 @@ def dumps(value: Any) -> str:
     return json.dumps(value, separators=(",", ":"), ensure_ascii=False)
 
 
+PICTURE_KEY = "png_base64"
+
+
+def _without_pictures(value: Any, label: str, found: list[tuple[str, str]]) -> Any:
+    if isinstance(value, dict):
+        kept: dict[str, Any] = {}
+        for key, item in value.items():
+            if key == PICTURE_KEY and isinstance(item, str):
+                found.append((label or "result", item))
+            else:
+                kept[key] = _without_pictures(item, f"{label}.{key}" if label else str(key), found)
+        return kept
+    if isinstance(value, list):
+        return [
+            _without_pictures(item, f"{label}.{index}" if label else str(index), found)
+            for index, item in enumerate(value)
+        ]
+    return value
+
+
+def lift_pictures(result: Any) -> Any:
+    """Turn `png_base64` strings in a tool's dictionary result into image content.
+
+    A picture left in the data would cost its full length as text and could not be seen. The data keeps everything
+    else, so results, hashes and the journal never see the picture's bytes.
+    """
+    if not (isinstance(result, tuple) and len(result) == 2 and isinstance(result[1], dict)):
+        return result
+    found: list[tuple[str, str]] = []
+    stripped = _without_pictures(result[1], "", found)
+    if not found:
+        return result
+    blocks: list[types.TextContent | types.ImageContent] = [types.TextContent(type="text", text=dumps(stripped))]
+    for label, data in found:
+        blocks.append(types.TextContent(type="text", text=f"picture: {label}"))
+        blocks.append(types.ImageContent(type="image", data=data, mimeType="image/png"))
+    return blocks, stripped
+
+
 def size_of(value: Any) -> int:
     return len(dumps(value).encode("utf-8", errors="replace"))
 

@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import tempfile
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
@@ -15,6 +16,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 POLICY_ENV = "BLENDER_MCP_POLICY_FILE"
+NETWORK_ENV = "BLENDER_MCP_ALLOW_NETWORK"  # opts in to asset downloads when there is no policy file
+_HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
+_LIST_SETTINGS = {"transports", "allowed_commands", "script_roots", "output_roots", "network_hosts", "allowed_licenses"}
 
 
 def env_seconds(name: str, default: float) -> float:
@@ -41,12 +45,18 @@ class Policy:
     max_jobs: int = 8
     max_render_pixels: int = 33_554_432
     max_render_frames: int = 2500
+    # Asset acquisition downloads from outside the machine, so it is off until a person turns it on.
+    allow_network: bool = False
+    network_hosts: tuple[str, ...] = ()  # hosts besides the built-in providers' that downloads may use
+    allowed_licenses: tuple[str, ...] = ("CC0-1.0",)
+    max_download_bytes: int = 256 * 1024 * 1024
+    download_timeout: float = 60
 
     @classmethod
     def load(cls) -> Policy:
         filename = os.environ.get(POLICY_ENV)
         if not filename:
-            return cls()
+            return cls(allow_network=os.environ.get(NETWORK_ENV, "").lower() in {"1", "true", "yes", "on"})
         try:
             with open(filename, encoding="utf-8-sig") as file:
                 config = json.load(file)
@@ -59,9 +69,13 @@ class Policy:
             if name not in defaults:
                 raise ValueError(f"Unknown policy setting: {name!r}")
             default = defaults[name]
-            if name in {"transports", "allowed_commands", "script_roots", "output_roots"}:
+            if name in _LIST_SETTINGS:
                 if not isinstance(value, list) or any(not isinstance(item, str) or not item.strip() for item in value):
                     raise ValueError(f"Policy setting {name} must be a list of nonempty strings")
+                if name == "network_hosts":
+                    value = [item.strip().lower() for item in value]
+                    if any(not _HOST.match(item) or ".." in item for item in value):
+                        raise ValueError("Policy setting network_hosts takes bare host names such as cdn.example.com")
                 if name.endswith("_roots"):
                     if any(
                         not os.path.isabs(root) or root.startswith("//") or not Path(root).drive and os.name == "nt"
@@ -114,6 +128,11 @@ class Policy:
             "script_roots_configured": bool(self.script_roots),
             "output_roots_configured": bool(self.output_roots),
             "restricts_outputs": self.output_roots is not None,
+            "network": {
+                "allowed": self.allow_network,
+                "extra_hosts": list(self.network_hosts),
+                "licenses": list(self.allowed_licenses),
+            },
             "limits": {
                 name: getattr(self, name)
                 for name in (
@@ -125,6 +144,8 @@ class Policy:
                     "max_jobs",
                     "max_render_pixels",
                     "max_render_frames",
+                    "max_download_bytes",
+                    "download_timeout",
                 )
             },
         }

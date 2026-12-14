@@ -47,6 +47,7 @@ BATCH_COMMANDS = frozenset(
         "camera.create",
         "camera.update",
         "lighting.inspect",
+        "scene.query",
         "lighting.rig_apply",
         "lighting.rig_remove",
         "camera.frame",

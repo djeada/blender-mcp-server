@@ -3,6 +3,7 @@
 import importlib.util
 import json
 import sys
+from itertools import product
 from pathlib import Path
 
 import pytest
@@ -85,8 +86,9 @@ async def test_every_discovery_and_knowledge_response_stays_within_budget():
             for section in guide.sections:
                 await use("guide_section", "blender_guide_get", {"guide": guide.id, "section": section})
         for flow in knowledge.workflows()["workflows"]:
-            for style in knowledge.workflows()["styles"]:
-                options = {"task": flow["title"], "style": style, "target": "game"}
+            targets = knowledge.workflows()["targets"] if flow["domain"] == "scene" else ["game"]
+            for style, target in product(knowledge.workflows()["styles"], targets):
+                options = {"task": flow["title"], "style": style, "target": target}
                 for stage in knowledge.select_workflow(**options)["stages"]:
                     await use("workflow_stage", "blender_workflow", {**options, "stage": stage["id"]})
         for recipe in catalog():

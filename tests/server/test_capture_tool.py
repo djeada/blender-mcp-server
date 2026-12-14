@@ -127,3 +127,49 @@ async def test_variant_images_are_labelled_with_their_variant(monkeypatch):
     result = await _call(monkeypatch, "full", "blender_view_capture", {"object": "Orc", "mode": "material"})
     labels = [block.text for block in result.content[1:] if block.type == "text"]
     assert labels == ["view: front, variant: A", "view: front, variant: B"]
+
+
+FLIGHT = {"camera": "Fly", "position": [{"t": 0, "xyz": [0, 0, 5]}, {"t": 2, "xyz": [10, 0, 5]}]}
+
+
+@pytest.fixture
+def flight(monkeypatch):
+    """A bridge whose recipe result holds a contact sheet, as camera-flight returns with preview.inline."""
+    result = {"camera": "Fly", "preview": {"path": None, "frames": [1, 25, 49], "png_base64": PNG}}
+
+    async def send_command(connection, command, params=None, **kwargs):
+        return {"result": result, "stdout": "", "stderr": "", "error": None}
+
+    monkeypatch.setattr(BlenderConnection, "send_command", send_command)
+
+
+@pytest.mark.parametrize("profile", ["full", "compact"])
+@pytest.mark.asyncio
+async def test_a_picture_in_a_recipe_result_arrives_as_image_content_not_text(monkeypatch, flight, profile):
+    arguments = {"recipe": "camera-flight", "arguments": {**FLIGHT, "preview": {"frames": 3}}}
+    if profile == "compact":
+        result = await _call(
+            monkeypatch,
+            profile,
+            "blender_capability_invoke",
+            {"action": "blender_recipe_run", "arguments": arguments},
+            describe="blender_recipe_run",
+        )
+    else:
+        result = await _call(monkeypatch, profile, "blender_recipe_run", arguments)
+    assert not result.isError, result.content[0].text
+    assert [block.type for block in result.content] == ["text", "text", "image"]
+    assert result.content[1].text == "picture: result.preview"
+    assert result.content[2].data == PNG and result.content[2].mimeType == "image/png"
+    data = json.loads(result.content[0].text)
+    assert data["result"]["preview"] == {"path": None, "frames": [1, 25, 49]}
+    assert "png_base64" not in result.content[0].text
+    if profile == "full":
+        assert result.structuredContent == data
+
+
+@pytest.mark.asyncio
+async def test_a_result_without_pictures_is_left_alone(monkeypatch, bridge):
+    result = await _call(monkeypatch, "full", "blender_recipe_run", {"recipe": "camera-flight", "arguments": FLIGHT})
+    assert [block.type for block in result.content] == ["text"]
+    assert result.structuredContent is not None

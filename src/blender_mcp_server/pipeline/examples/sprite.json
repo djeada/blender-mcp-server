@@ -1,0 +1,30 @@
+{
+  "description": "A crate rendered into directional sprite frames and packed into a pixel-art atlas, with gates on clipped frames and palette violations.",
+  "definitions": [
+    {"kind": "resource", "id": "crate-wood", "tags": ["wood"], "data": {"kind": "material", "color": [0.45, 0.28, 0.12], "license": "CC0-1.0", "source": "example"}},
+    {"kind": "template", "id": "crate-sprites", "data": {
+      "title": "Crate sprite sheet",
+      "parameters": {
+        "directions": {"type": "integer", "enum": [1, 4, 8], "default": 4},
+        "pixels": {"type": "integer", "enum": [96, 128], "default": 96},
+        "colors": {"type": "integer", "minimum": 2, "maximum": 64, "default": 16}
+      },
+      "resources": {"wood": {"kind": "material", "resource": "crate-wood", "overridable": true}},
+      "steps": [
+        {"id": "body", "command": "object.create_mesh", "params": {"type": "cube", "name": "Crate", "size": 1.0}},
+        {"id": "wood", "material": "wood", "objects": ["Crate"]},
+        {"id": "frames", "recipe": "sprite-render", "arguments": {
+          "subject": "Crate", "output_dir": {"$workdir": "frames"}, "name": "crate", "clip": "still", "frames": [1],
+          "directions": {"$param": "directions"}, "size": [{"$param": "pixels"}, {"$param": "pixels"}],
+          "pixels_per_unit": 32, "preview": {"path": {"$workdir": "frames.png"}, "columns": 8}
+        }, "expect": {"checks.ok": true}},
+        {"id": "atlas", "recipe": "sprite-atlas", "arguments": {
+          "manifests": [{"$step": "frames", "path": "manifest"}], "output_dir": {"$workdir": "atlas"}, "name": "crate",
+          "downscale": 2, "palette": {"size": {"$param": "colors"}}, "dither": "bayer4",
+          "outline": {"color": "#1a1208"}, "trim": true, "expect_frames": {"still": 1}
+        }, "expect": {"checks.ok": true, "checks.palette_violations": 0}}
+      ]
+    }},
+    {"kind": "asset", "id": "crate-sheet", "data": {"template": "crate-sprites"}}
+  ]
+}

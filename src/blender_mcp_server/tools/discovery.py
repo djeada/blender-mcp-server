@@ -12,7 +12,7 @@ from blender_mcp_server.capabilities import GROUPS, KEYWORDS, TOOL_GROUPS, actio
 from blender_mcp_server.recipes import catalog
 from blender_mcp_server.search import rank
 from blender_mcp_server.shared import protocol
-from blender_mcp_server.wire import strip_titles
+from blender_mcp_server.wire import lift_pictures, strip_titles
 
 MAX_SEARCH_RESULTS = 20
 MAX_DESCRIBED = 3
@@ -231,6 +231,7 @@ async def capability_invoke(ctx: Context, action: str, arguments: dict[str, Any]
                 "invalid_arguments", f"Invalid arguments for {action}. {problems}", details={"action": action}
             ) from None
         raise
+    result = lift_pictures(result)
     return result[0] if isinstance(result, tuple) else result
 
 

@@ -3,7 +3,8 @@
 Args:
     name (str): New material name.
     preset (str): none, skin, leather, weathered_metal, painted_metal, wood, stone or fabric fills in
-        the base and layers; anything given here overrides it. Default: none
+        the base and layers; anything given here overrides it. A base color given without a
+        color_variation recolors the preset's variation with it. Default: none
     style (str): realistic, or stylized (flat color bands, softer bump). Default: realistic
     mapping (str): object (object space; sizes in object units), uv or generated. Default: object
     seed (int): Shifts every pattern; the same seed gives the same material. Default: 0
@@ -44,11 +45,11 @@ PRESETS = {
             "color": [0.8, 0.56, 0.46],
             "color_variation": [0.72, 0.42, 0.36],
             "variation_size": 0.08,
-            "roughness": 0.48,
+            "roughness": 0.58,
             "roughness_variation": 0.1,
-            "bump_strength": 0.15,
-            "bump_size": 0.004,
-            "subsurface": 0.15,
+            "bump_strength": 0.06,
+            "bump_size": 0.0015,
+            "subsurface": 0.2,
         },
         "layers": [
             {
@@ -63,6 +64,13 @@ PRESETS = {
                 "height": -0.3,
                 "opacity": 0.8,
                 "mask": {"type": "cavity", "threshold": 0.3, "softness": 0.4},
+            },
+            {  # humanoid-base-mesh marks the lips of an anatomical body; other meshes have none
+                "name": "lips",
+                "color": [0.42, 0.12, 0.11],
+                "roughness": 0.4,
+                "opacity": 0.9,
+                "mask": {"type": "attribute", "name": "lips", "channel": "fac"},
             },
         ],
     },
@@ -485,6 +493,13 @@ def merged(preset_name, params):
     if unknown:
         raise ValueError(f"base has unknown keys: {', '.join(unknown)}")
     base.update(supplied)
+    tint, shade, given = preset["base"].get("color"), preset["base"].get("color_variation"), supplied.get("color")
+    if tint and shade and "color_variation" not in supplied and isinstance(given, (list, tuple)) and len(given) == 3:
+        # A new colour keeps the preset's pattern: its second colour stays as much darker or lighter.
+        base["color_variation"] = [
+            min(1.0, new * dark / max(old, 1e-3)) if isinstance(new, (int, float)) else new
+            for new, old, dark in zip(given, tint, shade, strict=True)
+        ]
     layers = params["layers"] if "layers" in params and params["layers"] is not None else preset["layers"]
     return base, layers
 

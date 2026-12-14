@@ -86,6 +86,9 @@ SIDE_BONES = (
 # Landmarks that are not joints move with one bone.
 CARRIED = {"jaw": "head", "head": "head", "crown": "head", "brow": "head", "chin": "head", "neck": "neck"}
 CARRIED_PAIRED = {"eye": "head", "ear": "head", "palm": "hand", "heel": "foot"}
+CARRIED_PAIRED.update(
+    {f"{finger}_{part}": "hand" for finger in ("index", "middle", "ring", "pinky") for part in ("base", "mid", "tip")}
+)
 
 
 def sided(name, side):

@@ -5,8 +5,8 @@ Many clients put every tool's schema into the model's context. A profile chooses
 | Profile | Advertised groups | Tools | Serialized `tools/list` |
 |---|---|---:|---:|
 | `compact` | `core` | 15 | 5.9 KB |
-| `standard` | `core`, `scene`, `modeling`, `materials`, `lighting`, `rendering`, `knowledge` | 70 | 58.7 KB |
-| `full` (default) | all | 79 | 66.8 KB |
+| `standard` | `core`, `scene`, `modeling`, `materials`, `lighting`, `rendering`, `knowledge` | 76 | 72.9 KB |
+| `full` (default) | all | 91 | 89.4 KB |
 
 Sizes are the bytes of the JSON `tools/list` result. A client may reformat schemas, and token counts depend on its tokenizer, so treat bytes as a way to compare profiles, not as a promise about a particular context window. A smaller list does not by itself make a model more capable; see the [benchmarks](benchmarks.md) before choosing. `standard` and `full` are now large (about 9,500 and 10,700 tokens for one measured model); for a smaller working set, start from `compact` and enable the groups you need. Reproduce them with `python scripts/context_benchmark.py sizes`.
 
@@ -15,14 +15,15 @@ Sizes are the bytes of the JSON `tools/list` result. A client may reformat schem
 | Group | Contents |
 |---|---|
 | `core` | Status, scene overview, primitive objects, transforms and undo. Always available |
-| `scene` | Hierarchy, duplicating, naming, parenting, collections, batches, redo, project files |
+| `scene` | Hierarchy, [read-only scene queries](tools.md#scene-queries), duplicating, naming, parenting, collections, batches, redo, project files |
 | `modeling` | Mesh diagnostics and modifier stacks |
 | `materials` | Materials, PBR texture sets, slots and face regions, shader graphs, diagnostics and previews |
 | `lighting` | Lighting rigs, lights, world environment, lighting inspection and color management |
 | `animation` | Timeline and keyframes |
 | `rendering` | Inspection views, camera framing, cameras, renders and exports |
-| `knowledge` | [Modeling, surfacing and lighting guides and staged workflows](knowledge.md) |
+| `knowledge` | [Offline Blender guides and staged workflows](knowledge.md) |
 | `recipes` | [Reviewed scripts run by ID](recipes.md) |
+| `pipeline` | [Persistent asset projects and builds](pipelines.md) |
 | `scripting` | Python execution and background jobs |
 
 ## Configure

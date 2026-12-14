@@ -116,7 +116,7 @@ class TestToolRegistration:
         assert "blender_job_list" in names
 
     def test_total_tool_count(self):
-        assert len(asyncio.run(mcp.list_tools())) == 79  # the default full profile
+        assert len(asyncio.run(mcp.list_tools())) == 91  # the default full profile
 
     @pytest.mark.parametrize(
         "name", ["blender_object_create_tree", "blender_object_scatter", "blender_material_create_emissive"]
@@ -173,7 +173,10 @@ class TestToolParameters:
             schema = getattr(tool, "parameters", {})
             transport = schema.get("properties", {}).get("transport")
             if transport is not None:
-                assert set(transport["enum"]) == {"bridge", "headless"}, tool.name
+                # Only the render tools can pick a transport by estimated memory.
+                auto = {"blender_render_still", "blender_render_animation"}
+                expected = {"bridge", "headless", "auto"} if tool.name in auto else {"bridge", "headless"}
+                assert set(transport["enum"]) == expected, tool.name
 
     @pytest.mark.asyncio
     async def test_headless_can_be_disabled(self, monkeypatch):

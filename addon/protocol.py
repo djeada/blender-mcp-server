@@ -5,14 +5,16 @@ from __future__ import annotations
 import re
 
 PROTOCOL_VERSION = 2
-ADDON_VERSION = (0, 3, 0)
+ADDON_VERSION = (0, 4, 1)
 BRIDGE_STATUS = "bridge.status"
 LONG_COMMANDS = frozenset(
     {
+        "scene.query",
         "render.still",
         "render.animation",
         "view.capture",
         "material.preview",
+        "import.file",
         "export.gltf",
         "export.obj",
         "export.fbx",

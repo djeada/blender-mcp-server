@@ -70,7 +70,7 @@ No profile guarantees that a particular small model will complete a task.
 
 ## Asset and lighting quality
 
-Context size says nothing about what a model builds. `scripts/asset_benchmark.py` measures the result: eleven briefs in [`benchmarks/assets/briefs.json`](../benchmarks/assets/briefs.json) (stylized sword, barrel, humanoid head, low-poly orc, rigged humanoid, medieval house, procedural tree, and four lighting cases), a [result schema](../benchmarks/assets/result.schema.json), and committed results with their renders.
+Context size says nothing about what a model builds. `scripts/asset_benchmark.py` measures the result: fourteen briefs (eleven for assets and lighting, three for [whole scenes](#scenes-streets-and-an-island)) in [`benchmarks/assets/briefs.json`](../benchmarks/assets/briefs.json) (stylized sword, barrel, humanoid head, low-poly orc, rigged humanoid, medieval house, procedural tree, and four lighting cases), a [result schema](../benchmarks/assets/result.schema.json), and committed results with their renders.
 
 ```sh
 python scripts/asset_benchmark.py validate                     # schema and rubric check; CI runs this, no Blender
@@ -116,6 +116,96 @@ Blender 5.1.1, scripted runs, renders in [`benchmarks/assets/renders`](../benchm
 Two findings from building these runs: a uniform bright world made a mirror-like bottle exactly as bright as its background, which the separation check flagged (a darker world fixed it), and readiness counts a declared exception as half a pass, so an exception is not free.
 
 The other seven briefs have no scripted workflow. They exist for `model` runs, and for comparing models or server versions against the same prompts.
+
+## Scenes: streets and an island
+
+A technical rubric does not make a scene photographic. The three scene briefs measure what can be counted on a whole outdoor environment, and keep what only a viewer can judge apart from it. Each is versioned (`revision`) and fixes its camera, real-world scale, look and budgets:
+
+| Brief | Camera | Look | Must hold |
+|---|---|---|---|
+| `street-day` | 32 mm at eye height down a 70 m street | clear day, dry, weathered asphalt, facades with depth | street 12–24 m wide, buildings 12–45 m tall, furniture on the sidewalk |
+| `street-night-wet` | the same | wet night, puddles, lit lamps and windows, mist | the same, and exposure that keeps shadows readable without clipped lights |
+| `tropical-island` | 30 mm from the sea | clear day, beach to rock by slope, water meeting the shore | terrain 200–800 m across, palms 4–16 m, water level crossing the terrain |
+
+```sh
+python scripts/asset_benchmark.py run --briefs street-day,street-night-wet,tropical-island --live
+python scripts/asset_benchmark.py model --briefs tropical-island --model qwen3:4b --allow-python --live
+```
+
+A run resets the scene, places the brief's camera, and runs three stages (`blockout`, `materials`, `lighting`). After each it renders a small preview from that camera (a flat Workbench render for the unlit blockout, Cycles after), then renders the final picture (960×540, Cycles, 64 samples, CPU, denoised), measures the scene, and builds it a second time to compare. The full set takes about a minute and a half.
+
+- **Baseline** is what an agent has without the recipes: boxes, cylinders and cones for buildings, posts and palms, flat materials, a sun and a colored world. Placement is computed by formula, so it is a careful baseline.
+- **Enhanced** is the recipe sequence: `street-block`, `building`, `facade-detail`, `place-decals`, `street-furniture` and `sky-weather` for the streets (`fog-volume` at night); `terrain`, `terrain-material`, `ocean-surface`, `vegetation`, `rock-variants`, `scatter-on-surface` and `sky-weather` for the island.
+- **Autonomous** runs use `model` with the same prompt, so a model builds the scene from words. The camera is placed after it finishes (the prompt says where), so models are judged on the scene, not on cinematography. Results record `autonomy` (`scripted` or `autonomous`, and `recipe-only` or `python-enabled`), calls, errors, retries (a call repeated after the same failure), context bytes, time and render settings, so a scripted success is never reported as an autonomous one. **No autonomous scene result is committed:** no model is installed where these were produced. The path was exercised with a stand-in model, not a real one.
+
+### Objective checks
+
+Computed from measurements, recomputed by `validate`. A part a brief does not ask for is left out rather than given full marks.
+
+| Part | Weight | Measures |
+|---|---|---|
+| Budget | 15 | Triangles and objects inside the brief's range (below it scores `n / minimum`, above it `maximum / n`), image megapixels within budget |
+| Contact | 15 | Share of placed objects (furniture, palms, bushes, rocks) whose lowest vertex is within a tolerance of the ground directly below it: neither floating nor buried |
+| Shore | 10 | Island only: water exists, the terrain crosses the water level, the water reaches past the terrain, and the land share is in range |
+| Scale | 10 | Extents of named groups against the brief's real-world ranges |
+| Materials | 15 | Objects with a material, distinct materials over the minimum, and image textures that loaded |
+| UVs | 5 | Objects whose materials sample an image or UV map and have UVs; not scored where none do (these scenes are procedural) |
+| Camera | 10 | Required groups (road, buildings, furniture; island, ocean, palms) with enough objects inside the frame |
+| Exposure, contrast | 7, 3 | Display mean and dynamic range of the final render inside the brief's ranges |
+| Clipping | 10 | Clipped share and crushed share of the final render within limits |
+| Reproducible | 10 | Building it again gives the same scene (names, transforms, geometry hash); left out for a model's run, which cannot be replayed |
+
+### Visual review
+
+`visual_review` holds a judgment of the pictures and is never added to the score. It is `unreviewed` until someone looks. A review scores composition, depth, scale, materials, lighting, atmosphere, repetition and artifacts (and vegetation for the island) from 0 (unacceptable) to 3 (convincing), names who looked, and carries the hash of the render it judged; `validate` refuses a review of a picture other than the committed one, and a new run drops a review whose render changed. The scores must come from a person or a vision model that has looked at the render; the previews are for a quick look at the stages.
+
+The committed reviews of the six final renders were made by a vision model (Claude Sonnet 5.5) looking at the pictures, and say so in `reviewer`. That is the same model family that wrote the scenes. Treat the scores as a second look that someone should repeat, not as a verdict. The protocol of issue #81 does not exist as a separate tool in this repository, so the scales here are the ones the issue names.
+
+### Results
+
+Blender 5.1.1, scripted runs, a 20-thread desktop CPU. Renders and previews are in [`benchmarks/assets/renders`](../benchmarks/assets/renders), small JPEGs, and each result stores its manifest (every call with its arguments and seeds), the hash of every picture and the scene digest, so a run can be repeated without a `.blend` file. Nothing is downloaded: every material is procedural, so the manifest lists no [acquired resources](acquisition.md).
+
+| Brief | Objective score | Calls | Context bytes | Triangles | Final render | Visual review (of 24; island of 27) |
+|---|---|---|---|---|---|---|
+| `street-day` | 82.4 → 100 | 64 → 10 | 12,026 → 18,231 | 684 → 55,246 | 4.5 → 13.0 s | 9 → 14 |
+| `street-night-wet` | 82.9 → 99.6 | 67 → 12 | 13,288 → 18,781 | 684 → 55,298 | 5.5 → 27.6 s | 10 → 18 |
+| `tropical-island` | 82.1 → 99.2 | 172 → 10 | 34,421 → 17,601 | 2,370 → 763,563 | 2.6 → 19.4 s | 6 → 15 |
+
+What these show, and what they do not:
+
+- **The objective score barely separates a box street from a detailed one** (82 against 100) because boxes placed by formula touch the ground, sit in frame, are the right size and expose well. The budget check is what the baseline fails (it has under 700 triangles). The pictures differ far more than the scores, which is why the review exists, and why a high objective score is not a claim of realism.
+- **The recipes need 5.6 to 17 times fewer calls** (10 to 12 against 64 to 172) and build each scene in about a second or less; rendering is the cost.
+- **Even the best enhanced pictures are far from photographs.** The reviews list what is missing: haze and dust on the day street, glow around the lamps, repeated palm shapes in an evenly spaced row, boulders with weak contact shadows, a dark flat sky.
+
+Two things went wrong while building this and are why the checks are written as they are. The first contact check measured bounding-box corners, which read 131 of 420 palms as floating because a crown several metres wide on a slope puts its corners far from the ground; it now uses the lowest vertex, where a palm actually stands. And the sky preset exposes for open ground in full sun (−6 EV); on the street, in the shade of its buildings, it gave a display mean of 0.13, and no sun direction fixed it, so the sequence sets −3.5 EV, as a photographer exposing for the shade would.
+
+### Limits
+
+- Contact looks straight down from the lowest vertex, so an object on a vertical face or under an overhang is measured against the wrong surface.
+- Camera coverage counts objects with a bounding-box corner in the frame; it does not test occlusion.
+- Exposure is read from an 8-bit render, so highlights above white count as clipped but their size is lost.
+- Reproducibility compares the scene, not the pixels; a render can differ in noise.
+- The island is a height grid with no overhangs, and the water and sky are shading approximations (see [Landscapes](landscapes.md)).
+- Only these three briefs exist. They cover one camera each and say nothing about other angles, times of day or Blender versions other than 5.1.1.
+
+## Baked sky against live clouds
+
+Volumetric clouds are the most expensive thing in a sea-level island shot, and they are paid for again on every frame of an animation. `sky-bake` renders the sky and the clouds once into an equirectangular picture that camera rays show, and the clouds are then hidden from rendering. The test scene is a 300 m island (`terrain`, `terrain-material`), an animated ocean, one palm, a `sky-weather` sky and a `cloud-layer` cumulus layer (20 km × 7 km, 500 m thick, 9 km away), seen by a 28 mm camera and rendered with Cycles on the CPU at 960 × 540, 32 samples and denoising. The same three frames (1, 9 and 17) are timed in both runs. Measured on Blender 5.1.1; [full data](benchmarks/sky-bake.json).
+
+| | Seconds per frame (3 frames) | Mean |
+|---|---|---:|
+| Live cloud volume | 26.56, 26.68, 26.3 | 26.51 |
+| Baked sky picture | 6.59, 6.4, 6.32 | 6.44 |
+
+The baked frame costs 24% of the live one (4.12× faster). The bake itself took 14.86 s at 2048 × 1024 and 32 samples, wrote a 1.1 MB EXR and needed an estimated 224 MB of buffers, so it paid for itself on the first frame. A 48-frame animation takes about 324 s that way and about 1272 s with live volumes. The last live and baked frames were compared by eye and by the sky: over the top 18% of the picture the mean display value is 0.400 live and 0.400 baked, and the mean absolute difference per pixel is 0.004.
+
+This is one machine and one scene, and the ratio depends on how much of the frame the clouds fill and on the volume settings. The absolute times will differ on another computer; compare the two rows. Reproduce it with:
+
+```sh
+blender -b --factory-startup --python scripts/sky_bake_benchmark.py -- --out sky-bake-benchmark.json
+```
+
+The first version of this benchmark exposed two defects in `sky-bake`, now fixed and covered by tests: the bake camera kept Blender's 100 m clip end, so clouds kilometres away were missing from the picture, and a sun lamp that was not listed left the baked clouds lit by the sky alone (the recipe now says so in its notes).
 
 ## Sculpting
 

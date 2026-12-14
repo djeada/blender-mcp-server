@@ -31,6 +31,9 @@ def summary(world) -> dict | None:
         return info
     shader = _background_input(world.node_tree)
     info["node_count"] = len(world.node_tree.nodes)
+    volume = _chain(world.node_tree, "Volume")[1]
+    if volume:
+        info["volume"] = sorted({node.bl_idname for node in volume})[:6]
     if shader is None:
         info["kind"] = "none"
         return info
@@ -61,7 +64,6 @@ MODES = ("color", "environment", "sky")
 CONFLICT_MODES = ("error", "new_world", "replace")
 # Sky models, by what controls them. Names differ between Blender versions.
 PHYSICAL_SKIES = ("MULTIPLE_SCATTERING", "NISHITA", "SINGLE_SCATTERING")
-ANALYTIC_SKIES = ("HOSEK_WILKIE", "PREETHAM")
 MODE_PARAMETERS = {
     "color": ("color",),
     "environment": ("filepath", "rotation"),
@@ -75,21 +77,30 @@ def _managed(tree) -> dict:
     return {node[_TAG]: node for node in tree.nodes if node.get(_TAG)}
 
 
-def _surface_chain(tree) -> tuple[Any, list]:
-    """The active output and every node that feeds it."""
-    outputs = [node for node in tree.nodes if node.type == "OUTPUT_WORLD"]
-    output = next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
-    if output is None:
-        return None, []
-    seen, queue = [], [output]
+def _upstream(sockets) -> list:
+    """Every node that feeds these sockets, directly or indirectly."""
+    seen: list = []
+    queue = [link.from_node for socket in sockets for link in socket.links]
     while queue:
         node = queue.pop()
-        for socket in node.inputs:
-            for link in socket.links:
-                if link.from_node not in seen:
-                    seen.append(link.from_node)
-                    queue.append(link.from_node)
-    return output, seen
+        if node not in seen:
+            seen.append(node)
+            queue.extend(link.from_node for socket in node.inputs for link in socket.links)
+    return seen
+
+
+def _output(tree):
+    outputs = [node for node in tree.nodes if node.type == "OUTPUT_WORLD"]
+    return next((node for node in outputs if node.is_active_output), outputs[0] if outputs else None)
+
+
+def _chain(tree, socket_name: str) -> tuple[Any, list]:
+    """The active output and every node that feeds one of its inputs."""
+    output = _output(tree)
+    if output is None:
+        return None, []
+    socket = output.inputs.get(socket_name)
+    return output, [] if socket is None else _upstream([socket])
 
 
 def conflict(world, scene) -> str | None:
@@ -103,7 +114,7 @@ def conflict(world, scene) -> str | None:
         return f"World '{world.name}' is linked from another file"
     if not world.use_nodes or world.node_tree is None:
         return None
-    _, chain = _surface_chain(world.node_tree)
+    _, chain = _chain(world.node_tree, "Surface")
     if all(node.get(_TAG) for node in chain):
         return None
     if len(chain) == 1 and chain[0].type == "BACKGROUND" and not any(socket.links for socket in chain[0].inputs):
@@ -124,7 +135,17 @@ def current_settings(world) -> dict:
         return {}
     background = nodes["lighting"]
     settings: dict = {"strength": round(float(background.inputs["Strength"].default_value), 6)}
-    if "camera" in nodes:
+    if "camera-environment" in nodes:
+        backdrop = nodes["camera-environment"].image
+        settings["camera_background_image"] = (
+            None
+            if backdrop is None
+            else {"name": backdrop.name, "size": list(backdrop.size), "color_space": backdrop.colorspace_settings.name}
+        )
+        settings["camera_background_rotation"] = round(
+            math.degrees(nodes["camera-mapping"].inputs["Rotation"].default_value[2]), 4
+        )
+    elif "camera" in nodes:
         color = nodes["camera"].inputs["Color"].default_value
         settings["camera_background"] = [round(float(value), 6) for value in color[:3]]
     if "environment" in nodes:
@@ -226,15 +247,30 @@ def _resolve(params: dict, existing: dict) -> dict:
     settings = dict(existing) if same_mode else {}
     settings["mode"] = mode
     settings["strength"] = existing.get("strength", 1.0)
-    if "camera_background" in existing:
-        settings["camera_background"] = existing["camera_background"]
-    for name in ("strength", "camera_background", *MODE_PARAMETERS[mode]):
+    for name in ("camera_background", "camera_background_image", "camera_background_rotation"):
+        if name in existing:
+            settings[name] = existing[name]
+    for name in ("strength", "camera_background", "camera_background_rotation", *MODE_PARAMETERS[mode]):
         if params.get(name) is not None:
             settings[name] = params[name]
+    given = [
+        name
+        for name in ("camera_background", "camera_background_image", "clear_camera_background")
+        if params.get(name) not in (None, False)
+    ]
+    if len(given) > 1:
+        raise ValueError(f"Provide only one of {', '.join(given)}")
+    if params.get("camera_background_image") is not None:
+        settings.pop("camera_background", None)  # a picture replaces a plain color
+        settings["camera_background_image"] = True
+    elif params.get("camera_background") is not None:
+        settings.pop("camera_background_image", None)  # and a plain color replaces a picture
+        settings.pop("camera_background_rotation", None)
     if params.get("clear_camera_background"):
-        if params.get("camera_background") is not None:
-            raise ValueError("Provide 'camera_background' or 'clear_camera_background', not both")
-        settings.pop("camera_background", None)
+        for name in ("camera_background", "camera_background_image", "camera_background_rotation"):
+            settings.pop(name, None)
+    if params.get("camera_background_rotation") is not None and not settings.get("camera_background_image"):
+        raise ValueError("'camera_background_rotation' needs 'camera_background_image'")
     for name in ("color", "camera_background"):
         value = settings.get(name)
         if value is not None and (len(value) != 3 or any(channel < 0 for channel in value)):
@@ -259,16 +295,20 @@ def _resolve(params: dict, existing: dict) -> dict:
     return settings
 
 
-def _build(world, settings: dict, image) -> None:
+def _build(world, settings: dict, image, backdrop=None) -> None:
     """Replace the nodes this module manages. Unconnected nodes made by others are left alone."""
     world.use_nodes = True
     tree = world.node_tree
     previous = _managed(tree)
     if image is None and "environment" in previous:
         image = previous["environment"].image
-    output, chain = _surface_chain(tree)
+    if backdrop is None and "camera-environment" in previous:
+        backdrop = previous["camera-environment"].image
+    output, chain = _chain(tree, "Surface")
+    # A volume (fog or haze) is not part of the surface, so its nodes stay.
+    volume = _chain(tree, "Volume")[1]
     for node in {*previous.values(), *chain}:
-        if node != output:
+        if node != output and node not in volume:
             tree.nodes.remove(node)
     if output is None:
         output = tree.nodes.new("ShaderNodeOutputWorld")
@@ -312,10 +352,26 @@ def _build(world, settings: dict, image) -> None:
         tree.links.new(sky.outputs["Color"], lighting.inputs["Color"])
 
     shader = lighting.outputs["Background"]
-    if "camera_background" in settings:
+    if "camera_background" in settings or (settings.get("camera_background_image") and backdrop is not None):
         camera = add("ShaderNodeBackground", "camera", -400, -300)
-        camera.inputs["Color"].default_value = (*settings["camera_background"], 1.0)
         camera.inputs["Strength"].default_value = 1.0
+        if "camera_background" in settings:
+            camera.inputs["Color"].default_value = (*settings["camera_background"], 1.0)
+        else:
+            # The picture is what the camera sees; lighting keeps using the live sky above.
+            look = add("ShaderNodeTexCoord", "camera-coordinates", -1200, -300)
+            turn = add("ShaderNodeMapping", "camera-mapping", -1000, -300)
+            turn.vector_type = "TEXTURE"
+            turn.inputs["Rotation"].default_value = (
+                0.0,
+                0.0,
+                math.radians(settings.get("camera_background_rotation", 0.0)),
+            )
+            picture = add("ShaderNodeTexEnvironment", "camera-environment", -700, -300)
+            picture.image = backdrop
+            tree.links.new(look.outputs["Generated"], turn.inputs["Vector"])
+            tree.links.new(turn.outputs["Vector"], picture.inputs["Vector"])
+            tree.links.new(picture.outputs["Color"], camera.inputs["Color"])
         path = add("ShaderNodeLightPath", "light-path", -400, 300)
         mix = add("ShaderNodeMixShader", "mix", -200)
         tree.links.new(path.outputs["Is Camera Ray"], mix.inputs[0])
@@ -351,12 +407,15 @@ def update(params: dict, *, policy) -> dict:
         existing = _managed(world.node_tree).get("environment")
         image = existing.image if existing else None
 
+    backdrop = None
+    if params.get("camera_background_image") is not None:
+        backdrop, _ = _load_environment(params["camera_background_image"], policy)
     created = world is None or isolate
     previous = world
     if created:
         world = bpy.data.worlds.new("MCP World")
     try:
-        _build(world, settings, image)
+        _build(world, settings, image, backdrop)
     except Exception:
         if created:
             bpy.data.worlds.remove(world)

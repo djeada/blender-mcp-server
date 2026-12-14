@@ -294,8 +294,9 @@ def test_a_sculpted_anatomical_body_can_be_rigged_dressed_and_given_eyes(call):
     _run(call, "humanoid-proportions", object="ADBody", edits=edits, mode="apply")
     rig = _run(call, "humanoid-rig", object="ADBody")
     assert rig["unweighted_vertices"] == 0
-    face = _run(call, "face-parts", fit_to="ADBody", parts=["eyes", "brows"], iris_color=[0.1, 0.2, 0.4])
-    assert face["attached_to"] == "head" and len(face["objects"]) == 3
+    face = _run(call, "face-parts", fit_to="ADBody", parts=["eyes", "lids", "brows"], iris_color=[0.1, 0.2, 0.4])
+    assert face["attached_to"] == "head"
+    assert face["objects"] == ["ADBody_Eye.L", "ADBody_Eye.R", "ADBody_Lid.L", "ADBody_Lid.R", "ADBody_Brows"]
     _rejected(call, "face-parts", "already exist", fit_to="ADBody")
     belt = _run(call, "armor-piece", piece="belt", fit_to="ADBody", name="ADBelt", buckle=True)
     assert belt["objects"] == ["ADBelt", "ADBelt_Buckle"] and belt["closed"]
@@ -525,3 +526,125 @@ def test_joint_placement_is_checked_before_anything_changes(call):
     assert _python(call, _JOINT_REACH, name="JPCheck") == before
     one_side = _run(call, "humanoid-joints", object="JPCheck", joints={"elbow.R": [-0.5, 0.0, 1.4]})
     assert one_side["symmetry_error"] is None and any("symmetric" in note for note in one_side["warnings"])
+
+
+_WALK_CHECK = """
+import numpy as np
+scene = bpy.context.scene
+rig, body = bpy.data.objects[args['rig']], bpy.data.objects[args['body']]
+start, end, span = args['frames']
+mask = body.modifiers.get('Clothing')  # the bare feet are measured, which the shoes hide
+if mask:
+    mask.show_viewport = False
+
+def soles(frame):
+    scene.frame_set(frame)
+    mesh = body.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    co = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get('co', co)
+    return co.reshape(-1, 3)
+
+def pose():
+    return [value for bone in rig.pose.bones for value in bone.matrix.to_quaternion()]
+
+rest = np.array([v.co for v in body.data.vertices])
+balls = []
+for side in 'LR':
+    spot = np.array(body['humanoid_landmarks']['ball.' + side])
+    balls.append(int(np.argmin(np.linalg.norm(rest - [spot[0], spot[1], 0.0], axis=1))))
+lowest, slides = [], []
+before = None
+for frame in range(start, end + 1):
+    co = soles(frame)
+    lowest.append(float(co[:, 2].min()))
+    now = co[balls]
+    if before is not None:
+        # A ball of a foot that is on the ground in two frames running has not moved between them.
+        slides += [float(abs(now[k, 1] - before[k, 1])) for k in range(2) if now[k, 2] < 0.006 and before[k, 2] < 0.006]
+    before = now
+scene.frame_set(start)
+first = pose()
+scene.frame_set(start + span)
+again = pose()
+eye = bpy.data.objects[args['body'] + '_Eye.L']
+lid = bpy.data.objects[args['body'] + '_Lid.L']
+turned, closed = 0.0, 0.0
+for frame in range(start, end + 1):
+    scene.frame_set(frame)
+    turned = max(turned, abs(eye.rotation_euler.z))
+    closed = max(closed, lid.rotation_euler.x)
+scene.frame_set(start)
+if mask:
+    mask.show_viewport = True
+__result__ = {'lowest': lowest, 'slides': slides, 'loop_error': max(abs(a - b) for a, b in zip(first, again)),
+              'eye_turn': turned, 'lid_closed': closed}
+"""
+
+
+_HAIR_CHECK = """
+import numpy as np
+obj, figure = bpy.data.objects[args['name']], bpy.data.objects[args['figure']]
+if obj.type == 'CURVES':
+    points = np.empty(len(obj.data.points) * 3, dtype=np.float32)
+    obj.data.attributes['position'].data.foreach_get('vector', points)
+    strands = points.reshape(len(obj.data.curves), -1, 3)
+else:  # Blender before 4: a curve of thin tubes
+    strands = np.array([[point.co[:3] for point in spline.points] for spline in obj.data.splines])
+head, h = np.array(figure['humanoid_landmarks']['head']), figure['humanoid_radii']['head']
+roots = (strands[:, 0] - head) / h
+__result__ = {
+    'strands': len(strands),
+    'parent_bone': obj.parent_bone,
+    'on_face': int(((roots[:, 1] < -0.55) & (roots[:, 2] < 0.55)).sum()),  # temples are further back
+    'far': int((np.linalg.norm(roots, axis=1) > 1.9).sum()),
+    'longest': float(np.linalg.norm(strands[:, -1] - strands[:, 0], axis=1).max()),
+}
+"""
+
+
+def test_a_dressed_humanoid_walks_with_planted_feet_and_blinks(call):
+    _run(call, "humanoid-base-mesh", name="WK", body="anatomical", detail="low", location=[0, 160, 0], uv=False)
+    _rejected(call, "humanoid-clothing", "is not rigged", fit_to="WK", garment="tshirt")
+    _run(call, "humanoid-rig", object="WK", fingers=True)
+    face = _run(call, "face-parts", fit_to="WK", parts=["eyes", "lids", "lashes"])
+    assert face["notes"] == ["'WK' has no material: the lids got their own, WK_lid"]
+    made = {}
+    for garment in ("trousers", "tshirt", "shoes"):
+        made[garment] = _run(call, "humanoid-clothing", fit_to="WK", garment=garment)
+        assert made[garment]["faces"] > 200 and made[garment]["hidden_vertices"] > 0, garment
+    _rejected(call, "humanoid-clothing", "already exists", fit_to="WK", garment="shoes")
+    hair = _run(call, "humanoid-hair", fit_to="WK", strands=4000)
+    assert (hair["strands"], hair["points"], hair["attached_to"]) == (4000, 24000, "WK_Rig:head")
+    _rejected(call, "humanoid-hair", "already exists", fit_to="WK")
+    roots = _python(call, _HAIR_CHECK, name="WK_Hair", figure="WK")
+    # Every strand starts on the scalp: above the brow in front, clear of the face, and none on the ears.
+    assert roots["strands"] == 4000 and roots["parent_bone"] == "head"
+    assert roots["on_face"] == 0 and roots["far"] == 0 and roots["longest"] < 0.06
+    hems = _python(
+        call,
+        "z = [v.co.z for v in bpy.data.objects['WK_Tshirt'].data.vertices]\n"
+        "low = min(z)\n__result__ = [low, sum(abs(value - low) < 1e-4 for value in z)]",
+    )
+    assert hems[1] > 20  # the shirt's lower hem is one straight line of vertices
+
+    walk = _run(call, "humanoid-motion", armature="WK_Rig", motion="walk", cycles=2, travel=True)
+    assert walk["frame_end"] == 1 + 2 * walk["cycle_frames"] and not walk["loops"]
+    assert 2.0 < walk["distance"] < 3.2 and set(walk["animated"]) >= {"WK_Rig", "WK_Eye.L", "WK_Lid.R"}
+    _rejected(call, "humanoid-motion", "Already animated", armature="WK_Rig")
+    seen = _python(call, _WALK_CHECK, rig="WK_Rig", body="WK", frames=[1, walk["frame_end"], walk["cycle_frames"]])
+    assert all(-0.012 < low < 0.012 for low in seen["lowest"]), seen["lowest"]
+    assert len(seen["slides"]) > 10 and max(seen["slides"]) < 0.012, seen["slides"]  # feet do not slide
+    assert seen["eye_turn"] > 0.1 and seen["lid_closed"] > 0.9
+
+    loop = _run(call, "humanoid-motion", armature="WK_Rig", motion="walk", cycles=1, gaze=False, replace=True)
+    assert loop["loops"] and loop["animated"] == ["WK_Rig"] and "In place" in loop["notes"][0]
+    seen = _python(call, _WALK_CHECK, rig="WK_Rig", body="WK", frames=[1, loop["frame_end"], loop["cycle_frames"]])
+    assert seen["loop_error"] < 1e-4 and all(-0.012 < low < 0.012 for low in seen["lowest"])
+
+    jump = _run(call, "humanoid-motion", armature="WK_Rig", motion="jump", cycles=1, distance=0.5, replace=True)
+    seen = _python(call, _WALK_CHECK, rig="WK_Rig", body="WK", frames=[1, jump["frame_end"], jump["cycle_frames"]])
+    assert max(seen["lowest"]) > 0.15 and min(seen["lowest"]) > -0.012  # it leaves the ground and lands on it
+    for motion in ("run", "idle"):
+        other = _run(call, "humanoid-motion", armature="WK_Rig", motion=motion, cycles=1, replace=True)
+        assert other["action"] == f"WK_Rig_{motion.title()}"
+    _rejected(call, "humanoid-motion", "travel is for walk and run", armature="WK_Rig", motion="jump", travel=True)

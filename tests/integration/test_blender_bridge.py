@@ -407,6 +407,7 @@ _RECIPE_RUN_ORDER = (
     ("scatter-objects", {"source": "RecipeOak", "count": 3, "seed": 1}),
     ("emissive-material", {"name": "RecipeGlow", "emission_color": [0, 1, 1]}),
     ("setup-camera", {"name": "RecipeCam", "location": [6, -6, 4], "focal_length": 70}),
+    ("camera-flight", get_recipe("camera-flight").examples[0]),  # it takes over the scene camera and range: put back
     ("rigid-body", {"objects": ["RecipeOrb", "Missing"], "mass": 2.0}),
     ("physics-effector", {"objects": ["RecipeGround"]}),
     ("apply-transforms", {"objects": ["RecipeGround"], "location": True}),
@@ -427,7 +428,14 @@ _RECIPE_RUN_ORDER = (
         (name, get_recipe(name).examples[0])
         for name in ("rig-inspect", "rig-pose-test", "paint-mask", "armor-piece", "face-parts")
     ),
+    *((name, get_recipe(name).examples[0]) for name in ("humanoid-clothing", "humanoid-hair", "humanoid-motion")),
     ("game-readiness", get_recipe("game-readiness").examples[0]),
+    ("animation-clips", get_recipe("animation-clips").examples[0]),
+    ("animation-check", get_recipe("animation-check").examples[0]),  # the walk humanoid-motion keyed on Orc_Rig
+    ("humanoid-sockets", get_recipe("humanoid-sockets").examples[0]),
+    ("humanoid-base-mesh", {"name": "Twin", "preset": "brute", "location": [4, 0, 0]}),
+    ("humanoid-rig", {"object": "Twin", "ik": True}),
+    ("humanoid-retarget", get_recipe("humanoid-retarget").examples[0]),
     # Texturing, sculpting and optimization on simple fixtures.
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel", "size": 1.0}),
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel_High", "size": 1.04}),
@@ -443,6 +451,48 @@ _RECIPE_RUN_ORDER = (
         for name in ("sculpt-analyze", "sculpt-refine", "sculpt-stroke", "sculpt-layer")
     ),
     ("generate-lods", get_recipe("generate-lods").examples[0]),
+    # City scenes and rigs for models other than humanoids.
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in ("street-block", "building", "fog-volume", "facade-detail", "place-decals", "street-furniture")
+    ),
+    ("place-instances", {**get_recipe("place-instances").examples[0], "source": "Crate"}),
+    ("create-mesh", {"mesh_type": "cylinder", "name": "Tail", "size": 1.0, "location": [0, 20, 1]}),
+    ("armature-rig", get_recipe("armature-rig").examples[0]),
+    *(
+        ("create-mesh", {"mesh_type": "cube", "name": name, "size": 0.5, "location": [x, y, 0.25]})
+        for name, x, y in (("CarBody", 20, 0), ("FL", 21, -1), ("FR", 19, -1), ("RL", 21, 1), ("RR", 19, 1))
+    ),
+    ("wheel-rig", get_recipe("wheel-rig").examples[0]),
+    # Landscapes: each example uses what the one before made.
+    *(
+        (name, get_recipe(name).examples[0])
+        for name in (
+            "terrain",
+            "terrain-material",
+            "vegetation",
+            "rock-variants",
+            "scatter-on-surface",
+            "ocean-surface",
+            "sky-weather",
+            "cloud-layer",
+        )
+    ),
+    # The bake writes a picture: the run below gives it a path and a small, quick render.
+    ("sky-bake", {"path": "", "resolution": 256, "samples": 4, "position": [0, 0, 2], "denoise": False}),
+    # The render recipe writes images: the run below gives it a folder and a small, quick render. It uses Cycles on the
+    # CPU: Workbench and EEVEE need a GPU, which a background Blender on a CI runner does not have.
+    (
+        "render-frames",
+        {"output_dir": "", "frame_start": 1, "frame_end": 2, "resolution": [32, 32], "engine": "CYCLES", "samples": 1},
+    ),
+    # The sprite recipes write pictures: the run below gives them folders and a small, quick render. The atlas reads the
+    # frames the render wrote.
+    (
+        "sprite-render",
+        {"subject": "Crate", "output_dir": "", "directions": 4, "size": [48, 48], "samples": 2, "frames": [1]},
+    ),
+    ("sprite-atlas", {"manifests": [], "output_dir": "", "downscale": 2, "palette": {"size": 8}}),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )
@@ -464,8 +514,25 @@ def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call, bri
     for recipe, arguments in _RECIPE_RUN_ORDER:
         if recipe == "bake-maps":
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "bakes")}
+        if recipe == "render-frames":
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / "frames")}
+        if recipe == "sky-bake":
+            arguments = {**arguments, "path": str(bridge["tmp"] / "bakes" / "sky.exr")}
+        if recipe == "sprite-render":
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / "sprites")}
+        if recipe == "sprite-atlas":
+            arguments = {
+                **arguments,
+                "manifests": [str(bridge["tmp"] / "sprites" / "sprites.json")],
+                "output_dir": str(bridge["tmp"] / "atlas"),
+            }
         results[recipe] = call("recipe_run", recipe=recipe, arguments=arguments)  # the fixture unwraps "result"
         _check_recipe_result(recipe, results[recipe])
+        if recipe == "camera-flight":
+            call(
+                "python_exec",
+                code="s = bpy.context.scene\ns.camera = bpy.data.objects['RecipeCam']\ns.frame_start, s.frame_end = 1, 250\n",
+            )
     assert results["rigid-body"] == {"configured": ["RecipeOrb"], "skipped": ["Missing"], "rb_type": "ACTIVE"}
     assert results["setup-camera"]["is_active"] is True
     state = call(
@@ -480,6 +547,17 @@ __result__ = [orb.rigid_body.mass, sorted(m.type for m in ground.modifiers), lis
     assert state["result"] == [2.0, ["COLLISION", "FLUID"], [0, 0, 0], "RecipeCam"]
     with pytest.raises(protocol.BridgeError, match="scatter-objects failed"):
         call("recipe_run", recipe="scatter-objects", arguments={"source": "NoSuchObject"})
+    # The outdoor recipes leave a physical sky and a daylight exposure behind; later tests measure brightness.
+    call(
+        "python_exec",
+        code="""
+scene = bpy.context.scene
+world = bpy.data.worlds.new('AfterRecipes')
+world.use_nodes = True
+scene.world = world
+scene.view_settings.exposure = 0.0
+""",
+    )
 
 
 def test_a_recipe_runs_headless(call, headless_policy):
@@ -2231,7 +2309,11 @@ import json, struct
 bpy.ops.object.select_all(action='DESELECT')
 for name in args['objects']:
     bpy.data.objects[name].select_set(True)
-bpy.ops.export_scene.gltf(filepath=args['path'], export_format='GLB', use_selection=True)
+# Skins only. Blender 3.6's exporter also crashes on a rig without animation data when the file holds actions
+# that fit its bones, as it does once another test has run humanoid-motion.
+bpy.ops.export_scene.gltf(
+    filepath=args['path'], export_format='GLB', use_selection=True, export_animations=False
+)
 data = open(args['path'], 'rb').read()
 length = struct.unpack('<I', data[12:16])[0]
 document = json.loads(data[20:20 + length])

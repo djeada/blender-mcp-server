@@ -10,6 +10,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from blender_mcp_server.headless import HeadlessBlenderExecutor
 from blender_mcp_server.recipes import get_recipe
 from tests.integration.test_blender_bridge import BLENDER, bridge, call, pytestmark  # noqa: F401
@@ -179,6 +181,40 @@ def test_strokes_are_independent_of_point_density_and_keep_symmetry(call):
     _rejected(call, "sculpt-stroke", "needs strength", object="SYM", path=[[0, 0, 0]], radius=0.2)
     _rejected(call, "sculpt-stroke", "reaches no vertex", object="SYM", path=[[9, 9, 9]], radius=0.2, strength=0.1)
     _rejected(call, "sculpt-stroke", "max_vertices", object="SYM", max_vertices=10, **_DAB)
+
+
+def test_a_tapered_stroke_narrows_and_a_curved_one_rounds_its_corner(call):
+    def raised(name, **arguments):
+        """Vertices the stroke lifted, as (x, y) pairs."""
+        _run(call, "sculpt-stroke", object=name, radius=0.2, strength=0.05, mode="apply", **arguments)
+        return [(p[0], p[1]) for p in _coords(call, name)["mix"] if p[2] > 1e-4]
+
+    line = [[-0.6, 0, 0], [0.6, 0, 0]]
+    _grid(call, "TPA", 18)
+    _grid(call, "TPB", 21)
+    full, spindle = raised("TPA", path=line), raised("TPB", path=line, taper=[0.2, 1.0, 0.2])
+
+    def width(points, at):
+        return max(abs(y) for x, y in points if abs(x - at) < 0.03)
+
+    assert width(spindle, 0.0) == pytest.approx(width(full, 0.0), abs=0.03)  # full radius in the middle
+    assert width(spindle, -0.55) < 0.5 * width(full, -0.55) and len(spindle) < len(full)
+
+    corner = [[-0.5, -0.5, 0], [0.5, -0.5, 0], [0.5, 0.5, 0]]
+    _grid(call, "TPC", 24)
+    _grid(call, "TPD", 27)
+    angular, curved = (
+        raised("TPC", path=corner, falloff="sharp"),
+        raised("TPD", path=corner, curve=True, falloff="sharp"),
+    )
+    # Both pass through the given points; between them the curve swings wide of the straight stretch.
+    for points in (angular, curved):
+        assert {(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5)} <= {(round(x, 3), round(y, 3)) for x, y in points}
+
+    def lowest(points):
+        return min(y for x, y in points if abs(x - 0.25) < 0.03)
+
+    assert lowest(curved) < lowest(angular) - 0.04
 
 
 def test_preserving_smooth_strokes_lose_less_volume(call):

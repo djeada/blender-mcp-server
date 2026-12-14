@@ -1,0 +1,474 @@
+{
+  "brief": "tropical-island",
+  "variant": "enhanced",
+  "kind": "scene",
+  "blender": "5.1.1",
+  "server": "0.3.0",
+  "runner": "scripted",
+  "autonomy": {
+    "mode": "scripted",
+    "python": "recipe-only"
+  },
+  "calls": 10,
+  "errors": 0,
+  "retries": 0,
+  "context_bytes": 17601,
+  "runtime_seconds": 0.92,
+  "steps": [
+    "recipe:terrain",
+    "recipe:ocean-surface",
+    "recipe:terrain-material",
+    "recipe:vegetation",
+    "recipe:vegetation",
+    "recipe:rock-variants",
+    "recipe:scatter-on-surface",
+    "recipe:scatter-on-surface",
+    "recipe:scatter-on-surface",
+    "recipe:sky-weather"
+  ],
+  "manifest": {
+    "brief_revision": 1,
+    "camera": {
+      "tool": "blender_camera_create",
+      "arguments": {
+        "name": "Cam",
+        "set_active": true,
+        "location": [
+          -45,
+          -185,
+          6
+        ],
+        "look_at": [
+          0,
+          -30,
+          10
+        ],
+        "lens": 30
+      }
+    },
+    "stages": [
+      {
+        "stage": "blockout",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "terrain",
+              "arguments": {
+                "name": "Isle",
+                "size": [
+                  420,
+                  420
+                ],
+                "resolution": 192,
+                "seed": 3
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "ocean-surface",
+              "arguments": {
+                "terrain": "Isle",
+                "camera": "Cam",
+                "waves": {
+                  "height": 0.45,
+                  "seed": 4
+                }
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "materials",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "terrain-material",
+              "arguments": {
+                "object": "Isle"
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "vegetation",
+              "arguments": {
+                "kind": "palm",
+                "name": "Palm",
+                "variants": 4,
+                "height": 9,
+                "lod": "mid",
+                "seed": 5
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "vegetation",
+              "arguments": {
+                "kind": "bush",
+                "name": "Bush",
+                "variants": 3,
+                "height": 1.6,
+                "lod": "mid",
+                "seed": 6
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "rock-variants",
+              "arguments": {
+                "name": "Rock",
+                "style": "angular",
+                "variants": 4,
+                "size": 1.8,
+                "lod": "mid",
+                "seed": 2
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "scatter-on-surface",
+              "arguments": {
+                "surface": "Isle",
+                "name": "Palms",
+                "count": 420,
+                "seed": 7,
+                "max_slope": 26,
+                "masks": [
+                  {
+                    "attribute": "shore_distance",
+                    "min": 5
+                  }
+                ],
+                "min_spacing": 2.0,
+                "clusters": {
+                  "count": 14,
+                  "radius": 45,
+                  "share": 0.8
+                },
+                "species": [
+                  {
+                    "source": "Palm_01",
+                    "scale": [
+                      0.8,
+                      1.25
+                    ],
+                    "radius": 2.0,
+                    "pivot": "base"
+                  },
+                  {
+                    "source": "Palm_02",
+                    "scale": [
+                      0.8,
+                      1.25
+                    ],
+                    "radius": 2.0,
+                    "pivot": "base"
+                  },
+                  {
+                    "source": "Palm_03",
+                    "scale": [
+                      0.8,
+                      1.25
+                    ],
+                    "radius": 2.0,
+                    "pivot": "base"
+                  },
+                  {
+                    "source": "Palm_04",
+                    "scale": [
+                      0.8,
+                      1.25
+                    ],
+                    "radius": 2.0,
+                    "pivot": "base"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "scatter-on-surface",
+              "arguments": {
+                "surface": "Isle",
+                "name": "Undergrowth",
+                "count": 900,
+                "seed": 8,
+                "max_slope": 30,
+                "masks": [
+                  {
+                    "attribute": "shore_distance",
+                    "min": 5
+                  }
+                ],
+                "species": [
+                  {
+                    "source": "Bush_01",
+                    "scale": [
+                      0.7,
+                      1.3
+                    ],
+                    "radius": 0.8,
+                    "pivot": "base"
+                  },
+                  {
+                    "source": "Bush_02",
+                    "scale": [
+                      0.7,
+                      1.3
+                    ],
+                    "radius": 0.8,
+                    "pivot": "base"
+                  },
+                  {
+                    "source": "Bush_03",
+                    "scale": [
+                      0.7,
+                      1.3
+                    ],
+                    "radius": 0.8,
+                    "pivot": "base"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "scatter-on-surface",
+              "arguments": {
+                "surface": "Isle",
+                "name": "Boulders",
+                "count": 160,
+                "seed": 9,
+                "max_slope": 60,
+                "masks": [
+                  {
+                    "attribute": "shore_distance",
+                    "max": 40
+                  }
+                ],
+                "species": [
+                  {
+                    "source": "Rock_01",
+                    "scale": [
+                      0.5,
+                      2.2
+                    ],
+                    "align": 0.8,
+                    "offset": -0.15
+                  },
+                  {
+                    "source": "Rock_02",
+                    "scale": [
+                      0.5,
+                      2.2
+                    ],
+                    "align": 0.8,
+                    "offset": -0.15
+                  },
+                  {
+                    "source": "Rock_03",
+                    "scale": [
+                      0.5,
+                      2.2
+                    ],
+                    "align": 0.8,
+                    "offset": -0.15
+                  },
+                  {
+                    "source": "Rock_04",
+                    "scale": [
+                      0.5,
+                      2.2
+                    ],
+                    "align": 0.8,
+                    "offset": -0.15
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      {
+        "stage": "lighting",
+        "calls": [
+          {
+            "tool": "blender_recipe_run",
+            "arguments": {
+              "recipe": "sky-weather",
+              "arguments": {
+                "preset": "clear-tropical-midday",
+                "azimuth": 215
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "seeds": [
+      "rock-variants:2",
+      "scatter-on-surface:7",
+      "scatter-on-surface:8",
+      "scatter-on-surface:9",
+      "terrain:3",
+      "vegetation:5",
+      "vegetation:6"
+    ],
+    "resources": []
+  },
+  "render_settings": {
+    "engine": "CYCLES",
+    "device": "cpu",
+    "samples": 64,
+    "denoise": true,
+    "resolution": [
+      960,
+      540
+    ],
+    "render_seconds": 19.44
+  },
+  "metrics": {
+    "objects": 1493,
+    "triangles": 763563,
+    "materials": 7,
+    "material_fraction": 1.0,
+    "image_fraction": 1.0,
+    "image_megapixels": 0.0,
+    "uv_required": 0,
+    "uv_fraction": 1.0,
+    "contact": {
+      "tolerance": 0.4,
+      "groups": {
+        "Palms": {
+          "objects": 420,
+          "touching": 420,
+          "median_gap": 0.0646
+        },
+        "Undergrowth": {
+          "objects": 900,
+          "touching": 900,
+          "median_gap": 0.0067
+        },
+        "Boulders": {
+          "objects": 160,
+          "touching": 159,
+          "median_gap": 0.1314
+        }
+      }
+    },
+    "shore": {
+      "water": true,
+      "spans": true,
+      "covers": true,
+      "land_fraction": 0.3994
+    },
+    "camera": {
+      "present": true,
+      "groups": {
+        "island": {
+          "objects": 1,
+          "visible": 1
+        },
+        "ocean": {
+          "objects": 1,
+          "visible": 1
+        },
+        "palms": {
+          "objects": 420,
+          "visible": 293
+        }
+      }
+    },
+    "scale": [
+      {
+        "match": "^Isle$",
+        "axis": "x",
+        "extent": 420.0
+      },
+      {
+        "match": "^Palms$",
+        "axis": "z",
+        "extent": 9.159
+      }
+    ],
+    "exposure": {
+      "display_mean": 0.3435,
+      "stops": 2.219,
+      "clipped": 0.0,
+      "crushed": 0.0
+    },
+    "reproducible": true,
+    "digest": "27e53c2f00d5b321"
+  },
+  "score": {
+    "total": 99.2,
+    "parts": {
+      "budget": 1.0,
+      "contact": 0.9993,
+      "shore": 1.0,
+      "scale": 1.0,
+      "materials": 1.0,
+      "camera": 1.0,
+      "exposure": 1.0,
+      "contrast": 0.7397,
+      "clipping": 1.0,
+      "reproducible": 1.0
+    }
+  },
+  "renders": [
+    "renders/tropical-island-enhanced-final.jpg"
+  ],
+  "previews": [
+    {
+      "stage": "blockout",
+      "path": "renders/tropical-island-enhanced-blockout.jpg"
+    },
+    {
+      "stage": "materials",
+      "path": "renders/tropical-island-enhanced-materials.jpg"
+    },
+    {
+      "stage": "lighting",
+      "path": "renders/tropical-island-enhanced-lighting.jpg"
+    }
+  ],
+  "render_sha256": {
+    "renders/tropical-island-enhanced-final.jpg": "79c29ab8de66892f3fcde953482dc39d308d82169319b9c574557e7017b4d9be",
+    "renders/tropical-island-enhanced-blockout.jpg": "19455f91ea78c3505f6cbd136d0946438461348a844d2f379d46c7bfc55d821b",
+    "renders/tropical-island-enhanced-materials.jpg": "adc2ae20356b7a074f0d462a00fef0f21863914441166ecdaa8717d073aced39",
+    "renders/tropical-island-enhanced-lighting.jpg": "ef476c925878666a193fefd1ef179451096f37498e6a97e3ecec3b2b857fdbb3"
+  },
+  "visual_review": {
+    "status": "reviewed",
+    "reviewer": "claude-sonnet-5-5 (a vision model, not a human; looked at the final render only)",
+    "final_sha256": "79c29ab8de66892f3fcde953482dc39d308d82169319b9c574557e7017b4d9be",
+    "scores": {
+      "composition": 2,
+      "depth": 2,
+      "scale": 2,
+      "materials": 2,
+      "vegetation": 2,
+      "lighting": 2,
+      "atmosphere": 1,
+      "repetition": 1,
+      "artifacts": 1
+    },
+    "notes": "Clear layers: water, beach, grass on the slope, soil and rock higher up, palms along the ridge. Palms read as palms but come from four shapes, and the ridge row is evenly spaced. Several boulders look like they hover despite measuring as touching the ground (weak contact shadows). The sky is a dark saturated blue with no haze or clouds, and the shoreline foam is faint."
+  }
+}
