@@ -268,6 +268,80 @@ def test_resource_registration_rejects_what_it_cannot_pin(registry, data, messag
         library.create(registry, "resource", "r", data, None, ANY_PATH)
 
 
+def _clip_file(tmp_path, name="walk.json", **changes):
+    document = {"format": "blender-mcp-clip/1", "name": "Walk", "channels": [{"path": 'pose.bones["hips"].location'}]}
+    path = tmp_path / name
+    path.write_text(json.dumps({**document, **changes}), encoding="utf-8")
+    return path
+
+
+def test_a_clip_is_pinned_like_any_resource_and_a_template_can_use_it(registry, tmp_path):
+    clip = _clip_file(tmp_path)
+    created = library.create(
+        registry, "resource", "walk", {"kind": "clip", "file": str(clip), "license": "MIT"}, None, ANY_PATH
+    )
+    stored = registry.get("resource", "walk")["data"]["files"][0]
+    assert created["version"] == 1 and stored["role"] == "file" and stored["path"].endswith("/walk.json")
+    assert json.loads((registry.root / stored["path"]).read_text())["name"] == "Walk"
+    template = simple_template(
+        resources={"motion": {"kind": "clip", "resource": "walk"}},
+        steps=[
+            {
+                "id": "play",
+                "recipe": "animation-clips",
+                "arguments": {"operation": "import", "path": {"$resource": "motion"}},
+            }
+        ],
+    )
+    library.create(registry, "template", "mover", template, None, ANY_PATH)
+    library.create(registry, "asset", "mover-1", {"template": "mover"}, None, ANY_PATH)
+    plan, _ = compiler.compile_asset(registry, "mover-1")
+    assert plan["resources"]["motion"]["files"]["file"] == stored["path"]
+    clip.write_text("changed")  # the project keeps the bytes it pinned
+    assert (registry.root / stored["path"]).read_text().startswith("{")
+    assert resources.verify(registry)["resources"][0]["status"] == "source_changed"
+
+
+@pytest.mark.parametrize(
+    ("contents", "message"),
+    [
+        ("not json", "not a JSON file"),
+        ("[1, 2]", "is not a blender-mcp-clip/1 clip"),
+        ('{"format": "other/1", "channels": [1]}', "is not a blender-mcp-clip/1 clip"),
+        ('{"format": "blender-mcp-clip/1", "channels": []}', "no animated channels"),
+        ('{"format": "blender-mcp-clip/1"}', "no animated channels"),
+    ],
+)
+def test_a_clip_resource_must_be_a_clip_export(registry, tmp_path, contents, message):
+    path = tmp_path / "bad.json"
+    path.write_text(contents, encoding="utf-8")
+    with pytest.raises(protocol.InvalidArgumentsError, match=message):
+        library.create(registry, "resource", "bad", {"kind": "clip", "file": str(path)}, None, ANY_PATH)
+    assert registry.ids("resource") == []
+
+
+def test_a_clip_resource_too_large_to_be_a_clip_is_refused_unread(registry, tmp_path):
+    path = _clip_file(tmp_path, "huge.json")
+    with path.open("r+b") as handle:
+        handle.truncate(resources.MAX_CLIP_BYTES + 1)  # a sparse file: nothing is written to disk
+    with pytest.raises(protocol.InvalidArgumentsError, match="too large for a clip"):
+        library.create(registry, "resource", "huge", {"kind": "clip", "file": str(path)}, None, ANY_PATH)
+    assert registry.ids("resource") == []
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        ({"kind": "clip"}, "takes one 'file'"),
+        ({"kind": "clip", "file": "/a.glb"}, "takes one 'file'"),
+        ({"kind": "clip", "files": {"file": "/a.json", "extra": "/b.json"}}, "takes one 'file'"),
+    ],
+)
+def test_a_clip_resource_is_one_json_file(registry, data, message):
+    with pytest.raises(protocol.InvalidArgumentsError, match=message):
+        library.create(registry, "resource", "r", data, None, ANY_PATH)
+
+
 def test_paths_follow_the_policy_roots(tmp_path):
     root = tmp_path / "allowed"
     root.mkdir()

@@ -119,14 +119,14 @@ blender_recipe_run camera-flight {"camera": "Fly", "fps": 24,
   "target": [{"t": 0, "xyz": [0, 0, 2]}, {"t": 8, "xyz": [10, 10, 2]}],
   "limits": {"max_speed": 20, "max_turn_rate": 45},
   "clearance": {"objects": ["Palms", "Buildings"], "surfaces": ["Terrain"], "water_level": 0, "margin": 2},
-  "preview": {"path": "/tmp/fly.png", "frames": 8}}
+  "preview": {"frames": 8}}
 ```
 
 - The result has speed, pitch and turn rate for each second (`per_window`), so the motion can be judged without rendering. A path over `max_speed`, `max_turn_rate` or `max_pitch` is refused with the worst value and its frame, and nothing is changed.
 - `clearance` checks every frame against the bounding boxes of the named objects and collections, the height above each surface (straight down) and the distance to its nearest point, and the water level. It names each object that comes within `margin`, with its frames, the closest distance and the frame it happens at. With `fail`, a violation refuses the flight. Move a waypoint, run it again and compare. Distances to objects are to bounding boxes, a lower bound.
 - Running it again replaces its own keys and gives the same ones (`key_hash` is the same for the same input). Animation on the camera that it did not make is refused unless `replace_other_keys` is set.
 - The flight camera becomes the scene camera, and the scene's frame range and fps are set to the flight, so `blender_render_animation` renders it as it is. For long ranges use `render-frames` ([render memory and crash safety](resource-safety.md)).
-- `preview` renders evenly spaced frames into one PNG contact sheet (in Workbench, or with a few Cycles samples on the CPU when Blender runs in the background, since that has no GPU) at the path you give, to review a path before an expensive render. It is a file rather than an inline image: open it with an image viewer or read it.
+- `preview` renders evenly spaced frames into one contact sheet (in Workbench, or with a few Cycles samples on the CPU when Blender runs in the background, since that has no GPU), to review a path before an expensive render. With no `path` the sheet comes back as a picture the client can see; with a `path` it is written there, and `inline: true` returns the picture as well. A sheet over 3 MB stays a file and says so (`inline_skipped`). Pictures come back from a foreground run; give a `path` when running as a background job.
 
 A camera that passes exactly over the vertical (looking straight down, then on to the other side) turns a half circle about its view axis at that frame, because world up has no meaning there. Keep the aim off the vertical, or use `roll`, to avoid it.
 
@@ -138,7 +138,7 @@ A camera that passes exactly over the vertical (looking straight down, then on t
 | `armature-rig` | Any mesh, from joint positions you give. `weights`: `auto` (bone heat), `distance`, `rigid` (each separate part follows one bone) or `none` |
 | `wheel-rig` | Vehicles: one control, wheels that roll with the distance and steer. Straight travel only |
 
-`humanoid-motion` animates a walk, run, jump or idle on a humanoid rig; there is no motion retargeting.
+`humanoid-motion` animates a walk, run, jump, idle, attack, hit or death on a humanoid rig, and `humanoid-retarget` carries a clip onto another humanoid skeleton (see [character recipes](character-recipes.md#retargeting)).
 
 <table>
 <tr>

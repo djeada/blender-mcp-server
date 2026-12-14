@@ -1,7 +1,10 @@
 """The camera-flight recipe against paths whose speeds, headings and clearances can be worked out by hand."""
 
+import base64
 import math
+import pathlib
 import struct
+import tempfile
 
 import pytest
 
@@ -299,6 +302,44 @@ def test_the_preview_is_one_png_of_evenly_spaced_frames_and_leaves_the_scene_as_
     assert (
         _python(call, "__result__ = [i.name for i in bpy.data.images if i.name != 'Render Result']") == []
     )  # no temporary images
+
+
+def test_a_preview_with_no_path_comes_back_as_a_picture_and_leaves_no_file(call, empty, tmp_path):
+    _python(call, _SCENE + "cube('Pylon', (20, 0, 3), size=4)\n__result__ = True")
+    result = _fly(
+        call,
+        camera="Seen",
+        position=[{"t": 0, "xyz": [0, -20, 4]}, {"t": 3, "xyz": [40, -20, 6]}],
+        smoothing=0,
+        preview={"frames": 6, "width": 80},
+    )
+    sheet = result["preview"]
+    assert sheet["path"] is None and sheet["size"] == [320, 90] and "inline_skipped" not in sheet
+    data = base64.b64decode(sheet["png_base64"])
+    assert data[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", data[16:24]) == (320, 90)
+    assert (
+        _python(call, "__result__ = [i.name for i in bpy.data.images if i.name != 'Render Result']") == []
+    )  # no temporary images
+    assert not list(pathlib.Path(tempfile.gettempdir()).glob("flight-preview-*"))  # nor a leftover folder
+
+
+def test_a_preview_with_a_path_is_a_file_and_inline_adds_the_same_picture(call, empty, tmp_path):
+    _python(call, _SCENE + "cube('Pylon', (20, 0, 3), size=4)\n__result__ = True")
+    target = tmp_path / "flight.png"
+    position = [{"t": 0, "xyz": [0, -20, 4]}, {"t": 2, "xyz": [30, -20, 6]}]
+    plain = _fly(call, camera="Seen", position=position, preview={"path": str(target), "frames": 4, "width": 64})
+    assert "png_base64" not in plain["preview"]  # a file is a file unless a picture is asked for
+    both = _fly(
+        call, camera="Seen", position=position, preview={"path": str(target), "inline": True, "frames": 4, "width": 64}
+    )
+    assert base64.b64decode(both["preview"]["png_base64"]) == target.read_bytes()
+    assert both["preview"]["path"] == str(target)
+
+
+def test_a_preview_that_goes_nowhere_is_refused(call, empty):
+    position = [{"t": 0, "xyz": [0, -20, 4]}, {"t": 2, "xyz": [30, -20, 6]}]
+    with pytest.raises(protocol.BridgeError, match="needs a path, or inline true"):
+        _fly(call, camera="Seen", position=position, preview={"inline": False})
 
 
 def test_blender_render_animation_accepts_the_range_the_flight_sets(call, empty, tmp_path):

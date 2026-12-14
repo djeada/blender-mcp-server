@@ -6,8 +6,11 @@ Everything here is best effort: a platform that cannot report a figure reports N
 from __future__ import annotations
 
 import contextlib
+import glob
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,6 +24,9 @@ MB = 1024 * 1024
 GROWTH_MB = 1500  # resident memory this far over its starting point, after several renders, is worth a warning
 GROWTH_RENDERS = 3
 LOW_FREE_MB = 2048
+LOW_GPU_FREE_MB = 1024
+GPU_REUSE = 5.0  # seconds a GPU reading is reused, so polling the status does not start a process each time
+GPU_RETRY = 60.0  # seconds before looking again after a tool was missing or failed
 SESSION_INTERVAL = 5.0  # seconds between writes of the session file while requests keep arriving
 
 
@@ -95,6 +101,91 @@ def available_memory_mb() -> float | None:
     return None
 
 
+_gpu: dict = {"at": -1e9, "found": []}
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None  # nvidia-smi prints [N/A] or [Not Supported] when a driver does not say
+
+
+def _smi(command: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(command, capture_output=True, text=True, timeout=3, check=False)  # noqa: S603
+
+
+def _nvidia_memory() -> list[dict]:
+    """Memory of each NVIDIA GPU and what this process holds on it, from nvidia-smi."""
+    tool = shutil.which("nvidia-smi")
+    if tool is None:
+        return []
+    base = [tool, "--format=csv,noheader,nounits"]
+    cards = _smi([*base, "--query-gpu=pci.bus_id,name,memory.used,memory.total"])
+    if cards.returncode != 0:
+        return []
+    mine: dict[str, float] = {}
+    apps = _smi([*base, "--query-compute-apps=gpu_bus_id,pid,used_memory"])
+    if apps.returncode == 0:
+        for line in apps.stdout.splitlines():
+            bus, _, rest = line.partition(",")
+            pid, _, used = (part.strip() for part in rest.partition(","))
+            if pid == str(os.getpid()) and (value := _number(used)) is not None:
+                mine[bus.strip()] = mine.get(bus.strip(), 0.0) + value
+    found = []
+    for line in cards.stdout.splitlines():
+        fields = [part.strip() for part in line.split(",")]
+        if len(fields) < 4:
+            continue
+        bus, name, used_mb, total_mb = fields[0], fields[1], _number(fields[2]), _number(fields[3])
+        if bus and used_mb is not None and total_mb:
+            found.append({"name": name, "used_mb": used_mb, "total_mb": total_mb, "blender_mb": mine.get(bus)})
+    return found
+
+
+def _amd_memory() -> list[dict]:
+    """Video memory of each amdgpu device, which Linux lists under /sys without any tool."""
+    found = []
+    for device in sorted(glob.glob("/sys/class/drm/card[0-9]*/device")):
+        with contextlib.suppress(OSError, ValueError):
+            counts = []
+            for name in ("mem_info_vram_used", "mem_info_vram_total"):
+                with open(os.path.join(device, name), encoding="ascii") as handle:
+                    counts.append(int(handle.read()) / MB)
+            if counts[1] > 0:
+                found.append(
+                    {
+                        "name": os.path.basename(os.path.dirname(device)),
+                        "used_mb": round(counts[0], 1),
+                        "total_mb": round(counts[1], 1),
+                        "blender_mb": None,
+                    }
+                )
+    return found
+
+
+def gpu_memory() -> list[dict]:
+    """Used and total video memory per GPU, for NVIDIA through nvidia-smi and AMD through sysfs on Linux.
+
+    Blender's Python API does not report it. Anything else, a missing tool or a slow one gives an empty list, and a
+    reading is reused for a few seconds."""
+    now = time.monotonic()
+    found: list[dict] = _gpu["found"]
+    if now - _gpu["at"] < (GPU_REUSE if found else GPU_RETRY):
+        return found
+    found = []
+    with contextlib.suppress(OSError, ValueError, subprocess.SubprocessError):
+        found = _nvidia_memory()
+    if not found and sys.platform.startswith("linux"):
+        found = _amd_memory()
+    for card in found:
+        card["used_mb"], card["total_mb"] = round(card["used_mb"]), round(card["total_mb"])
+        if card["blender_mb"] is not None:
+            card["blender_mb"] = round(card["blender_mb"])
+    _gpu.update(at=now, found=found)
+    return found
+
+
 class Watch:
     """Counts renders and compares resident memory with where it started."""
 
@@ -116,6 +207,9 @@ class Watch:
             renders, baseline = self.renders, self.baseline_mb
         free = available_memory_mb()
         report = {**memory, "baseline_mb": baseline, "renders": renders, "available_mb": free}
+        gpus = gpu_memory()
+        if gpus:
+            report["gpu"] = gpus
         warnings = []
         rss = memory["rss_mb"]
         if rss is not None and baseline is not None and renders >= GROWTH_RENDERS and rss - baseline >= GROWTH_MB:
@@ -125,6 +219,13 @@ class Watch:
             )
         if free is not None and free < LOW_FREE_MB:
             warnings.append(f"Only {free / 1024:.1f} GB of memory is free on this machine.")
+        for card in gpus:
+            if card["total_mb"] - card["used_mb"] < LOW_GPU_FREE_MB:
+                warnings.append(
+                    f"{card['name']} has {(card['total_mb'] - card['used_mb']) / 1024:.1f} GB of "
+                    f"{card['total_mb'] / 1024:.1f} GB video memory free: a GPU render may fail. Use device='cpu', "
+                    "or lower the resolution and texture sizes."
+                )
         if warnings:
             report["warnings"] = warnings
         return report

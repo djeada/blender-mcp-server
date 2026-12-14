@@ -55,7 +55,7 @@ blender_pipeline_run(project=..., action="stale")
 blender_pipeline_run(project=..., action="rebuild")
 ```
 
-The rebuild reuses the geometry steps and redoes only what the new material affects. The other examples are `humanoid` (a review checkpoint, rigging and a GLB) and `tile` (a top-down render).
+The rebuild reuses the geometry steps and redoes only what the new material affects. The other examples are `humanoid` (a review checkpoint, rigging and a GLB) `tile` (a top-down render) and `sprite` (a crate rendered from four directions and packed into a pixel-art atlas by the [sprite recipes](sprites.md), with a gate on each step's checks). Files a recipe step writes into a `$workdir` folder are kept as the run's artifacts under that folder's name, such as `atlas/crate.png`.
 
 Resources can also come from a licensed catalog. `find` searches without downloading and `acquire` downloads one asset into a resource that keeps its license and provenance; both are off until the policy allows the network. See [acquiring licensed assets](acquisition.md).
 
@@ -70,6 +70,7 @@ Every definition is versioned. `update` takes the whole new definition and adds 
 | `texture` | One image as `file`, or `files` named by map: `base_color`, `metallic`, `roughness`, `normal`, `ao`, `emission`, `opacity`, `height` |
 | `material` | A `.blend` `file` with the material's name in `datablock`; or map `files` and/or a `color` |
 | `mesh`, `skeleton` | One model `file`: `.blend` (with `names`), `.glb`, `.fbx`, `.obj` or USD |
+| `clip` | The `.json` file `animation-clips` writes with `export` (format `blender-mcp-clip/1`), checked when registered. A step imports it with `animation-clips` and `{"$resource": "walk"}` as `path` |
 | `reference` | Any files, such as concept art |
 
 Registering copies the files into the project, so a version always means the same bytes. Record `license` and `source`. Normal maps default to the OpenGL convention; set `{"data": {"maps": {"normal": {"convention": "directx"}}}}` otherwise.

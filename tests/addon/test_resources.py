@@ -2,7 +2,9 @@
 
 import json
 import os
+import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,6 +20,8 @@ def resources(addon_module, mock_bpy, monkeypatch, tmp_path):
     mock_bpy.data.filepath = str(tmp_path / "scene.blend")
     (tmp_path / "scene.blend").write_bytes(b"BLEND")
     module._written["at"] = 0.0
+    module._gpu.update(at=-1e9, found=[])  # no reading carried over from another test
+    monkeypatch.setattr(module.glob, "glob", lambda pattern: [])  # and no real amdgpu card
     return module
 
 
@@ -114,3 +118,102 @@ def test_a_clean_stop_removes_the_record_and_another_blenders_record_stays(resou
 def test_an_unwritable_state_directory_never_breaks_a_request(resources, monkeypatch, tmp_path):
     monkeypatch.setenv("BLENDER_MCP_TOKEN_FILE", str(tmp_path / "scene.blend" / "token"))  # a file, not a folder
     resources.write_session(9876, force=True)  # no exception
+
+
+CARDS = "00000000:01:00.0, NVIDIA GeForce RTX 5060, 383, 8151\n00000000:02:00.0, NVIDIA RTX A2000, 5200.5, 6138\n"
+
+
+def _nvidia(resources, monkeypatch, cards=CARDS, apps="", calls=None):
+    monkeypatch.setattr(resources.shutil, "which", lambda name: "/usr/bin/nvidia-smi")
+
+    def run(command, **kwargs):
+        if calls is not None:
+            calls.append(command)
+        text = cards if any("--query-gpu" in part for part in command) else apps
+        return SimpleNamespace(returncode=0, stdout=text)
+
+    monkeypatch.setattr(resources.subprocess, "run", run)
+
+
+def test_gpu_memory_lists_each_nvidia_card_and_what_this_process_holds_on_it(resources, monkeypatch):
+    apps = f"00000000:02:00.0, {os.getpid()}, 1800\n00000000:02:00.0, {os.getpid()}, 200\n00000000:01:00.0, 1, 90\n"
+    _nvidia(resources, monkeypatch, apps=apps)
+    assert resources.gpu_memory() == [
+        {"name": "NVIDIA GeForce RTX 5060", "used_mb": 383, "total_mb": 8151, "blender_mb": None},
+        {
+            "name": "NVIDIA RTX A2000",
+            "used_mb": 5200,
+            "total_mb": 6138,
+            "blender_mb": 2000,
+        },  # another process's 90 MB is not ours
+    ]
+
+
+def test_a_driver_that_does_not_say_what_a_process_holds_still_reports_the_card(resources, monkeypatch):
+    _nvidia(resources, monkeypatch, apps=f"00000000:01:00.0, {os.getpid()}, [N/A]\n")
+    card = resources.gpu_memory()[0]
+    assert card["used_mb"] == 383 and card["blender_mb"] is None
+
+
+def test_the_status_carries_the_gpu_and_warns_when_little_video_memory_is_left(resources, monkeypatch):
+    _fake(resources, monkeypatch, [1000.0])
+    _nvidia(resources, monkeypatch)
+    report = resources.Watch().snapshot()
+    assert [card["name"] for card in report["gpu"]] == ["NVIDIA GeForce RTX 5060", "NVIDIA RTX A2000"]
+    assert len(report["warnings"]) == 1  # the A2000 has 0.9 GB left; the 5060 has 7.6
+    assert "NVIDIA RTX A2000 has 0.9 GB of 6.0 GB video memory free" in report["warnings"][0]
+    assert "device='cpu'" in report["warnings"][0]
+
+
+def test_a_gpu_reading_is_reused_for_a_few_seconds_and_then_read_again(resources, monkeypatch):
+    calls: list = []
+    _nvidia(resources, monkeypatch, calls=calls)
+    resources.gpu_memory()
+    first = len(calls)
+    resources.gpu_memory()
+    assert len(calls) == first  # polling the status does not start nvidia-smi each time
+    resources._gpu["at"] -= resources.GPU_REUSE + 1
+    resources.gpu_memory()
+    assert len(calls) == 2 * first
+
+
+def test_without_a_tool_or_a_card_nothing_is_reported_and_looking_again_waits(resources, monkeypatch):
+    seen: list = []
+    monkeypatch.setattr(resources.shutil, "which", lambda name: seen.append(name))
+    assert resources.gpu_memory() == [] and "gpu" not in resources.Watch().snapshot()
+    resources.gpu_memory()
+    assert len(seen) == 1  # an absent tool is not searched for on every status call
+
+
+@pytest.mark.parametrize(
+    "failure", [subprocess.TimeoutExpired("nvidia-smi", 3), OSError("gone"), subprocess.CalledProcessError(9, "x")]
+)
+def test_a_failing_nvidia_smi_never_breaks_the_status(resources, monkeypatch, failure):
+    monkeypatch.setattr(resources.shutil, "which", lambda name: "/usr/bin/nvidia-smi")
+
+    def run(command, **kwargs):
+        raise failure
+
+    monkeypatch.setattr(resources.subprocess, "run", run)
+    assert resources.gpu_memory() == []
+
+
+def test_a_nonzero_exit_or_garbled_lines_give_no_cards(resources, monkeypatch):
+    _nvidia(resources, monkeypatch, cards="not,csv\n,,,\n")
+    assert resources.gpu_memory() == []
+    monkeypatch.setattr(resources.subprocess, "run", lambda command, **kwargs: SimpleNamespace(returncode=9, stdout=""))
+    resources._gpu["at"] = -1e9
+    assert resources.gpu_memory() == []
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="amdgpu reports through /sys on Linux")
+def test_an_amd_card_is_read_from_sysfs_when_there_is_no_nvidia_tool(resources, monkeypatch, tmp_path):
+    device = tmp_path / "card1" / "device"
+    device.mkdir(parents=True)
+    (device / "mem_info_vram_used").write_text(str(3 * 1024**3))
+    (device / "mem_info_vram_total").write_text(str(16 * 1024**3))
+    other = tmp_path / "card0" / "device"  # an integrated card that reports nothing
+    other.mkdir(parents=True)
+    monkeypatch.setattr(resources.shutil, "which", lambda name: None)
+    monkeypatch.setattr(resources.glob, "glob", lambda pattern: [str(other), str(device)])
+    assert resources.gpu_memory() == [{"name": "card1", "used_mb": 3072, "total_mb": 16384, "blender_mb": None}]

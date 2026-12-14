@@ -52,7 +52,7 @@ MAX_STRING = 2_000
 MAX_ITEMS = 200
 REDACTED = "<redacted>"
 SECRET = re.compile(r"token|secret|passw|credential|api[_-]?key|authorization|private[_-]?key|cookie", re.I)
-VOLATILE = {"seconds", "elapsed", "duration", "time", "stdout", "stderr"}
+VOLATILE = {"seconds", "elapsed", "duration", "time", "stdout", "stderr", "png_base64"}
 FALSE_WORDS = {"0", "off", "false", "no"}
 
 

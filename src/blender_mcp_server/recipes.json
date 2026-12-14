@@ -4948,7 +4948,7 @@
       "file": "humanoid_motion.py",
       "category": "characters",
       "title": "Walk, run, jump or idle animation",
-      "description": "Key a walk, run, jump or idle on a humanoid rig from measured gait: planted feet, swinging arms, turning trunk, level head, and eyes that glance and blink.",
+      "description": "Key a walk, run, jump, idle, attack, hit or death on a humanoid rig from measured gait and planted feet, with eyes that glance and blink. The action carries its loop flag, rate, license and events.",
       "tags": [
         "animation",
         "walk",
@@ -4962,7 +4962,12 @@
         "gaze",
         "character",
         "humanoid",
-        "keyframes"
+        "keyframes",
+        "attack",
+        "hit",
+        "death",
+        "combat",
+        "events"
       ],
       "input_schema": {
         "type": "object",
@@ -4979,17 +4984,19 @@
               "walk",
               "run",
               "jump",
-              "idle"
+              "idle",
+              "attack",
+              "hit",
+              "death"
             ],
             "default": "walk",
-            "description": "Which movement to key"
+            "description": "Which movement to key. attack: overhead slash. hit: flinch. death: fall onto the back"
           },
           "cycles": {
             "type": "integer",
             "minimum": 1,
             "maximum": 50,
-            "default": 2,
-            "description": "Strides, jumps or idle periods"
+            "description": "Strides, jumps, slashes or flinches; death takes 1. Default: 2 (death: 1)"
           },
           "cycle_frames": {
             "type": "integer",
@@ -5023,8 +5030,7 @@
           },
           "gaze": {
             "type": "boolean",
-            "default": true,
-            "description": "Glance with eyes and head, and blink"
+            "description": "Glance with eyes and head, and blink. Default: true (false for attack, hit, death)"
           },
           "seed": {
             "type": "integer",
@@ -5068,7 +5074,8 @@
           "distance": {},
           "animated": {},
           "loops": {},
-          "notes": {}
+          "notes": {},
+          "events": {}
         }
       },
       "side_effects": [
@@ -9290,7 +9297,7 @@
             "type": "number",
             "minimum": 0.05,
             "maximum": 10,
-            "description": "Without a target, aim at the position this many seconds later",
+            "description": "Without a target, aim this many seconds ahead",
             "default": 1
           },
           "roll": {
@@ -9361,7 +9368,7 @@
               }
             },
             "additionalProperties": false,
-            "description": "A path over any limit is refused with the worst frame"
+            "description": "A path over a limit is refused"
           },
           "clearance": {
             "type": "object",
@@ -9403,7 +9410,11 @@
             "properties": {
               "path": {
                 "type": "string",
-                "description": ".png file for the contact sheet"
+                "description": ".png file; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
               },
               "frames": {
                 "type": "integer",
@@ -9420,11 +9431,8 @@
                 "default": 240
               }
             },
-            "required": [
-              "path"
-            ],
             "additionalProperties": false,
-            "description": "Contact sheet of the flight (Workbench, or Cycles on the CPU in background Blender)"
+            "description": "Contact sheet of the flight, rendered in Workbench or Cycles on the CPU"
           },
           "replace_other_keys": {
             "type": "boolean",
@@ -9536,6 +9544,1228 @@
           }
         }
       ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sprite-render",
+      "file": "sprite_render.py",
+      "category": "sprites",
+      "title": "Render directional sprite frames",
+      "description": "Render a character or prop into transparent frames from 1, 4 or 8 directions, with fixed scale, canvas and ground anchor, a manifest, checks and a contact sheet.",
+      "tags": [
+        "sprite",
+        "2d",
+        "isometric",
+        "pixel",
+        "directions",
+        "frames",
+        "animation",
+        "orthographic",
+        "anchor",
+        "rig"
+      ],
+      "side_effects": [
+        "Writes <name>_<clip>_<direction>_<frame>.png and sprites.json in output_dir",
+        "Renders with Cycles; the scene's render settings, camera, world, hidden objects, action and frame are put back"
+      ],
+      "prerequisites": [
+        "A subject with a mesh; an armature and action to animate it"
+      ],
+      "examples": [
+        {
+          "subject": "Hero",
+          "output_dir": "/tmp/hero_sprites",
+          "action": "walk",
+          "directions": 8,
+          "preview": {
+            "columns": 8
+          }
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string",
+            "description": "Collection, or object with its children and the meshes its armature deforms",
+            "minLength": 1
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder for the frames and sprites.json; created if missing",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start. Default: the subject's name"
+          },
+          "clip": {
+            "type": "string",
+            "description": "Clip name. Default: the action's, else still"
+          },
+          "action": {
+            "type": "string",
+            "description": "Action to play on the armature (restored after)"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 99999
+            },
+            "minItems": 1,
+            "maxItems": 2048,
+            "description": "Frames to render"
+          },
+          "frame_start": {
+            "type": "integer",
+            "description": "First frame. Default: the action's, else the current one",
+            "minimum": 0,
+            "maximum": 99999
+          },
+          "frame_end": {
+            "type": "integer",
+            "description": "Last frame, included",
+            "minimum": 0,
+            "maximum": 99999
+          },
+          "frame_step": {
+            "type": "integer",
+            "description": "Every n-th frame",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "directions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  4,
+                  8
+                ]
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "S",
+                    "SW",
+                    "W",
+                    "NW",
+                    "N",
+                    "NE",
+                    "E",
+                    "SE"
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 8
+              }
+            ],
+            "description": "1, 4, 8 or compass names; S faces the viewer",
+            "default": 8
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "+X",
+              "-X",
+              "+Y",
+              "-Y"
+            ],
+            "description": "Subject's front axis"
+          },
+          "elevation": {
+            "type": "number",
+            "description": "Camera angle above the ground, degrees",
+            "minimum": 1,
+            "maximum": 90,
+            "default": 30
+          },
+          "pixels_per_unit": {
+            "type": "number",
+            "description": "Pixels per world unit",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 32
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 1024
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] in pixels",
+            "default": [
+              128,
+              128
+            ]
+          },
+          "anchor_px": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Pixel (from top left) of the ground anchor. Default: bottom centre"
+          },
+          "anchor": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "World point that falls on anchor_px. Default: the origin, on the lowest point"
+          },
+          "follow_root": {
+            "type": "boolean",
+            "description": "Keep the anchor under the origin each frame (root motion in place)"
+          },
+          "lighting": {
+            "type": "string",
+            "enum": [
+              "key",
+              "flat",
+              "scene"
+            ],
+            "description": "key: light fixed to the camera; flat: ambient; scene: as it is",
+            "default": "key"
+          },
+          "shadows": {
+            "type": "boolean",
+            "description": "The key light casts shadows"
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Cycles samples per pixel",
+            "minimum": 1,
+            "maximum": 4096,
+            "default": 64
+          },
+          "device": {
+            "type": "string",
+            "enum": [
+              "cpu",
+              "gpu"
+            ],
+            "description": "cpu is the reproducible choice"
+          },
+          "alpha_threshold": {
+            "type": "integer",
+            "description": "Alpha from here counts as subject in the checks",
+            "minimum": 1,
+            "maximum": 255
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "The clip repeats. Default: true with an action"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace",
+              "skip"
+            ],
+            "description": "skip keeps whole frames, so a rerun carries on"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
+              },
+              "columns": {
+                "type": "integer",
+                "description": "Frames across",
+                "minimum": 2,
+                "maximum": 24
+              }
+            },
+            "additionalProperties": false,
+            "description": "Contact sheet, a row per direction"
+          }
+        },
+        "required": [
+          "subject",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "output_dir",
+          "manifest",
+          "clip",
+          "directions",
+          "size",
+          "anchor_px",
+          "rendered",
+          "checks"
+        ],
+        "properties": {
+          "output_dir": {},
+          "manifest": {},
+          "clip": {},
+          "directions": {},
+          "frame_numbers": {},
+          "size": {},
+          "anchor_px": {},
+          "anchor_world": {},
+          "scale": {},
+          "rendered": {},
+          "skipped": {},
+          "stopped": {},
+          "seconds": {},
+          "checks": {},
+          "preview": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "sprite-atlas",
+      "file": "sprite_atlas.py",
+      "category": "sprites",
+      "title": "Pack sprite frames into a pixel-art atlas",
+      "description": "Turn sprite-render frames into a game-ready atlas: reduce, harden alpha, one shared palette, dither, outline, trim and pack into a fixed grid, with PNG and JSON metadata and checks.",
+      "tags": [
+        "sprite",
+        "atlas",
+        "pixel",
+        "palette",
+        "spritesheet",
+        "2d",
+        "godot",
+        "packing",
+        "quantize",
+        "dither"
+      ],
+      "side_effects": [
+        "Writes <name>.png and <name>.json in output_dir; the scene is not touched"
+      ],
+      "prerequisites": [
+        "sprites.json files from sprite-render"
+      ],
+      "examples": [
+        {
+          "manifests": [
+            "/tmp/hero_sprites/sprites.json"
+          ],
+          "output_dir": "/tmp/hero_atlas",
+          "downscale": 2,
+          "palette": {
+            "size": 24
+          },
+          "outline": {
+            "color": "#10101a"
+          },
+          "trim": true
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "manifests": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Absolute paths of sprites.json files from sprite-render, one per clip"
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder for the atlas PNG and JSON; created if missing",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start",
+            "maxLength": 64,
+            "default": "atlas"
+          },
+          "downscale": {
+            "type": "integer",
+            "description": "Reduce frames by this whole factor",
+            "minimum": 1,
+            "maximum": 16,
+            "default": 1
+          },
+          "resample": {
+            "type": "string",
+            "enum": [
+              "nearest",
+              "box"
+            ],
+            "description": "nearest: the centre pixel; box: the average by alpha",
+            "default": "box"
+          },
+          "upscale": {
+            "type": "integer",
+            "description": "Repeat every pixel this many times at the end",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 1
+          },
+          "alpha_threshold": {
+            "type": "integer",
+            "description": "Alpha from this value becomes opaque, the rest clear; 0 keeps partial alpha",
+            "minimum": 0,
+            "maximum": 255,
+            "default": 128
+          },
+          "palette": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "type": "integer",
+                "description": "Colours to find across all frames",
+                "minimum": 2,
+                "maximum": 256
+              },
+              "colors": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^#[0-9a-fA-F]{6}$"
+                },
+                "minItems": 2,
+                "maxItems": 256,
+                "description": "Fixed #rrggbb colours"
+              }
+            },
+            "additionalProperties": false,
+            "description": "One shared palette: size or colors. Default: none"
+          },
+          "dither": {
+            "type": "string",
+            "enum": [
+              "none",
+              "bayer2",
+              "bayer4",
+              "bayer8"
+            ],
+            "description": "Ordered dither toward the palette",
+            "default": "none"
+          },
+          "outline": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string",
+                "description": "#rrggbb",
+                "default": "#000000"
+              },
+              "connectivity": {
+                "type": "integer",
+                "enum": [
+                  4,
+                  8
+                ],
+                "default": 4
+              }
+            },
+            "additionalProperties": false,
+            "description": "One pixel round the subject"
+          },
+          "trim": {
+            "type": "boolean",
+            "description": "Cut each frame to its opaque box and record the offset",
+            "default": false
+          },
+          "layout": {
+            "type": "string",
+            "enum": [
+              "rows",
+              "grid"
+            ],
+            "description": "rows: a row per clip and direction; grid: in order",
+            "default": "rows"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Cells per row for grid. Default: about square",
+            "minimum": 1,
+            "maximum": 512
+          },
+          "padding": {
+            "type": "integer",
+            "description": "Clear pixels round every cell",
+            "minimum": 0,
+            "maximum": 16,
+            "default": 1
+          },
+          "extrude": {
+            "type": "integer",
+            "description": "Repeat edge pixels outward this far",
+            "minimum": 0,
+            "maximum": 8,
+            "default": 0
+          },
+          "max_size": {
+            "type": "integer",
+            "description": "Largest atlas side; larger is refused",
+            "minimum": 64,
+            "maximum": 8192,
+            "default": 2048
+          },
+          "power_of_two": {
+            "type": "boolean",
+            "description": "Round the atlas up to powers of two",
+            "default": false
+          },
+          "fps": {
+            "type": "number",
+            "description": "Frames per second in the metadata",
+            "minimum": 0.1,
+            "maximum": 240,
+            "default": 12
+          },
+          "expect_frames": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "description": "{clip: frames per direction}; a different count is reported"
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png file; omit for a picture"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Also return the picture"
+              },
+              "scale": {
+                "type": "integer",
+                "description": "Enlarge by this whole factor",
+                "minimum": 1,
+                "maximum": 16,
+                "default": 2
+              }
+            },
+            "additionalProperties": false,
+            "description": "The atlas on a checkerboard"
+          }
+        },
+        "required": [
+          "manifests",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "image",
+          "metadata",
+          "size",
+          "cell",
+          "frames",
+          "palette",
+          "checks"
+        ],
+        "properties": {
+          "image": {},
+          "metadata": {},
+          "size": {},
+          "cell": {},
+          "frames": {},
+          "clips": {},
+          "palette": {},
+          "checks": {},
+          "sha256": {},
+          "preview": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "animation-clips",
+      "file": "animation_clips.py",
+      "category": "characters",
+      "title": "Name, edit, export and import animation clips",
+      "description": "List an armature's actions as game clips, set their range, loop flag, rate, root-motion bone, events and license, play one, or export it to JSON and import it on another rig through a bone map.",
+      "tags": [
+        "animation",
+        "clip",
+        "action",
+        "export",
+        "import",
+        "retarget",
+        "loop",
+        "events",
+        "root motion",
+        "game",
+        "armature"
+      ],
+      "side_effects": [
+        "set changes the action's range, cyclic flag, markers and mcp_clip property",
+        "apply assigns the action to the armature and, by default, sets the scene's frame range and rate",
+        "import creates an action and may switch bones' rotation modes to the clip's; export writes one .json file"
+      ],
+      "prerequisites": [
+        "An armature with an action; import needs a .json file made by export"
+      ],
+      "examples": [
+        {
+          "operation": "list"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "set",
+              "apply",
+              "export",
+              "import"
+            ],
+            "description": "What to do. Default: list",
+            "default": "list"
+          },
+          "clip": {
+            "type": "string",
+            "description": "The action. Needed for set, apply, export; for import it names the new one",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "armature": {
+            "type": "string",
+            "description": "Armature object: plays the clip (apply, import), filters list, picks the slot (export)",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "rename": {
+            "type": "string",
+            "description": "set: new name",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "set: first frame played"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "set: last frame played"
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "set: the clip repeats"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "set: frame rate it was made for"
+          },
+          "root_motion": {
+            "type": "string",
+            "maxLength": 63,
+            "description": "set: bone that carries the figure; \"\" for none"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "properties": {
+                "frame": {
+                  "type": "integer",
+                  "description": "Frame of the event"
+                },
+                "name": {
+                  "type": "string",
+                  "description": "Event name",
+                  "minLength": 1,
+                  "maxLength": 64
+                }
+              },
+              "required": [
+                "frame",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "description": "set: replaces the clip's markers"
+          },
+          "source": {
+            "type": "string",
+            "description": "set: where it came from",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "license": {
+            "type": "string",
+            "description": "set: terms it is under",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "scene": {
+            "type": "boolean",
+            "description": "apply: set the scene range and rate to the clip's",
+            "default": true
+          },
+          "path": {
+            "type": "string",
+            "description": "export, import: absolute .json file",
+            "minLength": 1
+          },
+          "bone_map": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxProperties": 500,
+            "description": "import: {file bone: armature bone}"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace",
+              "rename"
+            ],
+            "description": "import: replace only clears a clip nothing uses",
+            "default": "error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {},
+          "clips": {},
+          "count": {},
+          "truncated": {},
+          "clip": {},
+          "changed": {},
+          "info": {},
+          "armature": {},
+          "frame_range": {},
+          "fps": {},
+          "slot": {},
+          "scene": {},
+          "path": {},
+          "channels": {},
+          "keys": {},
+          "skipped": {},
+          "bytes": {},
+          "sha256": {},
+          "missing_bones": {},
+          "rotation_modes": {},
+          "applied": {},
+          "renamed": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "animation-check",
+      "file": "animation_check.py",
+      "category": "characters",
+      "title": "Check a clip for loop seams, foot sliding and root drift",
+      "description": "Play an animation clip on its armature and measure the jump where it loops, how far planted feet slide for a given travel speed, and sideways or vertical drift of the root bone. Changes nothing.",
+      "tags": [
+        "animation",
+        "clip",
+        "loop",
+        "seam",
+        "foot sliding",
+        "root motion",
+        "validate",
+        "walk",
+        "game",
+        "armature"
+      ],
+      "side_effects": [
+        "Plays the clip frame by frame; the rig's action and the scene frame are put back"
+      ],
+      "prerequisites": [
+        "An armature that plays an action, or a clip name",
+        "Foot bones named foot.L and foot.R, or named in feet; the rest pose stands on the floor"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "armature": {
+            "type": "string",
+            "description": "Armature object that plays the clip",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "clip": {
+            "type": "string",
+            "description": "Action to check. Default: the one the rig plays",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "seam",
+                "feet",
+                "root"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "description": "Default: seam, feet. root needs a root-motion bone"
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: the clip's first frame"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: the clip's last frame"
+          },
+          "root_motion": {
+            "type": "string",
+            "description": "Bone that carries the figure. Default: the clip's setting",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "feet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Foot bones, judged at heel, ball and toe tip. Default: foot.L, foot.R"
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "+X",
+              "-X",
+              "+Y",
+              "-Y"
+            ],
+            "description": "The figure's front in the rig's axes",
+            "default": "-Y"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 240,
+            "description": "Frames per second. Default: the clip's, else the scene's"
+          },
+          "seam_degrees": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 90,
+            "description": "Largest rotation jump at the loop",
+            "default": 5
+          },
+          "seam_distance": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 1,
+            "description": "Largest location jump at the loop, as a fraction of height",
+            "default": 0.02
+          },
+          "contact_height": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.2,
+            "description": "A foot is planted within this of its lowest point, as a fraction of height",
+            "default": 0.03
+          },
+          "slide_limit": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.5,
+            "description": "Largest slide of a planted foot, as a fraction of height",
+            "default": 0.02
+          },
+          "travel_speed": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Units per second the game moves the figure. Default: the speed that plants the feet best"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "armature",
+          "clip",
+          "frame_range",
+          "frames",
+          "fps",
+          "height",
+          "ok",
+          "checks"
+        ],
+        "properties": {
+          "armature": {},
+          "clip": {},
+          "frame_range": {},
+          "frames": {},
+          "fps": {},
+          "height": {},
+          "ok": {},
+          "checks": {},
+          "seam": {},
+          "feet": {},
+          "root": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-sockets",
+      "file": "humanoid_sockets.py",
+      "category": "characters",
+      "title": "Add hand, head and back sockets and attach equipment",
+      "description": "Add named non-deforming socket bones for hands, head and back to a humanoid armature, list them, attach an object to one so it follows every pose and clip, or let it go.",
+      "tags": [
+        "socket",
+        "attachment",
+        "equipment",
+        "weapon",
+        "hand",
+        "head",
+        "back",
+        "bone",
+        "armature",
+        "game",
+        "humanoid"
+      ],
+      "side_effects": [
+        "add creates non-deforming bones named socket_<place> on the armature (replace rebuilds empty ones)",
+        "equip parents the object to a socket bone and moves it there; release unparents it where it stands"
+      ],
+      "prerequisites": [
+        "An armature with hand.L, hand.R, head and chest bones, as humanoid-rig makes; equip needs the sockets added first"
+      ],
+      "examples": [
+        {
+          "operation": "add",
+          "armature": "Orc_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "list",
+              "add",
+              "equip",
+              "release"
+            ],
+            "default": "list",
+            "description": "What to do. Default: list"
+          },
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature with humanoid bone names"
+          },
+          "sockets": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "hand.L",
+                "hand.R",
+                "head",
+                "back"
+              ]
+            },
+            "description": "add: which sockets. Default: all four"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error",
+            "description": "add: what to do with sockets already there"
+          },
+          "item": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "equip, release: the object to attach or let go"
+          },
+          "socket": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "equip: place (hand.R) or bone name (socket_hand.R)"
+          },
+          "offset": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -10,
+              "maximum": 10
+            },
+            "description": "equip: meters along the socket's X, Y, Z"
+          },
+          "rotation": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "type": "number",
+              "minimum": -3600,
+              "maximum": 3600
+            },
+            "description": "equip: degrees about the socket's X, Y, Z"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "equip: take the item from its current parent"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "armature"
+        ],
+        "properties": {
+          "operation": {},
+          "armature": {},
+          "sockets": {},
+          "count": {},
+          "created": {},
+          "replaced": {},
+          "notes": {},
+          "item": {},
+          "socket": {},
+          "parent": {},
+          "position": {},
+          "offset": {},
+          "rotation": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "humanoid-retarget",
+      "file": "humanoid_retarget.py",
+      "category": "characters",
+      "title": "Compare two skeletons and retarget a clip between them",
+      "description": "Report how two humanoid armatures differ (bone partners, rest directions, size), then carry an animation clip from one onto the other with rest pose, bone orientation and scale handled explicitly.",
+      "tags": [
+        "retarget",
+        "skeleton",
+        "bone map",
+        "compatibility",
+        "animation",
+        "clip",
+        "rest pose",
+        "a-pose",
+        "t-pose",
+        "scale",
+        "humanoid",
+        "armature",
+        "game"
+      ],
+      "side_effects": [
+        "compare changes nothing",
+        "retarget adds an action to the target (replacing its own with replace), sets the keyed bones to quaternion rotation and mutes IK constraints on it; the source's action and the scene frame are put back"
+      ],
+      "prerequisites": [
+        "Two armatures whose bones correspond by name or by bone_map; retarget needs an action on the source"
+      ],
+      "examples": [
+        {
+          "source": "Orc_Rig",
+          "target": "Twin_Rig"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "compare",
+              "retarget"
+            ],
+            "default": "compare",
+            "description": "What to do. Default: compare"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature that plays the clip"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature that receives it"
+          },
+          "clip": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "retarget: the action. Default: the source's current one"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "retarget: name of the new action"
+          },
+          "bone_map": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxProperties": 500,
+            "description": "{source bone: target bone} where names differ"
+          },
+          "rest": {
+            "type": "string",
+            "enum": [
+              "match",
+              "keep"
+            ],
+            "default": "match",
+            "description": "match: turn target bones to the source's rest first (A vs T pose). keep: add the clip's turns to the target's own rest"
+          },
+          "scale": {
+            "type": "number",
+            "minimum": 0.01,
+            "maximum": 100,
+            "description": "retarget: multiplier for hips and root travel. Default: target hips height over source's"
+          },
+          "replace": {
+            "type": "boolean",
+            "default": false,
+            "description": "retarget: replace the target's own animation"
+          }
+        },
+        "required": [
+          "source",
+          "target"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "source",
+          "target"
+        ],
+        "properties": {
+          "operation": {},
+          "source": {},
+          "target": {},
+          "mapped": {},
+          "unmapped_source": {},
+          "unmapped_target": {},
+          "canonical": {},
+          "bones": {},
+          "hierarchy_ok": {},
+          "height_ratio": {},
+          "scale": {},
+          "rest_difference_degrees": {},
+          "worst_bone": {},
+          "ok": {},
+          "warnings": {},
+          "clip": {},
+          "action": {},
+          "frame_range": {},
+          "frames": {},
+          "location_bones": {},
+          "rest": {},
+          "rest_correction_degrees": {},
+          "muted_ik": {},
+          "notes": {}
+        }
+      },
       "version": 1,
       "blender_min": "3.6"
     }

@@ -1,4 +1,4 @@
-"""User resources: textures, materials, meshes, skeletons and references.
+"""User resources: textures, materials, meshes, skeletons, animation clips and references.
 
 Registering copies the files into the project, keyed by content, so a version always means the
 same bytes even when the original file is later edited. These are separate from the built-in
@@ -7,6 +7,7 @@ asset catalog in assets.json.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import uuid
@@ -27,6 +28,7 @@ IMAGES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".tga", ".bmp", ".h
 # Self-contained formats: a .gltf would leave its buffers and textures behind when copied.
 MODELS = (".blend", ".glb", ".fbx", ".obj", ".usd", ".usda", ".usdc", ".usdz")
 MAX_FILE_BYTES = 256 * 1024 * 1024
+MAX_CLIP_BYTES = 32 * 1024 * 1024
 
 
 def _check_files(definition: dict, files: dict[str, str]) -> None:
@@ -58,8 +60,29 @@ def _check_files(definition: dict, files: dict[str, str]) -> None:
             raise invalid(f"takes one model 'file': {', '.join(MODELS)}")
         if suffixes["file"] == ".blend" and not definition.get("names"):
             raise invalid("from a .blend lists the objects or collections to append in 'names'")
+    elif kind == "clip":
+        if list(files) != ["file"] or suffixes["file"] != ".json":
+            raise invalid("takes one 'file', the .json an animation-clips export wrote")
     elif not files:
         raise invalid("needs 'file' or 'files'")
+
+
+def _check_clip(source: Path) -> None:
+    """A clip resource must be what animation-clips export writes, so a later import cannot fail on the file."""
+    if source.stat().st_size > MAX_CLIP_BYTES:
+        raise protocol.InvalidArgumentsError(
+            f"{source.name} exceeds {MAX_CLIP_BYTES // (1024 * 1024)} MB, too large for a clip"
+        )
+    try:
+        document = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise protocol.InvalidArgumentsError(f"{source.name} is not a JSON file") from None
+    if not isinstance(document, dict) or document.get("format") != schemas.CLIP_FORMAT:
+        raise protocol.InvalidArgumentsError(
+            f"{source.name} is not a {schemas.CLIP_FORMAT} clip (see animation-clips export)"
+        )
+    if not isinstance(document.get("channels"), list) or not document["channels"]:
+        raise protocol.InvalidArgumentsError(f"{source.name} holds a clip with no animated channels")
 
 
 def prepare(registry: Registry, resource_id: str, data: Any, authorize: Callable[[str], str]) -> dict:
@@ -86,6 +109,8 @@ def prepare(registry: Registry, resource_id: str, data: Any, authorize: Callable
         if source.stat().st_size > MAX_FILE_BYTES:
             raise protocol.InvalidArgumentsError(f"{source.name} exceeds {MAX_FILE_BYTES // (1024 * 1024)} MB")
         sources[role] = source
+    if data["kind"] == "clip":
+        _check_clip(sources["file"])
 
     files = []
     for role, source in sorted(sources.items()):

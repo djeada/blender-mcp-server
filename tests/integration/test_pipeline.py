@@ -157,6 +157,168 @@ def test_tile_renders_without_inline_code(registry, tmp_path):
     _run(scenario())
 
 
+def test_a_template_renders_a_sprite_sheet_and_gates_on_its_checks(registry, tmp_path):
+    _example(registry, "sprite")
+    executor = _executor(tmp_path, allow_inline_code=False, script_roots=(str(RECIPE_PATH),))
+
+    async def scenario():
+        _, _, status = await _build(registry, "crate-sheet", executor)
+        assert status["status"] == "succeeded", {key: status.get(key) for key in ("error", "steps")}
+        atlas = _artifact(registry, status, "atlas/crate.png").read_bytes()
+        document = json.loads(_artifact(registry, status, "atlas/crate.json").read_text())
+        assert document["format"] == "blender-mcp-sprite-atlas/1"
+        assert struct.unpack_from(">II", atlas, 16) == tuple(document["size"])
+        directions = document["clips"][0]["directions"]
+        assert [item["name"] for item in directions] == ["S", "W", "N", "E"]
+        assert len(document["pixel_art"]["palette"]) <= 16 and document["checks"]["ok"] is True
+        sheet = _artifact(registry, status, "frames.png").read_bytes()
+        assert struct.unpack_from(">II", sheet, 16) == (96, 4 * 96)  # a row for each of the four directions
+        # a canvas too small for the crate fails the render step's gate, so no atlas is made from clipped frames
+        template = library.example("sprite", None)["definitions"][1]["data"]
+        steps = [dict(step) for step in template["steps"]]
+        steps[2] = {**steps[2], "arguments": {**steps[2]["arguments"], "size": [40, 40]}}
+        _add(registry, "template", "tiny-crate-sprites", {**template, "steps": steps})
+        _add(registry, "asset", "tiny-crate", {"template": "tiny-crate-sprites"})
+        _, _, status = await _build(registry, "tiny-crate", executor)
+        assert status["status"] == "failed" and "checks.ok" in status["error"]
+        assert [step.split(":")[1] for step in status["steps"]][-2:] == ["failed", "pending"]
+
+    _run(scenario())
+
+
+def test_a_clip_made_in_one_build_is_pinned_and_played_by_another_on_a_new_character(registry, tmp_path):
+    executor = _executor(tmp_path, allow_inline_code=False, script_roots=(str(RECIPE_PATH),))
+    figure = [
+        {
+            "id": "body",
+            "recipe": "humanoid-base-mesh",
+            "arguments": {"name": "Hero", "preset": "heroic", "detail": "low"},
+        },
+        {"id": "rig", "recipe": "humanoid-rig", "arguments": {"object": "Hero"}},
+    ]
+    authoring = {
+        "steps": [
+            *figure,
+            {
+                "id": "motion",
+                "recipe": "humanoid-motion",
+                "arguments": {"armature": "Hero_Rig", "motion": "walk", "cycles": 2},
+                "expect": {"loops": True},
+            },
+            {
+                "id": "clip",
+                "recipe": "animation-clips",
+                "arguments": {
+                    "operation": "export",
+                    "clip": "Hero_Rig_Walk",
+                    "armature": "Hero_Rig",
+                    "path": {"$workdir": "walk.json"},
+                },
+            },
+        ]
+    }
+    _add(registry, "template", "walk-authoring", authoring)
+    _add(registry, "asset", "hero-walk", {"template": "walk-authoring"})
+
+    playing = {
+        "resources": {"walk": {"kind": "clip", "resource": "hero-walk-clip"}},
+        "steps": [
+            {
+                "id": "body",
+                "recipe": "humanoid-base-mesh",
+                "arguments": {"name": "Imp", "preset": "stocky", "detail": "low"},
+            },
+            {"id": "rig", "recipe": "humanoid-rig", "arguments": {"object": "Imp"}},
+            {
+                "id": "play",
+                "recipe": "animation-clips",
+                "arguments": {
+                    "operation": "import",
+                    "path": {"$resource": "walk"},
+                    "armature": "Imp_Rig",
+                    "clip": "imp-walk",
+                },
+                "expect": {"missing_bones": []},
+            },
+            {
+                "id": "frames",
+                "recipe": "sprite-render",
+                "arguments": {
+                    "subject": "Imp_Rig",
+                    "output_dir": {"$workdir": "frames"},
+                    "name": "imp",
+                    "action": "imp-walk",
+                    "clip": "walk",
+                    "frame_step": 8,
+                    "directions": 4,
+                    "size": [96, 96],
+                    "pixels_per_unit": 32,
+                },
+                "expect": {"checks.ok": True},
+            },
+            {
+                "id": "atlas",
+                "recipe": "sprite-atlas",
+                "arguments": {
+                    "manifests": [{"$step": "frames", "path": "manifest"}],
+                    "output_dir": {"$workdir": "atlas"},
+                    "name": "imp",
+                    "palette": {"size": 16},
+                },
+                "expect": {"checks.ok": True},
+            },
+        ],
+    }
+
+    async def scenario():
+        _, _, status = await _build(registry, "hero-walk", executor)
+        assert status["status"] == "succeeded", {key: status.get(key) for key in ("error", "steps")}
+        exported = _artifact(registry, status, "walk.json")
+        document = json.loads(exported.read_text())
+        assert document["format"] == "blender-mcp-clip/1" and document["license"] == "MIT" and document["loop"] is True
+        _add(
+            registry,
+            "resource",
+            "hero-walk-clip",
+            {"kind": "clip", "file": str(exported), "license": "MIT", "source": "hero-walk build"},
+        )
+        before = registry.get("resource", "hero-walk-clip")["data"]["files"][0]
+        assert (registry.root / before["path"]).read_bytes() == exported.read_bytes()
+        _add(registry, "template", "walking-sprites", playing)  # a template can only name a resource that exists
+        _add(registry, "asset", "imp-sheet", {"template": "walking-sprites"})
+
+        manager, _, status = await _build(registry, "imp-sheet", executor)
+        assert status["status"] == "succeeded", {key: status.get(key) for key in ("error", "steps")}
+        atlas = json.loads(_artifact(registry, status, "atlas/imp.json").read_text())
+        walk = atlas["clips"][0]
+        assert walk["name"] == "walk" and [item["name"] for item in walk["directions"]] == ["S", "W", "N", "E"]
+        assert (
+            len({len(item["frames"]) for item in walk["directions"]}) == 1 and len(walk["directions"][0]["frames"]) >= 6
+        )
+        # the figure really walks: the frames of one direction are not the same picture
+        south = [
+            _artifact(registry, status, f"frames/{frame['file']}").read_bytes()
+            for frame in walk["directions"][0]["frames"]
+        ]
+        assert len(set(south)) >= len(south) - 1 and len(south) >= 6
+        used = resources.impact(registry, "hero-walk-clip")
+        assert [(item["asset"], item["version"], item["outdated"]) for item in used["built_assets"]] == [
+            ("imp-sheet", 1, False)
+        ]
+        assert used["named_by"] and used["latest_version"] == 1
+        # a new version of the clip makes what was built from the old one stale
+        version = await manager.blender_version(executor)
+        assert manager.staleness(registry, "imp-sheet", version)["state"] == "current"
+        slower = tmp_path / "walk-2.json"
+        slower.write_text(json.dumps({**document, "name": "Walk 2"}), encoding="utf-8")
+        library.update(
+            registry, "resource", "hero-walk-clip", {"kind": "clip", "file": str(slower)}, None, 1, _authorize(tmp_path)
+        )
+        assert manager.staleness(registry, "imp-sheet", version)["state"] == "stale"
+
+    _run(scenario())
+
+
 def test_texture_blend_material_and_mesh_resources(registry, tmp_path):
     executor = _executor(tmp_path)
     source = tmp_path / "source"

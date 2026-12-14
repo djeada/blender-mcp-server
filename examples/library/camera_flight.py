@@ -20,9 +20,11 @@ Args:
     clearance (dict): {objects: [names or collections], surfaces: [mesh names], water_level: z, margin: m (default 1),
         fail: bool}; every frame is checked against the evaluated bounding boxes, the surfaces (straight down and
         nearest point) and the water. With fail a violation refuses the flight and changes nothing.
-    preview (dict): {path: .png file, frames: 2 to 24 (default 8), width: pixels per frame, 64 to 640 (default 240)}; a
-        contact sheet of evenly spaced frames (Workbench; on the CPU with Cycles when Blender runs in the background,
-        which has no GPU), to review the path before an expensive render.
+    preview (dict): {path: .png file, inline: bool, frames: 2 to 24 (default 8), width: pixels per frame, 64 to 640
+        (default 240)}; a contact sheet of evenly spaced frames (Workbench; on the CPU with Cycles when Blender runs
+        in the background, which has no GPU), to review the path before an expensive render. With no path the sheet
+        comes back as a picture (inline defaults to true); with a path it is a file, and inline adds the picture too.
+        A sheet over 3 MB stays a file and says so.
     replace_other_keys (bool): Allow replacing animation on the camera that this recipe did not make. Default: false
 
 Result:
@@ -35,6 +37,7 @@ The flight camera becomes the scene camera. Distances to objects use bounding bo
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
+import base64
 import contextlib
 import hashlib
 import math
@@ -53,6 +56,7 @@ MAX_ROWS = 120
 MAX_LISTED = 25
 MAX_FRAME_LIST = 20
 PREVIEW_SAMPLES = 4  # Cycles samples per preview frame when Blender runs in the background
+INLINE_MAX_BYTES = 3_000_000  # a larger contact sheet is left as a file
 MESH_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
 KNOWN = {
     "camera",
@@ -324,25 +328,33 @@ def own_action(obj):
 
 
 def read_preview(spec):
-    if not isinstance(spec, dict) or set(spec) - {"path", "frames", "width"}:
-        raise ValueError("'preview' takes path, frames and width")
+    if not isinstance(spec, dict) or set(spec) - {"path", "inline", "frames", "width"}:
+        raise ValueError("'preview' takes path, inline, frames and width")
     path = spec.get("path")
-    if not isinstance(path, str) or not path.lower().endswith(".png"):
-        raise ValueError("'preview.path' must be a .png file")
-    folder = os.path.dirname(os.path.abspath(path))
-    while not os.path.isdir(folder):
-        folder = os.path.dirname(folder)
-    if not os.access(folder, os.W_OK):
-        raise ValueError(f"'preview.path' is in a folder that cannot be written: {folder}")
+    if path is not None:
+        if not isinstance(path, str) or not path.lower().endswith(".png"):
+            raise ValueError("'preview.path' must be a .png file")
+        folder = os.path.dirname(os.path.abspath(path))
+        while not os.path.isdir(folder):
+            folder = os.path.dirname(folder)
+        if not os.access(folder, os.W_OK):
+            raise ValueError(f"'preview.path' is in a folder that cannot be written: {folder}")
+        path = os.path.abspath(path)
+    inline = spec.get("inline", path is None)
+    if not isinstance(inline, bool):
+        raise ValueError("'preview.inline' must be true or false")
+    if path is None and not inline:
+        raise ValueError("'preview' needs a path, or inline true, to put the contact sheet somewhere")
     return (
-        os.path.abspath(path),
+        path,
+        inline,
         whole(spec.get("frames", 8), "preview.frames", 2, 24),
         whole(spec.get("width", 240), "preview.width", 64, 640),
     )
 
 
 def contact_sheet(scene, camera, preview, frames, count):
-    path, shots, width = preview
+    path, inline, shots, width = preview
     aspect = scene.render.resolution_y / scene.render.resolution_x
     height = max(1, round(width * aspect))
     picks = sorted({round(i * (count - 1) / (shots - 1)) for i in range(shots)})
@@ -357,6 +369,7 @@ def contact_sheet(scene, camera, preview, frames, count):
     saved_cycles = (cycles.samples, cycles.device, cycles.use_denoising) if cycles else None
     folder = tempfile.mkdtemp(prefix="flight-preview-")
     frame_before = scene.frame_current
+    picture = skipped = None
     try:
         if cycles:
             render.engine = "CYCLES"
@@ -379,15 +392,23 @@ def contact_sheet(scene, camera, preview, frames, count):
             row, column = divmod(slot, columns)
             top = (rows - 1 - row) * height  # image rows run from the bottom
             sheet[top : top + height, column * width : (column + 1) * width] = pixels.reshape(height, width, 4)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
+        written = path or os.path.join(folder, "sheet.png")
+        os.makedirs(os.path.dirname(written), exist_ok=True)
         target = bpy.data.images.new("FlightPreview", columns * width, rows * height)
         try:
             target.pixels.foreach_set(sheet.reshape(-1))
-            target.filepath_raw = path
+            target.filepath_raw = written
             target.file_format = "PNG"
             target.save()
         finally:
             bpy.data.images.remove(target)
+        if inline:
+            with open(written, "rb") as handle:
+                data = handle.read()
+            if len(data) <= INLINE_MAX_BYTES:
+                picture = base64.b64encode(data).decode("ascii")
+            else:
+                skipped = f"the contact sheet is {len(data)} bytes, over {INLINE_MAX_BYTES}; lower frames or width"
     finally:
         render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, scene.camera = saved
         if cycles and saved_cycles:
@@ -398,12 +419,17 @@ def contact_sheet(scene, camera, preview, frames, count):
                 os.remove(os.path.join(folder, leftover))
         with contextlib.suppress(OSError):
             os.rmdir(folder)
-    return {
+    shown = {
         "path": path,
         "frames": [int(frames[pick]) for pick in picks],
         "columns": columns,
         "size": [columns * width, rows * height],
     }
+    if picture is not None:
+        shown["png_base64"] = picture
+    if skipped is not None:
+        shown["inline_skipped"] = skipped
+    return shown
 
 
 def fly(args):

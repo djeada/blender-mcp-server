@@ -335,12 +335,21 @@ def test_the_new_recipe_families_are_documented():
         "texturing-recipes.md": "texturing",
         "sculpting.md": "sculpting",
         "game-readiness.md": "optimization",
+        "sprites.md": "sprites",
     }
     for page, category in pages.items():
         text = (ROOT / "docs" / page).read_text()
         for recipe in catalog().values():
             if recipe.category == category:
                 assert f"`{recipe.id}`" in text, (page, recipe.id)
+    library = (ROOT / "examples" / "library" / "README.md").read_text()
+    for recipe in catalog().values():
+        if recipe.category == "sprites":
+            assert f"`{recipe.file}`" in library, recipe.id
+            assert (
+                recipe.id in (ROOT / "docs" / "recipes.md").read_text()
+                or "sprites.md" in (ROOT / "docs" / "recipes.md").read_text()
+            )
     assets_page = (ROOT / "docs" / "game-readiness.md").read_text()
     for recipe in catalog().values():
         if recipe.category == "asset":

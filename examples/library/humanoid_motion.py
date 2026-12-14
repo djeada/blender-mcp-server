@@ -1,24 +1,28 @@
-"""Animate a humanoid rig: a walk, run, jump or idle with moving legs, arms, trunk, head, eyes and lids.
+"""Animate a humanoid rig: a walk, run, jump, idle, attack, hit or death with moving legs, arms, trunk, head, eyes and lids.
 
 Args:
     armature (str): Armature with humanoid bone names (as made by humanoid-rig).
-    motion (str): walk, run, jump or idle. Default: walk
-    cycles (int): Strides (walk, run), jumps or idle periods, 1 to 50. Default: 2
+    motion (str): walk, run, jump, idle, attack (a two-handed-free overhead slash with the right hand), hit (a flinch
+        from a blow to the chest) or death (a fall onto the back). Default: walk
+    cycles (int): Strides (walk, run), jumps, idle periods, slashes or flinches, 1 to 50. Death happens once, so it
+        needs 1. Default: 2, and 1 for death
     cycle_frames (int): Frames in one cycle, 8 to 400. Default: by motion, for the scene's frame rate
-        (a walking stride takes 1.05 s, a running stride 0.7 s, a jump 1.7 s, an idle period 4 s)
+        (a walking stride takes 1.05 s, a running stride 0.7 s, a jump 1.7 s, an idle period 4 s, a slash 1.2 s,
+        a flinch 0.8 s, a death 2.2 s)
     frame_start (int): Default: 1
     travel (bool): walk and run: move the root bone forward by what the planted feet cover. false keeps
         the figure in place, as a loop to move along a path yourself. Default: false
     distance (float): jump only: meters to cover in the air, 0 to 3. Default: 0
     energy (float): Multiplies the swing of legs, arms and trunk, 0.5 to 1.5. Default: 1
     gaze (bool): Glance around with the eyes, the head following, and blink. Needs the eyes and lids of
-        face-parts on the rig; without them only the head turns. Default: true
+        face-parts on the rig; without them only the head turns. Default: true, false for attack, hit and death
     seed (int): Varies when and where the figure glances. Default: 0
     replace (bool): Replace the animation the rig and its eyes already have. Default: false (refused)
 
 Result:
     armature, motion, action, frame_start, frame_end, cycle_frames, distance (meters covered, or that one
-    stride would cover in place), animated (objects that got keys), loops and notes.
+    stride would cover in place), animated (objects that got keys), loops, events (name and frame of the markers
+    put on the action) and notes.
 
 Joint angles follow measured gait: the heel strikes with a nearly straight knee, the foot lies flat while
 the body passes over it, then the heel and the toes lift. Arms swing against the legs, the chest turns
@@ -28,10 +32,21 @@ planted foot covers, so feet do not slide. A jump crouches, swings the arms, lea
 as gravity allows for its height and lands through the toes.
 
 Every frame is keyed on the bones (rotation, and location for hips and root), and on the eye and lid
-objects when gaze is on. The last frame repeats the first pose, so frames frame_start to frame_end - 1 loop
+objects when gaze is on. The last frame repeats the first pose (except a death, which ends on the ground), so
+frames frame_start to frame_end - 1 loop
 (with gaze, the glances end before the last half second). Arms are first lowered from the rest pose to
 hang at the sides. IK constraints would override the keys, so they are muted and named in the notes.
 Fingers, when the rig has them, are slightly curled.
+
+An attack winds up, cuts down and recovers with the feet planted where they stand; its "impact" event is the
+frame the hand is at its fastest. A hit flinches back from a blow to the chest and recovers ("impact" at the
+blow). A death staggers, buckles and falls onto its back as one piece pivoting about the heels, and stays down
+(it does not loop); its "land" event is the first frame the body is on the ground. Walk and run mark each
+frame a foot comes down on the ground "footstep", and a jump marks "takeoff" and "land".
+
+The action comes with what a game needs to know, in the form animation-clips reads: the rate, "humanoid-motion"
+and its motion as source, the license of the project (MIT), the root as root-motion bone with travel, the loop
+flag, and the events above as pose markers.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
@@ -39,9 +54,20 @@ import math
 import random
 
 import bpy
+import numpy as np
 from mathutils import Quaternion, Vector
 
-MOTIONS = {"walk": 1.05, "run": 0.7, "jump": 1.7, "idle": 4.0}  # seconds per cycle
+MOTIONS = {
+    "walk": 1.05,
+    "run": 0.7,
+    "jump": 1.7,
+    "idle": 4.0,
+    "attack": 1.2,
+    "hit": 0.8,
+    "death": 2.2,
+}  # seconds per cycle
+CALM = ("attack", "hit", "death")  # no glances: the eyes would wander through a blow
+LICENSE = "MIT"
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 GRAVITY = 9.81
 LID_CLOSES = 60  # degrees, as face-parts builds its lids
@@ -94,6 +120,52 @@ JUMP = {
     "elbow": [(0, 8), (0.3, 28), (0.45, 16), (0.57, 36), (0.83, 44), (1, 8)],
 }
 FLIGHT = (0.45, 0.73)  # the part of a jump spent in the air
+# (time, degrees) through one overhead slash with the right hand: wind up, cut, follow through, recover.
+ATTACK = {
+    "arm": [(0, 0), (0.12, 45), (0.3, 168), (0.35, 170), (0.47, 12), (0.58, -26), (0.8, -6), (1, 0)],
+    "elbow": [(0, 12), (0.3, 84), (0.35, 84), (0.47, 10), (0.58, 6), (1, 12)],
+    "off_arm": [(0, 0), (0.3, -28), (0.47, 34), (0.7, 8), (1, 0)],
+    "lean": [(0, 0), (0.3, -9), (0.35, -11), (0.47, 24), (0.58, 21), (0.8, 6), (1, 0)],
+    "twist": [(0, 0), (0.3, -20), (0.35, -22), (0.47, 22), (0.58, 18), (0.8, 5), (1, 0)],
+    "crouch": [(0, 0), (0.3, 3), (0.47, 21), (0.58, 15), (0.8, 4), (1, 0)],
+}
+IMPACT = 0.47  # when the slash is at its fastest, as a share of the slash
+# (time, degrees) through a flinch from a blow to the chest.
+HIT = {
+    "lean": [(0, 0), (0.1, -22), (0.3, -15), (0.6, -4), (1, 0)],
+    "head": [(0, 0), (0.1, -28), (0.28, -16), (0.7, -4), (1, 0)],
+    "arm": [(0, 0), (0.1, 40), (0.35, 20), (0.7, 4), (1, 0)],
+    "elbow": [(0, 12), (0.1, 44), (0.4, 24), (1, 12)],
+    "twist": [(0, 0), (0.1, 15), (0.4, 7), (1, 0)],
+    "crouch": [(0, 0), (0.14, 12), (0.4, 8), (1, 0)],
+}
+BLOW = 0.1
+# (time, degrees) through a death: the figure staggers, buckles and falls back about its heels, and stays down.
+DEATH = {
+    "fall": [
+        (0, 0),
+        (0.1, 2),
+        (0.28, 16),
+        (0.42, 56),
+        (0.5, 90),
+        (0.56, 83),
+        (0.63, 90),
+        (0.69, 88),
+        (0.76, 90),
+        (1, 90),
+    ],
+    "hip": [(0, 0), (0.12, 14), (0.3, 24), (0.5, 10), (1, 6)],
+    "knee": [(0, 0), (0.12, 26), (0.3, 46), (0.5, 20), (1, 12)],
+    "arm": [(0, 0), (0.18, 38), (0.45, 118), (0.58, 70), (0.8, 12), (1, 6)],
+    "elbow": [(0, 12), (0.3, 54), (0.58, 22), (1, 16)],
+    "lean": [(0, 0), (0.12, -14), (0.35, -8), (0.55, 0), (1, 0)],
+    "head": [(0, 0), (0.2, -22), (0.45, -34), (0.6, -6), (0.7, 4), (1, 4)],
+    "twist": [(0, 0), (0.2, 10), (0.5, 8), (1, 6)],
+}
+BODY_DEPTH = 0.12  # of a 1.8 m figure: centre line to back, for a rig with no skinned mesh to measure
+LANDS = 0.5  # when the fall is first flat, as a share of the death
+TOUCH = 0.01  # metres on a 1.8 m figure: a foot this close to the ground is on it
+STILL = 0.1  # metres a second on a 1.8 m figure: a foot moving forward faster than this on the body is swinging
 
 
 def number(value, label, low, high):
@@ -147,6 +219,9 @@ class Skeleton:
         self.bones = rig.data.bones
         self.rest = {bone.name: bone.matrix_local.to_quaternion() for bone in self.bones}
         self.head = {bone.name: bone.head_local.copy() for bone in self.bones}
+        self.scale = (
+            max(max(bone.head_local.z, bone.tail_local.z) for bone in self.bones) / 1.8
+        )  # against a 1.8 m figure
         self.contacts = []
         for side in "LR":
             foot, toe = self.bones[f"foot.{side}"], self.bones[f"toe.{side}"]
@@ -268,6 +343,84 @@ def idle(skeleton, time, energy):
     return turns
 
 
+def crouching(turns, skeleton, crouch, pelvis):
+    """Both legs bend together, the feet staying flat."""
+    for side in "LR":
+        limbs(skeleton, turns, side, crouch, crouch * 2, 0, 0, 12, pelvis, False)
+
+
+def attack(skeleton, time, energy):
+    arm, elbow, off, lean, twist, crouch = (
+        curve(ATTACK[key], False)(time) for key in ("arm", "elbow", "off_arm", "lean", "twist", "crouch")
+    )
+    lean, twist = lean * energy, twist * energy
+    # The pelvis stays square: turning it would carry the hip joints, and with them a planted foot, sideways.
+    pelvis = Quaternion()
+    turns = {
+        "hips": pelvis,
+        "spine": turn(X, lean * 0.5) @ turn(Z, twist * 0.45),
+        "chest": turn(X, lean * 0.5) @ turn(Z, twist * 0.65),
+        "neck": turn(Z, -twist * 0.4),
+        "head": turn(Z, -twist * 0.4) @ turn(X, -lean * 0.3),
+    }
+    for side in "LR":
+        limbs(
+            skeleton,
+            turns,
+            side,
+            crouch,
+            crouch * 2,
+            0,
+            arm * energy if side == "R" else off,
+            elbow if side == "R" else 22,
+            pelvis,
+            False,
+        )
+    return turns
+
+
+def hit(skeleton, time, energy):
+    lean, head, arm, elbow, twist, crouch = (
+        curve(HIT[key], False)(time) for key in ("lean", "head", "arm", "elbow", "twist", "crouch")
+    )
+    lean, head, twist = lean * energy, head * energy, twist * energy
+    pelvis = Quaternion()
+    turns = {
+        "hips": pelvis,
+        "spine": turn(X, lean * 0.45) @ turn(Z, twist * 0.4),
+        "chest": turn(X, lean * 0.55) @ turn(Z, twist * 0.6),
+        "neck": turn(X, head * 0.4),
+        "head": turn(X, head * 0.6) @ turn(Z, twist * 0.2),
+    }
+    for side in "LR":
+        limbs(skeleton, turns, side, crouch, crouch * 1.8, 0, arm * energy, elbow, pelvis, False)
+    return turns
+
+
+def fallen(time):
+    """Degrees the figure has fallen back about its heels."""
+    return curve(DEATH["fall"], False)(time)
+
+
+def death(skeleton, time, energy):
+    """Joint turns of a death. The hips carry the fall, so the legs, trunk and arms go down with them."""
+    hip, knee, arm, elbow, lean, head, twist = (
+        curve(DEATH[key], False)(time) for key in ("hip", "knee", "arm", "elbow", "lean", "head", "twist")
+    )
+    turns = {
+        "hips": turn(X, -fallen(time)) @ turn(Z, twist * 0.4),
+        "spine": turn(X, lean * 0.5),
+        "chest": turn(X, lean * 0.5) @ turn(Z, -twist * 0.3),
+        "neck": turn(X, head * 0.4),
+        "head": turn(X, head * 0.6),
+    }
+    for side in "LR":
+        limbs(
+            skeleton, turns, side, hip + (3 if side == "R" else -3), knee, 0, arm * energy, elbow, Quaternion(), False
+        )
+    return turns
+
+
 def glances(frames, rate, seed, calm):
     """Per frame: where the eyes point and the head turns to (yaw to the left, pitch down), and how far the lids close."""
     rng = random.Random(seed)
@@ -304,6 +457,48 @@ def face_objects(rig):
     return found
 
 
+def skinned_meshes(rig):
+    return [
+        obj
+        for obj in bpy.data.objects
+        if obj.type == "MESH" and any(m.type == "ARMATURE" and m.object == rig for m in obj.modifiers)
+    ][:8]
+
+
+def lowest_skin(rig, meshes):
+    """Height of the lowest vertex of the skinned meshes above the rig's origin, in the pose the scene frame gives."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    lowest = math.inf
+    for obj in meshes:
+        evaluated = obj.evaluated_get(graph)
+        data = evaluated.to_mesh()
+        try:
+            points = np.empty(len(data.vertices) * 3, dtype=np.float32)
+            data.vertices.foreach_get("co", points)
+        finally:
+            evaluated.to_mesh_clear()
+        world = np.array(obj.matrix_world)
+        if len(points):
+            lowest = min(lowest, float((points.reshape(-1, 3) @ world[2, :3] + world[2, 3]).min()))
+    return lowest - rig.matrix_world.translation.z if lowest != math.inf else 0.0
+
+
+def clip_events(motion, cycles, span, start, strikes):
+    """(name, frame) of what a game reacts to: feet coming down, take-offs and landings, blows."""
+    marks = [("footstep", frame) for frame in strikes]
+    for cycle in range(cycles):
+        first = start + cycle * span
+        if motion == "jump":
+            marks += [("takeoff", first + round(FLIGHT[0] * span)), ("land", first + round(FLIGHT[1] * span))]
+        elif motion == "attack":
+            marks.append(("impact", first + round(IMPACT * span)))
+        elif motion == "hit":
+            marks.append(("impact", first + round(BLOW * span)))
+        elif motion == "death":
+            marks.append(("land", first + round(LANDS * span)))
+    return marks
+
+
 def humanoid_motion(params):
     rig = bpy.data.objects.get(params.get("armature") or "")
     if rig is None or rig.type != "ARMATURE":
@@ -318,12 +513,17 @@ def humanoid_motion(params):
         raise ValueError(f"motion must be one of {', '.join(MOTIONS)}")
     scene = bpy.context.scene
     rate = scene.render.fps / scene.render.fps_base
-    cycles = whole(params.get("cycles", 2), "cycles", 1, 50)
+    cycles = whole(params.get("cycles", 1 if motion == "death" else 2), "cycles", 1, 50)
+    if motion == "death" and cycles != 1:
+        raise ValueError("a death happens once: cycles must be 1")
     span = whole(params.get("cycle_frames", max(8, round(MOTIONS[motion] * rate))), "cycle_frames", 8, 400)
     start = whole(params.get("frame_start", 1), "frame_start", -100000, 100000)
     energy = number(params.get("energy", 1.0), "energy", 0.5, 1.5)
     distance = number(params.get("distance", 0.0), "distance", 0, 3)
-    flags = {key: params.get(key, default) for key, default in (("travel", False), ("gaze", True), ("replace", False))}
+    flags = {
+        key: params.get(key, default)
+        for key, default in (("travel", False), ("gaze", motion not in CALM), ("replace", False))
+    }
     if not all(isinstance(value, bool) for value in flags.values()):
         raise ValueError("travel, gaze and replace must be true or false")
     if flags["travel"] and motion not in ("walk", "run"):
@@ -366,22 +566,40 @@ def humanoid_motion(params):
 
     # A jump keeps its feet where they stand: the hips move back over them as the knees bend.
     takeoff, landing = (standing(jump(skeleton, time, energy))[2] for time in FLIGHT)
+    skins = skinned_meshes(rig) if motion == "death" else []
+    resume = scene.frame_current
     previous, before, covered, last = None, None, 0.0, {}
+    down, flying, strikes = None, None, []  # which feet are on the ground, where they were, and when one comes down
     for index in range(frames + 1):
-        time = (index % span) / span
+        time = index / span if motion == "death" else (index % span) / span  # a death ends down, it does not repeat
         if motion == "jump":
             turns = jump(skeleton, time, energy)
         elif motion == "idle":
             turns = idle(skeleton, time, energy)
+        elif motion in CALM:
+            turns = {"attack": attack, "hit": hit, "death": death}[motion](skeleton, time, energy)
         else:
             turns = gait(skeleton, RUN if motion == "run" else WALK, time, energy, motion == "run")
         if track:
             (_eyes, (yaw, pitch), _closed) = track[index]
             turns["neck"] = turn(Z, yaw * 0.4) @ turn(X, pitch * 0.4) @ turns["neck"]
             turns["head"] = turn(Z, yaw * 0.6) @ turn(X, pitch * 0.6) @ turns["head"]
-        points, lowest, back = standing(turns)
+        upright = dict(turns)
+        if motion == "death":  # stand the figure up to find where its feet are, then lay it down about its heels
+            upright["hips"] = turn(Z, curve(DEATH["twist"], False)(time) * 0.4)
+        points, lowest, back = standing(upright)
         offset = Vector((0.0, 0.0, -points[lowest].z))
-        if motion == "jump":
+        if motion == "death":
+            tip = turn(X, -fallen(time))
+            heels = (skeleton.contacts[0][1] + skeleton.contacts[3][1]) / 2
+            lean_over = heels - skeleton.head["hips"]
+            flat = min(max((fallen(time) - 72.0) / 18.0, 0.0), 1.0)
+            offset = lean_over - tip @ lean_over + tip @ Vector((0.0, -back, offset.z))
+            if not skins:  # the back, not the body's centre line, lies on the ground
+                offset.z += BODY_DEPTH * skeleton.scale * flat * flat * (3 - 2 * flat)
+        elif motion in ("attack", "hit"):
+            offset.y = -back  # the feet stay where they stand
+        elif motion == "jump":
             part = min(max((time - FLIGHT[0]) / (FLIGHT[1] - FLIGHT[0]), 0.0), 1.0)
             if 0 < part < 1:
                 back = takeoff + (landing - takeoff) * part
@@ -396,6 +614,17 @@ def humanoid_motion(params):
             if motion == "walk":
                 offset.x = -0.018 * math.sin(math.tau * time)  # over the standing leg
         frame = start + index
+        if motion in ("walk", "run"):
+            # A foot is down while it is low and not swinging forward: a toe skimming the floor mid-swing is not a step.
+            now = []
+            for foot in (0, 1):
+                ids = range(3 * foot, 3 * foot + 3)
+                low = min(points[k].z for k in ids) + offset.z < TOUCH * skeleton.scale
+                ahead = 0.0 if flying is None else -sum(points[k].y - flying[k].y for k in ids) / 3 * rate
+                now.append(low and ahead <= STILL * skeleton.scale)
+            if down is not None:
+                strikes += [frame for before_it, after_it in zip(down, now, strict=True) if after_it and not before_it]
+            down, flying = now, points
         hips.location = to_hips @ offset
         hips.keyframe_insert("location", frame=frame)
         if root and flags["travel"]:
@@ -410,6 +639,12 @@ def humanoid_motion(params):
             last[name] = value
             bone.rotation_quaternion = value
             bone.keyframe_insert("rotation_quaternion", frame=frame)
+        if skins:
+            scene.frame_set(frame)  # play the keys so far, and lift the figure by what its skin has sunk into the floor
+            sunk = -lowest_skin(rig, skins)
+            if sunk > 0:
+                hips.location = hips.location + to_hips @ Vector((0.0, 0.0, sunk))
+                hips.keyframe_insert("location", frame=frame)
         if track:
             (yaw, pitch), _head, closed = track[index]
             for key, item in face.items():
@@ -420,9 +655,18 @@ def humanoid_motion(params):
                 item.keyframe_insert("rotation_euler", frame=frame)
     action = rig.animation_data.action
     action.name = f"{rig.name}_{motion.title()}"
+    loops = motion != "death" and not (motion in ("walk", "run") and flags["travel"]) and not distance
+    events = clip_events(motion, cycles, span, start, strikes)
+    action.use_cyclic = loops
+    meta = {"fps": rate, "source": f"humanoid-motion {motion}", "license": LICENSE}
+    if root and flags["travel"]:
+        meta["root_motion"] = "root"
+    action["mcp_clip"] = meta
+    for name, frame in events:
+        action.pose_markers.new(name).frame = frame
     for item in face.values():
         item.animation_data.action.name = f"{item.name}_{motion.title()}"
-    scene.frame_set(scene.frame_current)
+    scene.frame_set(resume)
     notes = [f"Muted {len(solvers)} IK constraints, which would override the keys"] if solvers else []
     if flags["gaze"] and not face:
         notes.append("No eyes or lids from face-parts on the head bone: only the head glances")
@@ -437,7 +681,8 @@ def humanoid_motion(params):
         "cycle_frames": span,
         "distance": round(covered, 3),
         "animated": [item.name for item in animated],
-        "loops": not (motion in ("walk", "run") and flags["travel"]) and not distance,
+        "loops": loops,
+        "events": [{"name": name, "frame": frame} for name, frame in events],
         "notes": notes,
     }
 

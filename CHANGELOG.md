@@ -16,9 +16,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   rotation, scale and the source to use, instead of a random scatter.
 - Resource safety (#110): render memory is estimated before a render starts (`memory_budget_mb`, `transport: "auto"`),
   headless runs have a memory cap, progress and cancellation, and `render-frames` renders long ranges in resumable
-  parts. See `docs/resource-safety.md`.
+  parts. See `docs/resource-safety.md`. `blender_status` also reports GPU video memory (NVIDIA through
+  `nvidia-smi`, AMD through `/sys`) and warns when little is left.
 - `camera-flight` recipe (#111): keyed camera paths through named points with ease, banking, look-at targets and a
-  preview, checked against the scene so the camera does not pass through objects.
+  preview, checked against the scene so the camera does not pass through objects. The preview contact sheet comes
+  back as a picture the client sees (or a file with `path`).
+- `sprite-render` and `sprite-atlas` recipes (#70, #71): directional sprite frames from a rig (1, 4 or 8 views, one
+  fixed orthographic scale, canvas and ground anchor, a manifest and checks for empty, clipped and drifting frames),
+  then an atlas with downscaling, hard alpha, one shared palette, ordered dithering, outline, trim and a verified
+  grid layout, written as a PNG and JSON for engines. Same scene, same bytes. See `docs/sprites.md`, which includes a
+  Godot import example (written to Godot 4's documented API, not run in Godot).
+- Game animation assets (#72): `animation-clips` lists an armature's actions as clips (range, rate, loop flag,
+  root-motion bone, events, source and license), sets those, plays a clip, and exports it to a JSON file that imports
+  on another rig through a bone map (every key keeps its value, interpolation and handles, on Blender 3.6 through
+  5.1). `animation-check` plays a clip and measures the jump where it loops, how far planted feet slide for a travel
+  speed (and the speed that plants them best) and root-motion drift. `humanoid-retarget` compares two skeletons (bone
+  partners, rest directions, size, humanoid bones with no partner) and carries a clip from one onto the other with
+  rest pose, bone roll and scale handled explicitly: a T-posed source drives an A-posed target, and a smaller body
+  gets its hips and root travel scaled. `humanoid-sockets` adds hand, head and back socket bones to a humanoid and
+  attaches equipment that follows every pose, and survives glTF export as child nodes. `humanoid-motion` gains
+  `attack`, `hit` and `death` (the feet planted, the skin kept above the floor), and every motion now comes with its
+  rate, source, license, loop flag, root-motion bone and events (`footstep`, `takeoff`, `land`, `impact`). Clips are
+  pipeline resources (`kind: "clip"`, an `animation-clips` export pinned by content), so a template can play one on
+  its own character and the sprite recipes render it; skeletons were already a resource kind. See `docs/sprites.md`.
 - `blender_render_settings`, `blender_light_link` and `blender_driver` (#112): sampling, light paths, film, motion blur
   and compute devices, each checked against Blender's range before anything is set; light and shadow linking with its
   own collections; and drivers from validated expressions of the frame, variables and listed math functions. Version

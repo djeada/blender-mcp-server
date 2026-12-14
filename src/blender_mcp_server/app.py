@@ -17,7 +17,7 @@ from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor, HeadlessJobManager
 from blender_mcp_server.pipeline.runner import MANAGER as PIPELINE_MANAGER
 from blender_mcp_server.shared import protocol
-from blender_mcp_server.wire import OutputStore, compact_result, compact_tool
+from blender_mcp_server.wire import OutputStore, compact_result, compact_tool, lift_pictures
 
 HEADLESS_JOB_MANAGER = HeadlessJobManager()
 Transport = Literal["bridge", "headless"]
@@ -54,7 +54,7 @@ class BlenderMCP(FastMCP):
                 self.exposure.require_arguments(name, arguments)
             if (tool := self._tool_manager.get_tool(name)) is not None:
                 reject_unknown_arguments(name, tool.parameters, arguments)
-            result = await super().call_tool(name, arguments)
+            result = lift_pictures(await super().call_tool(name, arguments))
             if not self.exposure.compact_output:
                 return result
             if name == OUTPUT_TOOL:  # its pages are already sized to the budget

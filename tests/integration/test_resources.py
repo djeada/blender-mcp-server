@@ -3,6 +3,7 @@
 import asyncio
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -29,8 +30,10 @@ def test_the_bridge_status_reports_memory_and_names_the_process(bridge, call):
         assert memory["rss_mb"] > 50 and memory["peak_mb"] >= memory["rss_mb"] - 1
         assert memory["available_mb"] > 0
     assert memory["renders"] == 0  # nothing has rendered in this Blender yet
-    if memory["rss_mb"] is not None:
-        assert memory["baseline_mb"] == pytest.approx(memory["rss_mb"], rel=0.5)
+    if shutil.which("nvidia-smi") and subprocess.run(["nvidia-smi", "-L"], capture_output=True).returncode == 0:
+        card = memory["gpu"][0]  # video memory is not in Blender's API: it comes from the driver's own tool
+        assert card["name"] and 0 < card["used_mb"] < card["total_mb"]
+        assert card["blender_mb"] is None or card["blender_mb"] >= 0
     record = json.loads((bridge["tmp"] / f"session-{bridge['port']}.json").read_text())
     assert (
         record["port"] == bridge["port"]

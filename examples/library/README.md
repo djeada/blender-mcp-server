@@ -38,6 +38,12 @@ same from a file path, through the catalog or from an installed wheel, with only
 | `symmetrize_mesh.py` | Mirror one side of a mesh over the other |
 | `bevel_edges.py` | Bevel sharp edges as a modifier or in the mesh |
 | `boolean_mesh.py` | Cut, join or intersect two meshes with checks |
+| `animation_check.py` | Check a clip for loop seams, foot sliding at a travel speed and root-motion drift |
+| `humanoid_retarget.py` | Compare two skeletons and carry a clip from one onto the other, with rest pose and scale handled |
+| `humanoid_sockets.py` | Add hand, head and back socket bones to a humanoid and attach equipment to them |
+| `animation_clips.py` | List, set, play, export and import named animation clips with range, loop, rate, root-motion bone and events |
+| `sprite_render.py` | Render a character or prop into transparent frames from 1, 4 or 8 directions with a fixed scale and ground anchor |
+| `sprite_atlas.py` | Pack sprite frames into a pixel-art atlas with a shared palette, dithering, outline, trim and JSON metadata |
 | `voxel_remesh.py` | Voxel remesh a closed mesh within a face budget |
 | `surface_displace.py` | Seeded, masked noise displacement and smoothing |
 | `shrinkwrap_fit.py` | Fit a template mesh onto a dense surface |

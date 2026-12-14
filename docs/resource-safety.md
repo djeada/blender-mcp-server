@@ -11,11 +11,12 @@ A render that needs more memory than the machine has does not fail politely: the
 | `memory.rss_mb`, `memory.peak_mb` | Resident memory now, and the most it has reached (macOS reports the peak only) |
 | `memory.baseline_mb`, `memory.renders` | Memory when the bridge started, and renders since |
 | `memory.available_mb` | What the machine could still give (Linux; absent elsewhere) |
-| `memory.warnings` | Growth of 1.5 GB or more over the baseline after three renders, or under 2 GB free |
+| `memory.gpu` | Per GPU: `name`, `used_mb` and `total_mb` of video memory, and `blender_mb`, what this Blender holds on it when the driver says (compute work such as Cycles on CUDA or OptiX). NVIDIA through `nvidia-smi`, AMD through `/sys` on Linux; absent for anything else |
+| `memory.warnings` | Growth of 1.5 GB or more over the baseline after three renders, under 2 GB free, or under 1 GB of video memory free on a GPU |
 
 `blender_scene_query operation="render_memory"` estimates what a render would need on top of that, without changing anything. Optional `resolution` and `engine` ask about a different render than the scene's settings. The result has `triangles`, `instances`, `images`, `volumes`, the three `largest` objects, `parts_mb` (geometry, textures, volumes, buffers), `needed_mb`, `process_mb` and `predicted_peak_mb`.
 
-The figure is rough on purpose: it tells a 2 GB render from a 40 GB one. Geometry is counted from the evaluated scene with each subdivision modifier raised from its viewport level to its render level, which is where renders overrun: a cube at viewport level 1 and render level 4 is 64 times heavier at render time, and the object's `render_factor` says so. Textures count once, as decoded pixels. Volumes are a nominal figure. Buffers follow the resolution, the denoiser and extra passes. Objects hidden from the render are not counted. GPU memory is not available through Blender's Python API and is not estimated.
+The figure is rough on purpose: it tells a 2 GB render from a 40 GB one. Geometry is counted from the evaluated scene with each subdivision modifier raised from its viewport level to its render level, which is where renders overrun: a cube at viewport level 1 and render level 4 is 64 times heavier at render time, and the object's `render_factor` says so. Textures count once, as decoded pixels. Volumes are a nominal figure. Buffers follow the resolution, the denoiser and extra passes. Objects hidden from the render are not counted. Video memory is not in Blender's Python API, so the estimate does not include it: `memory.gpu` in the status shows what is free before a GPU render, and `device='cpu'` renders in main memory instead.
 
 ## Refuse early
 
@@ -57,4 +58,4 @@ While the add-on runs it keeps a small record next to the token file (`session-<
 
 - The estimate is a guide. Particle and hair systems, simulations, Geometry Nodes that generate a great deal, and displacement are counted only through what the evaluated mesh shows.
 - A background Blender never clears its "changed" flag after a save, so `transport="auto"` refuses to move a project from a background session. A desktop session reports it correctly.
-- Windows reports resident and peak memory; macOS reports the peak only and has no free-memory figure here.
+- Windows reports resident and peak memory; macOS reports the peak only and has no free-memory figure here. Video memory is read from `nvidia-smi` (NVIDIA, any system that has it) or `/sys/class/drm` (AMD, Linux), reused for 5 seconds, and left out where neither exists; the figure for `blender_mb` needs a driver that lists compute processes.

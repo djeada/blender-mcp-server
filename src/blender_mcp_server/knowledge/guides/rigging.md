@@ -14,7 +14,7 @@ Parts move rigidly. Parent separate objects to empties or bones instead.
 Hand-made weights from positions are predictable and testable but crude. Blender's automatic weights are smoother and need an operator and a clean, connected mesh.
 
 ## Pattern
-Ready recipes: `humanoid-rig` (bodies from `humanoid-base-mesh`, with `fingers` and `ik`), `armature-rig` (any mesh from joint positions; `weights` auto, distance, or rigid for machines) and `wheel-rig` (vehicles). A rigged humanoid takes `humanoid-clothing`, `humanoid-hair`, `face-parts` (eyes that look and blink) and `humanoid-motion` (walk, run, jump or idle with planted feet). To write your own:
+Ready recipes: `humanoid-rig` (bodies from `humanoid-base-mesh`, with `fingers` and `ik`), `armature-rig` (any mesh from joint positions; `weights` auto, distance, or rigid for machines) and `wheel-rig` (vehicles). A rigged humanoid takes `humanoid-clothing`, `humanoid-hair`, `face-parts` (eyes that look and blink) and `humanoid-motion` (walk, run, jump, idle, attack, hit or death), `humanoid-sockets` (hand, head and back attachment bones). To write your own:
 
 Edit bones exist only in Edit Mode, so enter it and always leave it again.
 

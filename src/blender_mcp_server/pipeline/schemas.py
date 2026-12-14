@@ -29,7 +29,8 @@ _LOCKED = {
     "items": {"type": "string", "pattern": r"^(settings|resources|parameters)\.[A-Za-z0-9_.-]+$"},
     "maxItems": 64,
 }
-RESOURCE_KINDS = ("texture", "material", "mesh", "skeleton", "reference")
+RESOURCE_KINDS = ("texture", "material", "mesh", "skeleton", "clip", "reference")
+CLIP_FORMAT = "blender-mcp-clip/1"  # what the animation-clips recipe exports
 FILE_NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
 
 

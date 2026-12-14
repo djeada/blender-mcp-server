@@ -430,6 +430,12 @@ _RECIPE_RUN_ORDER = (
     ),
     *((name, get_recipe(name).examples[0]) for name in ("humanoid-clothing", "humanoid-hair", "humanoid-motion")),
     ("game-readiness", get_recipe("game-readiness").examples[0]),
+    ("animation-clips", get_recipe("animation-clips").examples[0]),
+    ("animation-check", get_recipe("animation-check").examples[0]),  # the walk humanoid-motion keyed on Orc_Rig
+    ("humanoid-sockets", get_recipe("humanoid-sockets").examples[0]),
+    ("humanoid-base-mesh", {"name": "Twin", "preset": "brute", "location": [4, 0, 0]}),
+    ("humanoid-rig", {"object": "Twin", "ik": True}),
+    ("humanoid-retarget", get_recipe("humanoid-retarget").examples[0]),
     # Texturing, sculpting and optimization on simple fixtures.
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel", "size": 1.0}),
     ("create-mesh", {"mesh_type": "cylinder", "name": "Barrel_High", "size": 1.04}),
@@ -480,6 +486,13 @@ _RECIPE_RUN_ORDER = (
         "render-frames",
         {"output_dir": "", "frame_start": 1, "frame_end": 2, "resolution": [32, 32], "engine": "CYCLES", "samples": 1},
     ),
+    # The sprite recipes write pictures: the run below gives them folders and a small, quick render. The atlas reads the
+    # frames the render wrote.
+    (
+        "sprite-render",
+        {"subject": "Crate", "output_dir": "", "directions": 4, "size": [48, 48], "samples": 2, "frames": [1]},
+    ),
+    ("sprite-atlas", {"manifests": [], "output_dir": "", "downscale": 2, "palette": {"size": 8}}),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
 )
@@ -505,6 +518,14 @@ def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call, bri
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "frames")}
         if recipe == "sky-bake":
             arguments = {**arguments, "path": str(bridge["tmp"] / "bakes" / "sky.exr")}
+        if recipe == "sprite-render":
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / "sprites")}
+        if recipe == "sprite-atlas":
+            arguments = {
+                **arguments,
+                "manifests": [str(bridge["tmp"] / "sprites" / "sprites.json")],
+                "output_dir": str(bridge["tmp"] / "atlas"),
+            }
         results[recipe] = call("recipe_run", recipe=recipe, arguments=arguments)  # the fixture unwraps "result"
         _check_recipe_result(recipe, results[recipe])
         if recipe == "camera-flight":

@@ -55,10 +55,11 @@ For anything larger, the assistant starts with `blender_workflow`, which returns
 | Modeling | Sweeps, lofts, extrusions, booleans, bevels, remeshing ([mesh recipes](docs/mesh-recipes.md)) |
 | Sculpting | Brush strokes along curves, layers, surface displacement, shrinkwrap fitting ([sculpting](docs/sculpting.md)) |
 | Texturing | UV unwrap and checks, layered procedural materials, PBR texture sets, baking ([texturing](docs/texturing-recipes.md)) |
-| Characters | Humanoid bodies with faces, eyes that look and blink, strand hair, clothing and armor; walk, run, jump and idle animation ([characters](docs/character-recipes.md)) |
+| Characters | Humanoid bodies with faces, eyes that look and blink, strand hair, clothing and armor; walk, run, jump, idle, attack, hit and death animation with equipment sockets ([characters](docs/character-recipes.md)) |
 | Rigs | Humanoids, any mesh from joint positions, and vehicles whose wheels roll and steer ([rigs](docs/scenes.md#rigs)) |
 | Scenes | Streets, buildings, facade detail, weathering, street furniture, fog, HDRI and sky, lighting rigs ([scenes](docs/scenes.md)) |
 | Landscapes | Seeded terrain, slope-aware materials, scattering, palms, rocks, ocean, physical sky ([landscapes](docs/landscapes.md)) |
+| Sprites | Characters and props rendered into directional sprite frames with a fixed scale and anchor, then packed into a pixel-art atlas with a shared palette and engine-ready JSON ([sprites](docs/sprites.md)) |
 | Delivery | Stills and animations, glTF, FBX and OBJ import and export, LODs and budget checks ([game readiness](docs/game-readiness.md)) |
 | Asset production | Saved projects with shared materials, versioned templates and resumable batch builds ([pipelines](docs/pipelines.md)) |
 | Licensed assets | Opt-in search and verified download of CC0 HDRIs, PBR sets and models, with license and provenance kept ([acquisition](docs/acquisition.md)) |

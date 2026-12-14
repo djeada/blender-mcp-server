@@ -1,6 +1,6 @@
 # Character recipes
 
-Recipes for humanoid characters: a procedural base mesh with landmarks, proportion edits, a rig with weights, deformation checks, eyes that look and blink, clothing, modular armor, and walk, run, jump and idle animation. They are part of the [recipe catalog](recipes.md) and add no tools. Species are presets and proportion data, not separate tools.
+Recipes for humanoid characters: a procedural base mesh with landmarks, proportion edits, a rig with weights, deformation checks, eyes that look and blink, clothing, modular armor, and walk, run, jump, idle, attack, hit and death animation with sockets for equipment. They are part of the [recipe catalog](recipes.md) and add no tools. Species are presets and proportion data, not separate tools.
 
 | Recipe | Does | Changes |
 |---|---|---|
@@ -13,7 +13,11 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 | `face-parts` | Eyes that turn, lids that blink, lashes and strand eyebrows | New objects and materials |
 | `humanoid-clothing` | Shirt, trousers, shorts or shoes that bend with the body | New object and material; optional mask on the figure |
 | `humanoid-hair` | Strand hair inside a natural hairline: crop, buzz cut or swept back | New Curves object and material |
-| `humanoid-motion` | Walk, run, jump or idle, with glances and blinks | Actions on the rig and its eyes |
+| `humanoid-motion` | Walk, run, jump, idle, attack, hit or death, with glances and blinks, events and license | Actions on the rig and its eyes |
+| `animation-clips` | List, set, play, export and import named clips: range, loop, rate, root-motion bone, events, license | Action properties and markers; a clip file; or an action on a rig |
+| `animation-check` | Measure a clip's loop seam, planted-foot sliding at a travel speed, and root drift | Nothing |
+| `humanoid-retarget` | Compare two skeletons and retarget a clip from one onto the other | An action on the target; nothing for compare |
+| `humanoid-sockets` | Hand, head and back socket bones, and equipment that follows them | Non-deforming bones on the rig; an object parented to a bone |
 | `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
 
 The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-made starting points built by these recipes; see [game readiness](game-readiness.md#asset-catalog).
@@ -127,16 +131,93 @@ These are fitted garments, not simulated cloth: no folds, no swing in a skirt or
 
 ## Motion
 
-`humanoid-motion` keys `walk`, `run`, `jump` or `idle` on a rig from `humanoid-rig`.
+`humanoid-motion` keys `walk`, `run`, `jump`, `idle`, `attack`, `hit` or `death` on a rig from `humanoid-rig`.
 
 - **Gait.** Joint angles follow measured gait. The heel strikes with a nearly straight knee, the foot lies flat while the body passes over it, then the heel and the toes lift. Arms swing against the legs, the chest turns against the hips and the head stays level.
 - **Ground.** The hips are placed so that the lower foot always touches the ground, which gives a step its rise and fall. With `travel=true` the root bone advances by exactly what the planted foot covers, so feet do not slide (the integration suite measures under a millimetre per frame). Without it the figure walks in place, and `distance` reports what one stride would cover.
 - **Jump.** A crouch, an arm swing, flight for as long as gravity allows for the height, and a landing through the toes. `distance` sets how far it travels in the air.
+- **Attack, hit and death.** An `attack` is an overhead slash with the right hand: wind-up, cut, follow-through, recovery, with the feet planted where they stand (the integration suite measures them within 12 mm) and the pelvis square, so the twist goes through the spine and chest. A `hit` is a flinch from a blow to the chest: the head and trunk recoil and recover, arms thrown forward. A `death` staggers, buckles and falls onto its back as one piece pivoting about the heels, bounces slightly and stays down; with a skinned mesh bound to the rig, every frame lifts the figure by exactly what its skin has sunk into the floor, so it lies on the ground whatever the body's depth, and without one it estimates. Attack and hit start and end in the same pose, so they chain into idle and into themselves; a death happens once (`cycles` must be 1) and does not loop. Gaze defaults to off for all three. These are starter motions: they read clearly in a sprite sheet or a quick prototype and do not replace hand animation or captured data.
 - **Gaze.** With the eyes and lids of `face-parts`, the eyes glance at seeded moments, the head follows with part of the turn, and the lids blink at each glance and every few seconds. Without them only the head turns.
 - **Loop.** Every frame is keyed. The last frame repeats the first pose, so frames `frame_start` to `frame_end - 1` loop.
+- **Clip data.** Every motion comes with what a game needs, in the form [`animation-clips`](#clips) reads: the rate, the source (`humanoid-motion walk`), the license of this project (MIT), the loop flag, `root` as the root-motion bone when `travel` is on, and events as pose markers: `footstep` at each frame a foot comes down on the ground (a foot skimming the floor in mid-swing is not counted), `takeoff` and `land` for a jump, `impact` at an attack's fastest point and at a hit's blow, and `land` when a death first lies flat. The result lists them in `events`.
 - `cycle_frames` sets the pace, `energy` the size of the swing, and `replace=true` replaces earlier animation. IK constraints would override the keys, so they are muted and named in `notes`.
 
 The motion is generated, not captured: it has no personality, and it does not react to slopes, stairs or obstacles.
+
+## Clips
+
+`animation-clips` treats an action as a game clip: the frames it plays, whether it loops, the rate it was made for, which bone carries the root motion, and named events. The loop flag, the range and the events are the action's own (cyclic, manual range, markers); the rate, root-motion bone, source and license live in an `mcp_clip` property on the action. All of it is saved in the `.blend`.
+
+```text
+blender_recipe_run animation-clips {"operation": "list", "armature": "Hero_Rig"}
+blender_recipe_run animation-clips {"operation": "set", "clip": "walk", "loop": true, "fps": 24, "root_motion": "root",
+                                    "events": [{"frame": 7, "name": "footstep"}, {"frame": 19, "name": "footstep"}],
+                                    "source": "humanoid-motion", "license": "CC0-1.0"}
+blender_recipe_run animation-clips {"operation": "export", "clip": "walk", "armature": "Hero_Rig", "path": "/work/clips/walk.json"}
+blender_recipe_run animation-clips {"operation": "import", "path": "/work/clips/walk.json", "armature": "Orc_Rig",
+                                    "bone_map": {"thigh.L": "leg_upper.L"}, "clip": "orc_walk"}
+blender_recipe_run animation-clips {"operation": "apply", "clip": "orc_walk", "armature": "Orc_Rig"}
+```
+
+- **A clip file** (`blender-mcp-clip/1`, JSON) holds every bone transform channel (`location`, the three rotation forms and `scale`) and the armature's own transform, with each key's frame, value, interpolation, handles and easing. An exported and imported clip plays the same pose on every frame; the integration suite compares sampled poses. Custom properties, shape keys and constraints are counted as `skipped`.
+- **Import** checks the whole file and every bone first and creates nothing if it refuses. Bones the target rig lacks are listed in `missing_bones` and their channels left out; a `bone_map` renames bones on the way in. It switches a bone's rotation mode to the one the clip keys (and says which), and with an armature it plays the clip. `on_exists` is `error`, `rename` (Blender adds a suffix) or `replace`, which refuses a clip an object still plays.
+- **Blender versions.** Blender 4.4 and later store actions in slots, layers and strips, 5.0 removed the older `action.fcurves`, and 3.6 has only the older layout. The recipe reads and writes either, so a clip exported on one imports on another, and `apply` picks the slot that matches the rig.
+- A clip file is a retargeting input, not a retargeter: the bone names, rest pose and proportions of the target decide how it looks, and the recipe does not correct them.
+
+### Checking a clip
+
+`animation-check` plays a clip on its rig and measures what players notice, without changing anything (the rig's action and the scene frame are put back).
+
+```text
+blender_recipe_run animation-check {"armature": "Hero_Rig", "clip": "walk"}
+blender_recipe_run animation-check {"armature": "Hero_Rig", "clip": "run", "travel_speed": 4.2, "slide_limit": 0.015}
+blender_recipe_run animation-check {"armature": "Hero_Rig", "clip": "walk", "checks": ["seam", "feet", "root"], "root_motion": "root"}
+```
+
+- **Seam.** Each bone's own rotation and location on the last frame is compared with the first. A clip that repeats its first pose (as `humanoid-motion` does) reads as `repeat`. One that does not must close with a step no bigger than three of its own average steps (`wrap`); anything else is `open`, with the worst bone named. The root-motion bone's location is left out, since travelling is its job.
+- **Feet.** Each foot bone is judged at three contact points on the sole: the heel, the ball (the bone's far end) and the toe tip (the end of its first child), placed on the plane of the lowest bone end in the rest pose. A point is planted while it is within `contact_height` of the lowest point reached, is not moving up or down faster than a tenth of the figure's height a second, and is not swinging forward on the figure (a foot skimming the floor on its way forward is not standing). A planted stretch must last 0.15 s, and its first and last frame are left out because the foot rolls there. Over each stance the point's movement over the ground is added to the figure's movement at `travel_speed` along its front, and the remainder is the slide. Without a `travel_speed`, the median speed at which planted points move back on the figure is used and returned as `suggested_travel_speed`: how fast the game should move this clip. For an in-place `humanoid-motion` walk it comes within 3% of the speed that recipe built the walk for. A clip that carries the figure with root motion is judged as it is (`in_place` is false), and the figure's own travel is taken out before stances are found, so a root that runs ahead of the feet shows up as sliding instead of hiding it.
+- **Root.** The root-motion bone's net travel is split into forward, sideways and vertical parts; sideways drift and rise are warnings above 5% of the way travelled or the figure's height.
+- Limits are fractions of the rig's height, so one setting works for a child and a giant. A status is `ok` or `warning`; the recipe measures, it does not judge whether the motion looks good (render it, and see [pose tests](#rig-and-weights)).
+
+## Sockets and equipment
+
+`humanoid-sockets` adds attachment points to a rigged figure as bones, because a bone is the one kind of socket every export keeps: a game engine finds `socket_hand.R` in the skeleton and attaches whatever it likes.
+
+```text
+blender_recipe_run humanoid-sockets {"operation": "add", "armature": "Hero_Rig"}
+blender_recipe_run humanoid-sockets {"operation": "equip", "armature": "Hero_Rig", "item": "Sword", "socket": "hand.R", "rotation": [0, 90, 0]}
+blender_recipe_run humanoid-sockets {"operation": "list", "armature": "Hero_Rig"}
+blender_recipe_run humanoid-sockets {"operation": "release", "armature": "Hero_Rig", "item": "Sword"}
+```
+
+| Socket bone | Parent | Where |
+| --- | --- | --- |
+| `socket_hand.L`, `socket_hand.R` | `hand.L`, `hand.R` | 40% of the way along the hand bone: the palm |
+| `socket_head` | `head` | The middle of the head bone |
+| `socket_back` | `chest` | On the figure's back at chest height: on the surface of the bound mesh (the outermost one, when a pack or cape is bound too), else a body depth of 5% of the figure's height behind the chest bone |
+
+Sockets do not deform anything and have no vertex group, so adding them changes neither the mesh nor its weights. Every socket's axes are the rest pose's own (Z up, the figure facing -Y, X toward the figure's left), so an item modelled upright and facing -Y stands upright at the socket with no offset or rotation and turns with the bone from there. Aim a held item with `rotation` (degrees) and shift it with `offset` (metres), both in the socket's axes. An item keeps its own scale.
+
+`equip` puts the item's origin at the socket, plus the offset, in the pose the rig has at that moment, and parents it to the socket bone, so it keeps that place relative to the socket in every pose and every frame after. This holds for any clip: the integration suite plays a walk and compares the item's world matrix with the socket's at seven frames, and exports to GLB, where the sword is a child node of `socket_hand.R`. An item that already has a parent is moved only with `replace`. `release` unparents the item where it stands. Rebuilding sockets with `on_exists: replace` is refused while one holds an item.
+
+Body variants share a skeleton. Build the figures with `humanoid-base-mesh` presets and `height`, rig each with `humanoid-rig`, add sockets to each, and one clip from `animation-clips` drives them all: the bones have the same names and rest axes, so a clip exported from one imports on another unchanged. Each body's sockets land on its own hands, head and back. A clip does not scale for a body of another size: a walk made for a 1.8 m figure planted on a 1.5 m figure slides its feet, which `animation-check` shows.
+
+## Retargeting
+
+`humanoid-retarget` carries a clip from one armature to another. Bones with the same name correspond, and `bone_map` ({source bone: target bone}) adds pairs for the rest. The humanoid skeleton the recipes share is the one `humanoid-rig` builds: `root`, `hips`, `spine`, `chest`, `neck`, `head`, and per side `shoulder`, `upper_arm`, `forearm`, `hand`, `thigh`, `shin`, `foot`, `toe` with `.L` and `.R`; `compare` names any of those the source lacks or the target has no partner for.
+
+```text
+blender_recipe_run humanoid-retarget {"source": "Hero_Rig", "target": "Imp_Rig"}
+blender_recipe_run humanoid-retarget {"operation": "retarget", "source": "Hero_Rig", "target": "Imp_Rig", "clip": "Hero_Rig_Walk"}
+blender_recipe_run humanoid-retarget {"operation": "retarget", "source": "Hero_Rig", "target": "Mixamo_Rig", "bone_map": {"hips": "mixamorig:Hips"}}
+```
+
+- **Compare** changes nothing. It reports, for every pair, how far the two bones' rest directions differ, how much they are twisted about their own axis, and the ratio of their lengths, whether the parents correspond, the ratio of the figures' sizes, and warnings: which bones have no partner, which parents do not match, and how many bones rest more than 10 degrees apart (a T-posed source and an A-posed target).
+- **Rest pose and orientation.** A pose is judged in the armature's own space, so it means the same on both rigs whatever each bone's roll. With `rest: "match"` (the default) every target bone is first turned to point where the source's does at rest, and the clip's turn of each source bone from its rest orientation is added to that: a T-posed source's raised arm raises an A-posed target's arm just as far, and the target ends in the pose the clip says (the integration suite measures every bone's direction against the source's, frame by frame, to under a twentieth of a degree). With `rest: "keep"` the clip's turns are added to the target's own rest instead, which suits rigs that already share a rest pose and keeps the target's resting stance; where rests differ it misses by the rest difference.
+- **Scale.** Rotations carry over as they are. Bones the clip moves in location (the hips and the root, usually) are placed where they are at the target's rest plus how far the source's moved, times `scale`, by default the target's hips height over the source's. A uniformly smaller body walks with a smaller bob and its feet planted (`animation-check` shows the speed that plants them is in the same ratio); `scale` overrides it. A body of other proportions gets the same motion in a stride its legs can make, which is not always one that plants the feet: run `animation-check` on the result.
+- **Result.** A new action on the target (`name`, else the target's name and the clip's), keyed every frame on the bones that have a partner, with the clip's loop flag, rate, license, events and root-motion bone (under its name on the target), and a source that says where it came from. The target's own animation is replaced only with `replace`, its IK constraints are muted (they would override the keys) and named, and the source's action and the scene frame are put back. Bones without a partner keep their rest pose and follow their parents; keyed source bones with no partner are named in `notes`.
+
+Scale, shear, constraints other than IK, and bones that change their parent between the rigs are not transferred. The recipe does not know any outside skeleton naming (Mixamo, Unreal, Rigify): name the pairs in `bone_map`.
 
 ## Export
 
