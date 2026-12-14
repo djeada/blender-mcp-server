@@ -1,8 +1,11 @@
 """Compare two humanoid skeletons, and carry a clip from one armature onto the other.
 
-The two rigs need not share proportions, bone roll or even a rest pose, but their bones must correspond: bones with the
-same name correspond, and bone_map adds or overrides pairs. "compare" reports what differs before anything is baked;
-"retarget" plays the clip on the source, works out the target's pose in every frame and keys it on the target.
+The two rigs need not share proportions, bone roll or even a rest pose, but their bones must correspond. Each rig's
+bones are recognised by the naming scheme they follow (this project's humanoid-rig, Mixamo, the Unreal mannequin or
+Rigify's human metarig; see SCHEMES) and the same part of the body is paired with the same part, whatever it is
+called; other bones with the same name correspond too, and bone_map adds or overrides pairs. "compare" reports what
+differs before anything is baked; "retarget" plays the clip on the source, works out the target's pose in every frame
+and keys it on the target.
 
 Args:
     operation (str): compare or retarget. Default: compare
@@ -10,7 +13,9 @@ Args:
     target (str): Armature that receives it. Required
     clip (str): retarget: the action to carry over. Default: the source's current action
     name (str): retarget: name for the new action. Default: the target's name and the clip's
-    bone_map (dict): {source bone: target bone}, for bones that do not share a name
+    naming (str): auto or exact. auto recognises each rig's naming scheme and pairs the same body parts; exact pairs only
+        bones with identical names. Default: auto
+    bone_map (dict): {source bone: target bone}, for bones the schemes do not pair. It always wins
     rest (str): match or keep. match: each target bone is first turned to point where the source's does at rest,
         so a T-posed source drives an A-posed target correctly. keep: the clip's turns from rest are added to
         the target's own rest pose. Default: match
@@ -19,11 +24,12 @@ Args:
     replace (bool): retarget: replace the animation the target already has. Default: false (refused)
 
 Result (every operation gives operation, source, target):
-    compare: mapped, unmapped_source, unmapped_target, canonical (the humanoid bones the source lacks, and those with no partner on the target), bones
+    compare: naming (the scheme found on each rig), mapped, unmapped_source, unmapped_target, canonical (the humanoid
+        parts, named as humanoid-rig names them, that the source lacks and that have no partner on the target), bones
         (source, target, direction_degrees, twist_degrees, length_ratio, parent_ok), hierarchy_ok, height_ratio,
         scale, rest_difference_degrees, worst_bone, ok and warnings.
-    retarget: clip, action, frame_range, frames, mapped, unmapped_source, unmapped_target, location_bones, scale, rest,
-        rest_correction_degrees, worst_bone, muted_ik and notes.
+    retarget: naming, clip, action, frame_range, frames, mapped, unmapped_source, unmapped_target, location_bones,
+        scale, rest, rest_correction_degrees, worst_bone, muted_ik and notes.
 
 A bone's pose is judged in the armature's own space, so a pose means the same on both rigs. The clip's turn of each
 bone from its rest orientation, in that space, is applied to the target bone's rest orientation (turned to the
@@ -45,10 +51,105 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 OPERATIONS = ("compare", "retarget")
-KNOWN = {"operation", "source", "target", "clip", "name", "bone_map", "rest", "scale", "replace"}
+KNOWN = {"operation", "source", "target", "clip", "name", "bone_map", "naming", "rest", "scale", "replace"}
+NAMINGS = ("auto", "exact")
 CANONICAL = ("hips", "spine", "chest", "neck", "head") + tuple(
     f"{bone}.{side}" for bone in ("upper_arm", "forearm", "hand", "thigh", "shin", "foot", "toe") for side in "LR"
 )
+MIN_RECOGNISED = 6  # parts a rig must show before it counts as following a scheme
+
+
+def _scheme(prefix, fold, trunk, sides, limbs, root=()):
+    """One naming scheme: the names (several where versions differ; the first that exists wins) of every part."""
+    parts = {"root": root, **trunk}
+    for side, word in sides.items():
+        for part, pattern in limbs.items():
+            parts[f"{part}.{side}"] = (pattern.format(side=word),)
+    return {"prefix": re.compile(prefix) if prefix else None, "fold": fold, "parts": parts}
+
+
+# Parts are named as humanoid-rig names them. "chest" is the bone the shoulders hang from, and the bones between it and
+# the hips that a scheme has more of than humanoid-rig does are left unpaired.
+SCHEMES = {
+    "humanoid-rig": _scheme(
+        None,
+        False,
+        {part: (part,) for part in ("hips", "spine", "chest", "neck", "head")},
+        {"L": "L", "R": "R"},
+        {
+            part: part + ".{side}"
+            for part in ("shoulder", "upper_arm", "forearm", "hand", "thumb", "thigh", "shin", "foot", "toe")
+        },
+        root=("root",),
+    ),
+    # The bone list Mixamo documents for its auto-rigged characters, with or without the "mixamorig:" prefix.
+    "mixamo": _scheme(
+        r"^mixamorig\d*[:_]?",
+        True,
+        {"hips": ("Hips",), "spine": ("Spine",), "chest": ("Spine2",), "neck": ("Neck",), "head": ("Head",)},
+        {"L": "Left", "R": "Right"},
+        {
+            "shoulder": "{side}Shoulder",
+            "upper_arm": "{side}Arm",
+            "forearm": "{side}ForeArm",
+            "hand": "{side}Hand",
+            "thumb": "{side}HandThumb1",
+            "thigh": "{side}UpLeg",
+            "shin": "{side}Leg",
+            "foot": "{side}Foot",
+            "toe": "{side}ToeBase",
+        },
+    ),
+    # Unreal's mannequin skeleton: three spine bones in UE4, five in UE5 (the highest carries the shoulders).
+    "unreal": _scheme(
+        None,
+        True,
+        {
+            "hips": ("pelvis",),
+            "spine": ("spine_01",),
+            "chest": ("spine_05", "spine_04", "spine_03"),
+            "neck": ("neck_01",),
+            "head": ("head",),
+        },
+        {"L": "l", "R": "r"},
+        {
+            "shoulder": "clavicle_{side}",
+            "upper_arm": "upperarm_{side}",
+            "forearm": "lowerarm_{side}",
+            "hand": "hand_{side}",
+            "thumb": "thumb_01_{side}",
+            "thigh": "thigh_{side}",
+            "shin": "calf_{side}",
+            "foot": "foot_{side}",
+            "toe": "ball_{side}",
+        },
+        root=("root",),
+    ),
+    # Rigify's human metarig, which calls the pelvis "spine"; its spine.003 carries the shoulders.
+    "rigify": _scheme(
+        None,
+        False,
+        {
+            "hips": ("spine",),
+            "spine": ("spine.001",),
+            "chest": ("spine.003",),
+            "neck": ("spine.004",),
+            "head": ("spine.006",),
+        },
+        {"L": "L", "R": "R"},
+        {
+            "shoulder": "shoulder.{side}",
+            "upper_arm": "upper_arm.{side}",
+            "forearm": "forearm.{side}",
+            "hand": "hand.{side}",
+            "thumb": "thumb.01.{side}",
+            "thigh": "thigh.{side}",
+            "shin": "shin.{side}",
+            "foot": "foot.{side}",
+            "toe": "toe.{side}",
+        },
+    ),
+}
 MAX_BONES = 500
 MAX_FRAMES = 5000
 MAX_REPORT = 200
@@ -78,6 +179,10 @@ def read_arguments(args):
             if not isinstance(args[key], str) or not 1 <= len(args[key]) <= 63:
                 raise ValueError(f"'{key}' must be text of 1 to 63 characters")
             wanted[key] = args[key]
+    naming = args.get("naming", "auto")
+    if naming not in NAMINGS:
+        raise ValueError(f"'naming' must be one of {', '.join(NAMINGS)}")
+    wanted["naming"] = naming
     mapping = args.get("bone_map", {})
     if not isinstance(mapping, dict) or len(mapping) > MAX_BONES:
         raise ValueError("'bone_map' must be {source bone: target bone}")
@@ -128,8 +233,30 @@ def ordered(rig):
     return sorted(rig.data.bones, key=lambda bone: (depth(bone), bone.name))
 
 
-def pairs_of(source, target, explicit):
-    """{target bone: source bone} for every pair, by name and by the map."""
+def identify(rig, naming):
+    """(scheme, {part: bone name}): the naming scheme that accounts for the most of the rig's bones."""
+    best = ("unknown", {})
+    for name, scheme in SCHEMES.items():
+        if naming == "exact" and name != "humanoid-rig":
+            continue
+        index = {}
+        for bone in sorted(rig.data.bones, key=lambda item: item.name):
+            key = scheme["prefix"].sub("", bone.name) if scheme["prefix"] else bone.name
+            index.setdefault(key.casefold() if scheme["fold"] else key, bone.name)
+        found = {}
+        for part, candidates in scheme["parts"].items():
+            for candidate in candidates:
+                hit = index.get(candidate.casefold() if scheme["fold"] else candidate)
+                if hit is not None:
+                    found[part] = hit
+                    break
+        if len(found) > len(best[1]) and len(found) >= MIN_RECOGNISED:
+            best = (name, found)
+    return best
+
+
+def pairs_of(source, target, explicit, naming="auto"):
+    """{target bone: source bone} for every pair: the map first, then the same body part, then the same name."""
     for key, value in explicit.items():
         if key not in source.data.bones:
             raise ValueError(f"'bone_map' names a source bone that '{source.name}' does not have: '{key}'")
@@ -137,11 +264,26 @@ def pairs_of(source, target, explicit):
             raise ValueError(f"'bone_map' names a target bone that '{target.name}' does not have: '{value}'")
     found = {value: key for key, value in explicit.items()}
     used = set(explicit)
+    clash = set()
+    if naming == "auto":
+        parts_s, parts_t = identify(source, naming)[1], identify(target, naming)[1]
+        for part, t_name in parts_t.items():
+            s_name = parts_s.get(part)
+            if s_name is not None and t_name not in found and s_name not in used:
+                found[t_name] = s_name
+                used.add(s_name)
+        # a name that means one part in one rig and another in the other (Rigify's "spine" is the hips) is no partner
+        part_s, part_t = {n: p for p, n in parts_s.items()}, {n: p for p, n in parts_t.items()}
+        clash = {name for name in part_s if name in part_t and part_s[name] != part_t[name]}
     for bone in ordered(target):
-        if bone.name not in found and bone.name in source.data.bones and bone.name not in used:
+        if bone.name not in found and bone.name in source.data.bones and bone.name not in used | clash:
             found[bone.name] = bone.name
             used.add(bone.name)
     return found
+
+
+def schemes(source, target, naming):
+    return {"source": identify(source, naming)[0], "target": identify(target, naming)[0]}
 
 
 def direction(bone):
@@ -168,12 +310,21 @@ def height(rig):
 
 def hips_ratio(source, target, pairs):
     """How tall the target's hips are against the source's: the natural scale for the clip's travel."""
+    hips = identify(source, "auto")[1].get("hips")
     for t_name, s_name in pairs.items():
-        if t_name == "hips" or s_name == "hips":
+        if s_name == hips:
             low, high = source.data.bones[s_name].head_local.z, target.data.bones[t_name].head_local.z
             if low > 1e-6:
                 return high / low
     return height(target) / max(height(source), 1e-6)
+
+
+def nearest_paired(bone, paired):
+    """The name of the nearest ancestor of the bone that has a partner, or None."""
+    parent = bone.parent
+    while parent is not None and parent.name not in paired:
+        parent = parent.parent
+    return parent.name if parent is not None else None
 
 
 def survey(source, target, pairs):
@@ -182,12 +333,9 @@ def survey(source, target, pairs):
     rows = []
     for t_name, s_name in pairs.items():
         s_bone, t_bone = source.data.bones[s_name], target.data.bones[t_name]
-        parent_ok = (
-            s_bone.parent is None
-            or t_bone.parent is None
-            or s_bone.parent.name not in reverse
-            or reverse[s_bone.parent.name] == t_bone.parent.name
-        )
+        # the nearest ancestors that have partners must be partners (a bone one rig has and the other lacks may lie between)
+        s_above, t_above = nearest_paired(s_bone, reverse), nearest_paired(t_bone, pairs)
+        parent_ok = s_above is None or t_above is None or reverse[s_above] == t_above
         aim = aligned(s_bone, t_bone, "match")
         rows.append(
             {
@@ -207,14 +355,15 @@ def survey(source, target, pairs):
 
 def comparing(wanted):
     source, target = armature_of(wanted["source"], "source"), armature_of(wanted["target"], "target")
-    pairs = pairs_of(source, target, wanted["bone_map"])
+    pairs = pairs_of(source, target, wanted["bone_map"], wanted["naming"])
     rows = survey(source, target, pairs)
     mapped_sources = set(pairs.values())
     reverse = {s: t for t, s in pairs.items()}
-    # The humanoid bones, by the source's names: ones it lacks, and ones that have no partner on the target.
+    # The humanoid parts (named as humanoid-rig names them): ones the source lacks, and ones with no partner on the target.
+    parts = identify(source, wanted["naming"])[1]
     canonical = {
-        "source_missing": [name for name in CANONICAL if source.data.bones.get(name) is None],
-        "target_missing": [name for name in CANONICAL if source.data.bones.get(name) and name not in reverse],
+        "source_missing": [name for name in CANONICAL if name not in parts],
+        "target_missing": [name for name in CANONICAL if name in parts and parts[name] not in reverse],
     }
     worst = max(rows, key=lambda row: row["direction_degrees"], default=None)
     wrong_parents = [row["target"] for row in rows if not row["parent_ok"]]
@@ -236,6 +385,7 @@ def comparing(wanted):
         "operation": "compare",
         "source": source.name,
         "target": target.name,
+        "naming": schemes(source, target, wanted["naming"]),
         "mapped": len(rows),
         "unmapped_source": sorted(b.name for b in source.data.bones if b.name not in mapped_sources),
         "unmapped_target": sorted(b.name for b in target.data.bones if b.name not in pairs),
@@ -319,9 +469,9 @@ def retargeting(wanted):
         action = anim.action
     else:
         raise ValueError(f"'{source.name}' plays no action: name the clip")
-    pairs = pairs_of(source, target, wanted["bone_map"])
+    pairs = pairs_of(source, target, wanted["bone_map"], wanted["naming"])
     if not pairs:
-        raise ValueError("No bone has a partner: the rigs share no bone names; give bone_map")
+        raise ValueError("No bone has a partner: the rigs share no bone names or naming scheme; give bone_map")
     if target.mode != "OBJECT" or source.mode != "OBJECT":
         raise ValueError("Both armatures must be in Object Mode")
     animated = {
@@ -453,6 +603,11 @@ def retargeting(wanted):
     notes = (
         [f"Muted {len(solvers)} IK constraints on '{target.name}', which would override the keys"] if solvers else []
     )
+    kinds = schemes(source, target, wanted["naming"])
+    if kinds["source"] != kinds["target"]:
+        notes.append(
+            f"Bones were paired by body part: '{source.name}' follows {kinds['source']}, '{target.name}' {kinds['target']}"
+        )
     unmapped = sorted(b.name for b in source.data.bones if b.name not in set(pairs.values()) and b.name in animated)
     if unmapped:
         notes.append(
@@ -462,6 +617,7 @@ def retargeting(wanted):
         "operation": "retarget",
         "source": source.name,
         "target": target.name,
+        "naming": kinds,
         "clip": action.name,
         "action": made.name,
         "frame_range": [start, end],

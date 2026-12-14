@@ -75,7 +75,7 @@ For anything larger, the assistant starts with `blender_workflow`, which returns
 
 ## Small-context clients
 
-By default the server advertises every tool: 89.2 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
+By default the server advertises every tool: 89.4 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
 
 ## Security
 

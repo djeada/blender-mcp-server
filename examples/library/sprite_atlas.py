@@ -26,8 +26,10 @@ Args:
     power_of_two (bool): Round the atlas up to powers of two. Default: false
     fps (float): Frames per second written to the metadata, 0.1 to 240. Default: 12
     expect_frames (dict): {clip: frames per direction}; a different count is reported
-    preview (dict): {path: .png file, inline: bool, scale: whole number}; the atlas on a checkerboard. With no path it
-        comes back as a picture. A picture over 3 MB stays a file and says so.
+    preview (dict): {path: .png file, inline: bool, scale: whole number, animation: .png file, clip: name}; the atlas
+        on a checkerboard. With no path it comes back as a picture. A picture over 3 MB stays a file and says so.
+        animation writes an animated PNG of one clip (default: the first), every direction side by side, played at the
+        clip's rate and loop setting, on the same checkerboard.
 
 Result:
     image and metadata (paths), size, cell, frames (count), clips, palette (null or the colours), checks (ok, empty,
@@ -65,6 +67,7 @@ MAX_FRAMES = 4096
 MAX_PIXELS = 300_000_000  # all source frames together, since they are held in memory at once
 MAX_LISTED = 25
 INLINE_MAX_BYTES = 3_000_000
+ANIMATION_MAX_BYTES = 16_000_000  # an animated preview is a file for a person to open, not a picture to send inline
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 HEX = re.compile(r"#[0-9a-fA-F]{6}$")
 KNOWN = {
@@ -413,6 +416,47 @@ def preview_picture(atlas, scale, limit=1600):
     return np.concatenate([rgb, np.full(rgb.shape[:2] + (1,), 255, dtype=np.uint8)], axis=2), scale
 
 
+def clip_pictures(document, atlas, name):
+    """Every frame of one clip as a full picture, the directions side by side, rebuilt from the atlas and its JSON."""
+    clip = next(item for item in document["clips"] if item["name"] == name)
+    width = max(entry["source_size"][0] for direction in clip["directions"] for entry in direction["frames"])
+    height = max(entry["source_size"][1] for direction in clip["directions"] for entry in direction["frames"])
+    pictures = []
+    for index in range(len(clip["directions"][0]["frames"])):
+        sheet = np.zeros((height, width * len(clip["directions"]), 4), dtype=np.uint8)
+        for column, direction in enumerate(clip["directions"]):
+            x, y, w, h = direction["frames"][index]["rect"]
+            left, top = direction["frames"][index]["offset"]
+            sheet[top : top + h, column * width + left : column * width + left + w] = atlas[y : y + h, x : x + w]
+        pictures.append(sheet)
+    return pictures, [entry["duration_ms"] for entry in clip["directions"][0]["frames"]], clip["loop"]
+
+
+def apng_bytes(frames, delays_ms, loops):
+    """An animated PNG: every frame is the whole (h, w, 4) picture. loops is 0 to repeat forever. Deterministic."""
+    height, width = frames[0].shape[:2]
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    out = [b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))]
+    out.append(chunk(b"acTL", struct.pack(">II", len(frames), loops)))
+    sequence = 0
+    for index, (frame, delay) in enumerate(zip(frames, delays_ms, strict=True)):
+        rows = np.concatenate([np.zeros((height, 1), dtype=np.uint8), frame.reshape(height, width * 4)], axis=1)
+        body = zlib.compress(rows.tobytes(), 9)
+        header = struct.pack(">IIIIIHHBB", sequence, width, height, 0, 0, max(1, round(delay)), 1000, 0, 0)
+        out.append(chunk(b"fcTL", header))
+        sequence += 1
+        if index == 0:
+            out.append(chunk(b"IDAT", body))
+        else:
+            out.append(chunk(b"fdAT", struct.pack(">I", sequence) + body))
+            sequence += 1
+    out.append(chunk(b"IEND", b""))
+    return b"".join(out)
+
+
 # --- pixels: end
 
 
@@ -533,17 +577,31 @@ def read_outline(spec):
 
 
 def read_preview(spec):
-    if not isinstance(spec, dict) or set(spec) - {"path", "inline", "scale"}:
-        raise ValueError("'preview' takes path, inline and scale")
-    path = spec.get("path")
-    if path is not None and (not isinstance(path, str) or not path.lower().endswith(".png") or not os.path.isabs(path)):
-        raise ValueError("'preview.path' must be an absolute .png path")
-    inline = spec.get("inline", path is None)
+    if not isinstance(spec, dict) or set(spec) - {"path", "inline", "scale", "animation", "clip"}:
+        raise ValueError("'preview' takes path, inline, scale, animation and clip")
+    paths = {}
+    for key in ("path", "animation"):
+        paths[key] = spec.get(key)
+        value = paths[key]
+        if value is not None and (
+            not isinstance(value, str) or not value.lower().endswith(".png") or not os.path.isabs(value)
+        ):
+            raise ValueError(f"'preview.{key}' must be an absolute .png path")
+    inline = spec.get("inline", paths["path"] is None and paths["animation"] is None)
     if not isinstance(inline, bool):
         raise ValueError("'preview.inline' must be true or false")
-    if path is None and not inline:
-        raise ValueError("'preview' needs a path, or inline true, to put the picture somewhere")
-    return {"path": path, "inline": inline, "scale": whole(spec.get("scale", 2), "preview.scale", 1, 16)}
+    if paths["path"] is None and paths["animation"] is None and not inline:
+        raise ValueError("'preview' needs a path, an animation path, or inline true, to put the picture somewhere")
+    clip = spec.get("clip")
+    if clip is not None and (not isinstance(clip, str) or not clip or paths["animation"] is None):
+        raise ValueError("'preview.clip' is the name of the clip to animate, and needs 'preview.animation'")
+    return {
+        "path": paths["path"],
+        "animation": paths["animation"],
+        "clip": clip,
+        "inline": inline,
+        "scale": whole(spec.get("scale", 2), "preview.scale", 1, 16),
+    }
 
 
 # --- reading the sprite manifests
@@ -809,13 +867,16 @@ def metadata(wanted, frames, clips, atlas, palette, cell, checks):
 def sprite_atlas(args):
     wanted = read_arguments(args)
     frames, clips, atlas, palette, cell, checks = make_atlas(wanted)
-    os.makedirs(wanted["output_dir"], exist_ok=True)
-    if not os.access(wanted["output_dir"], os.W_OK):
-        raise ValueError(f"'output_dir' cannot be written: {wanted['output_dir']}")
     image_path = os.path.join(wanted["output_dir"], f"{wanted['name']}.png")
     data_path = os.path.join(wanted["output_dir"], f"{wanted['name']}.json")
     picture = png_bytes(atlas)
     document = metadata(wanted, frames, clips, atlas, palette, cell, checks)
+    movie = None
+    if wanted["preview"] and wanted["preview"]["animation"]:
+        movie = build_animation(wanted["preview"], atlas, document)  # may refuse: before anything is written
+    os.makedirs(wanted["output_dir"], exist_ok=True)
+    if not os.access(wanted["output_dir"], os.W_OK):
+        raise ValueError(f"'output_dir' cannot be written: {wanted['output_dir']}")
     write_atomic(image_path, picture)
     write_atomic(data_path, (json.dumps(document, indent=1) + "\n").encode("utf-8"))
     result = {
@@ -836,24 +897,58 @@ def sprite_atlas(args):
             f"the palette has {len(palette)} colours; the first 64 are listed here, all are in the JSON"
         )
     if wanted["preview"]:
-        result["preview"] = make_preview(wanted, atlas)
+        result["preview"] = make_preview(wanted, atlas, movie)
     return result
 
 
-def make_preview(wanted, atlas):
+def make_preview(wanted, atlas, movie):
     spec = wanted["preview"]
-    sheet, scale = preview_picture(atlas, spec["scale"])
-    data = png_bytes(sheet)
-    shown = {"path": spec["path"], "scale": scale, "size": [int(sheet.shape[1]), int(sheet.shape[0])]}
-    if spec["path"]:
-        os.makedirs(os.path.dirname(spec["path"]), exist_ok=True)
-        write_atomic(spec["path"], data)
-    if spec["inline"]:
-        if len(data) <= INLINE_MAX_BYTES:
-            shown["png_base64"] = base64.b64encode(data).decode("ascii")
-        else:
-            shown["inline_skipped"] = f"the picture is {len(data)} bytes, over {INLINE_MAX_BYTES}; lower the scale"
+    shown = {}
+    if spec["path"] or spec["inline"]:
+        sheet, scale = preview_picture(atlas, spec["scale"])
+        data = png_bytes(sheet)
+        shown = {"path": spec["path"], "scale": scale, "size": [int(sheet.shape[1]), int(sheet.shape[0])]}
+        if spec["path"]:
+            os.makedirs(os.path.dirname(spec["path"]), exist_ok=True)
+            write_atomic(spec["path"], data)
+        if spec["inline"]:
+            if len(data) <= INLINE_MAX_BYTES:
+                shown["png_base64"] = base64.b64encode(data).decode("ascii")
+            else:
+                shown["inline_skipped"] = f"the picture is {len(data)} bytes, over {INLINE_MAX_BYTES}; lower the scale"
+    if movie is not None:
+        os.makedirs(os.path.dirname(spec["animation"]), exist_ok=True)
+        write_atomic(spec["animation"], movie[0])
+        shown["animation"] = movie[1]
     return shown
+
+
+def build_animation(spec, atlas, document):
+    """The animated preview's bytes and its description, made before anything is written so a refusal leaves no files."""
+    clips = {clip["name"]: clip for clip in document["clips"]}
+    name = spec["clip"] or document["clips"][0]["name"]
+    if name not in clips:
+        raise ValueError(f"'preview.clip' names no clip in this atlas; it has: {', '.join(clips)}")
+    pictures, delays, loops = clip_pictures(document, atlas, name)
+    shown_frames, scale = [], 1
+    for picture in pictures:
+        shown, scale = preview_picture(picture, spec["scale"])
+        shown_frames.append(shown)
+    data = apng_bytes(shown_frames, delays, 0 if loops else 1)
+    if len(data) > ANIMATION_MAX_BYTES:
+        raise ValueError(
+            f"the animated preview would be {len(data)} bytes, over {ANIMATION_MAX_BYTES}; lower the scale"
+        )
+    return data, {
+        "path": spec["animation"],
+        "clip": name,
+        "frames": len(pictures),
+        "directions": [direction["name"] for direction in clips[name]["directions"]],
+        "loop": bool(loops),
+        "scale": scale,
+        "size": [int(shown_frames[0].shape[1]), int(shown_frames[0].shape[0])],
+        "bytes": len(data),
+    }
 
 
 try:

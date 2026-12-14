@@ -606,6 +606,147 @@ def test_the_preview_comes_back_as_a_picture_or_a_file(tmp_path):
     assert sheet.is_file() and "png_base64" not in filed["preview"]
 
 
+def _apng(data):
+    """Read an animated PNG the plain way, by its chunks: (frames, delays in ms, plays, sequence numbers, crc ok)."""
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    position, chunks = 8, []
+    while position < len(data):
+        (length,) = struct.unpack(">I", data[position : position + 4])
+        kind, body = data[position + 4 : position + 8], data[position + 8 : position + 8 + length]
+        (crc,) = struct.unpack(">I", data[position + 8 + length : position + 12 + length])
+        assert crc == zlib.crc32(kind + body) & 0xFFFFFFFF, kind
+        chunks.append((kind, body))
+        position += 12 + length
+    width, height = struct.unpack(">II", chunks[0][1][:8])
+    kinds = [kind for kind, _ in chunks]
+    assert kinds[:2] == [b"IHDR", b"acTL"] and kinds[-1] == b"IEND"
+    count, plays = struct.unpack(">II", chunks[1][1])
+    frames, delays, sequence, pending = [], [], [], None
+    for kind, body in chunks[2:]:
+        if kind == b"fcTL":
+            number, w, h, x, y, num, den, dispose, blend = struct.unpack(">IIIIIHHBB", body)
+            assert (w, h, x, y, dispose, blend) == (width, height, 0, 0, 0, 0)
+            sequence.append(number)
+            delays.append(1000.0 * num / den)
+            pending = []
+        elif kind in (b"IDAT", b"fdAT"):
+            if kind == b"fdAT":
+                sequence.append(struct.unpack(">I", body[:4])[0])
+                body = body[4:]
+            pending.append(body)
+        if pending is not None and kind in (b"IDAT", b"fdAT") and len(frames) < len(delays):
+            frames.append(pending)
+    pictures = []
+    for parts in frames:
+        raw = np.frombuffer(zlib.decompress(b"".join(parts)), dtype=np.uint8).reshape(height, 1 + width * 4)
+        assert (raw[:, 0] == 0).all()  # every row unfiltered
+        pictures.append(raw[:, 1:].reshape(height, width, 4))
+    assert len(pictures) == count == len(delays)
+    return pictures, delays, plays, sequence
+
+
+def test_an_animated_preview_plays_the_clip_with_its_directions_side_by_side(tmp_path):
+    manifest = _write_clip(tmp_path / "walk", directions=("S", "E"), count=3)
+    sheet, movie = tmp_path / "views" / "sheet.png", tmp_path / "views" / "walk.png"
+    result = _run(
+        ATLAS,
+        {
+            "manifests": [manifest],
+            "output_dir": str(tmp_path / "o"),
+            "trim": True,
+            "padding": 1,
+            "fps": 8,
+            "preview": {"path": str(sheet), "animation": str(movie), "scale": 3},
+        },
+    )
+    assert "recipe_error" not in result, result
+    shown = result["preview"]["animation"]
+    assert (
+        shown["clip"] == "walk" and shown["frames"] == 3 and shown["directions"] == ["S", "E"] and shown["loop"] is True
+    )
+    assert shown["scale"] == 3 and shown["size"] == [2 * 16 * 3, 16 * 3] and shown["bytes"] == movie.stat().st_size
+    assert sheet.is_file()  # the sheet is still made when both are asked for
+    pictures, delays, plays, sequence = _apng(movie.read_bytes())
+    assert len(pictures) == 3 and delays == [125.0] * 3 and plays == 0  # 8 fps, repeating forever
+    assert sequence == [0, 1, 2, 3, 4]  # fcTL 0, IDAT, fcTL 1, fdAT 2, fcTL 3, fdAT 4: numbered in order
+    for index, picture in enumerate(pictures):
+        assert picture.shape == (48, 96, 4) and (picture[..., 3] == 255).all()
+        for column, direction in enumerate(("S", "E")):
+            color = (40 * (column + 1), 60 * (index + 1), 30)
+            x0, y0 = 4 + index, 3 + column  # where _write_clip drew the square, in the 16 x 16 frame
+            inside = picture[(y0 + 1) * 3, (column * 16 + x0 + 1) * 3]
+            assert inside.tolist() == [*color, 255], (index, direction)
+            assert picture[(y0 + 2) * 3 + 2, (column * 16 + x0 + 4) * 3 + 2].tolist() == [*color, 255]  # whole block
+            outside = picture[47, column * 48 + 47]  # a corner of the frame: nothing drawn, the checkerboard shows
+            assert outside[0] == outside[1] == outside[2] and outside[0] in (70, 96)
+    assert not np.array_equal(pictures[0], pictures[1])  # the frames differ: it moves
+
+
+def test_an_animated_preview_names_the_clip_stops_when_it_does_not_loop_and_needs_only_its_own_path(tmp_path):
+    a = _write_clip(tmp_path / "a", clip="walk", directions=("S",), count=2)
+    b = _write_clip(tmp_path / "b", clip="idle", directions=("S",), count=1, colors={("S", 0): (200, 100, 50)})
+    document = json.loads(Path(b).read_text())
+    document["clip"]["loop"] = False
+    Path(b).write_text(json.dumps(document))
+    movie = tmp_path / "idle.png"
+    result = _run(
+        ATLAS,
+        {"manifests": [a, b], "output_dir": str(tmp_path / "o"), "preview": {"animation": str(movie), "clip": "idle"}},
+    )
+    assert "recipe_error" not in result, result
+    assert set(result["preview"]) == {"animation"}  # no sheet, no inline picture: nothing else was asked for
+    assert result["preview"]["animation"]["clip"] == "idle" and result["preview"]["animation"]["loop"] is False
+    pictures, delays, plays, _sequence = _apng(movie.read_bytes())
+    assert len(pictures) == 1 and plays == 1 and delays == [83.0]  # played once; 12 fps is 83 ms
+    assert pictures[0][4 * 2 + 1, 4 * 2 + 1].tolist()[:3] == [200, 100, 50]
+    first = tmp_path / "first.png"  # with no clip named it is the first one
+    _run(ATLAS, {"manifests": [a, b], "output_dir": str(tmp_path / "o2"), "preview": {"animation": str(first)}})
+    assert len(_apng(first.read_bytes())[0]) == 2
+
+
+def test_the_same_atlas_gives_the_same_animated_preview_bytes(tmp_path):
+    manifest = _write_clip(tmp_path / "walk", directions=("S", "E"), count=3)
+    outputs = []
+    for name in ("one", "two"):
+        movie = tmp_path / f"{name}.png"
+        _run(ATLAS, {"manifests": [manifest], "output_dir": str(tmp_path / name), "preview": {"animation": str(movie)}})
+        outputs.append(movie.read_bytes())
+    assert outputs[0] == outputs[1]
+
+
+@pytest.mark.parametrize(
+    ("preview", "message"),
+    [
+        ({"animation": "relative.png"}, "'preview.animation' must be an absolute .png path"),
+        ({"animation": "/tmp/movie.gif"}, "'preview.animation' must be an absolute .png path"),
+        ({"clip": "walk"}, "needs 'preview.animation'"),
+        ({"animation": "/tmp/movie.png", "clip": ""}, "needs 'preview.animation'"),
+        ({"animation": "/tmp/movie.png", "clip": "ghost"}, "names no clip in this atlas; it has: walk"),
+        ({"animation": "/tmp/movie.png", "speed": 2}, "takes path, inline, scale, animation and clip"),
+    ],
+)
+def test_a_bad_animated_preview_is_refused_and_writes_nothing(tmp_path, preview, message):
+    manifest = _write_clip(tmp_path / "walk", directions=("S",), count=1)
+    out = tmp_path / "out"
+    result = _run(ATLAS, {"manifests": [manifest], "output_dir": str(out), "preview": preview})
+    assert re.search(message, result.get("recipe_error", "")), result
+    assert not out.exists()  # not even the atlas: the whole call was refused
+
+
+def test_an_animated_preview_too_large_to_open_is_refused_before_anything_is_written(tmp_path):
+    manifest = _write_clip(tmp_path / "walk", directions=("S",), count=2)
+    namespace = _module(ATLAS)
+    namespace["ANIMATION_MAX_BYTES"] = 100  # the real limit is 16 MB; a tiny one shows the check without a huge picture
+    arguments = {
+        "manifests": [manifest],
+        "output_dir": str(tmp_path / "out"),
+        "preview": {"animation": str(tmp_path / "movie.png")},
+    }
+    with pytest.raises(ValueError, match="over 100; lower the scale"):
+        namespace["sprite_atlas"](arguments)
+    assert not (tmp_path / "out").exists() and not (tmp_path / "movie.png").exists()
+
+
 def _module(source):
     """Every function of a recipe, by running it with arguments that stop at once."""
     namespace = {"args": {}}

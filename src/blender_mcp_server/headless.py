@@ -28,24 +28,52 @@ OUTPUT_BYTES = 50_000
 REQUEST_BYTES = 16 * 1024 * 1024
 
 
-def memory_cap() -> tuple[list[str], int | None]:
+MIN_MEMORY_MB, MAX_MEMORY_MB = 256, 4_194_304
+
+
+def check_memory_request(value: Any) -> int | None:
+    """A per-call memory limit in MB, or None for no request. Refuses anything that is not a sensible whole number."""
+    if value is None:
+        return None
+    if not isinstance(value, int) or not MIN_MEMORY_MB <= value <= MAX_MEMORY_MB:  # True is 1: below the minimum
+        raise protocol.InvalidArgumentsError(
+            f"max_memory_mb must be a whole number of MB from {MIN_MEMORY_MB} to {MAX_MEMORY_MB}"
+        )
+    return value
+
+
+def memory_cap(requested: int | None = None) -> tuple[list[str], int | None]:
     """The command prefix that limits a headless Blender's memory, and the limit in MB.
 
-    Opt in with BLENDER_MCP_HEADLESS_MEMORY_MB. On Linux with systemd the process runs in a user scope with that
-    MemoryMax, so the kernel stops it when it goes over and nothing else on the machine is starved. Anywhere else the
-    setting is reported and ignored: no limit is applied."""
+    Two things set the limit, and the smaller one wins: BLENDER_MCP_HEADLESS_MEMORY_MB, which the person running the
+    server sets for everything, and `requested`, which one call asks for (it can lower the limit, never raise it).
+    On Linux with systemd the process runs in a user scope with that MemoryMax, so the kernel stops it when it goes
+    over and nothing else on the machine is starved. The environment setting is reported and ignored where that is
+    not possible; a call that asks for a limit it cannot get is refused, because it is relying on it."""
+    limits: list[int] = []
     raw = os.environ.get(MEMORY_CAP_ENV, "").strip()
-    if not raw:
+    if raw:
+        try:
+            configured = int(raw)
+            if configured < MIN_MEMORY_MB:
+                raise ValueError
+            limits.append(configured)
+        except ValueError:
+            logger.warning(
+                "%s must be a whole number of MB, %d or more; no memory limit applied", MEMORY_CAP_ENV, MIN_MEMORY_MB
+            )
+    if requested is not None:
+        limits.append(requested)
+    if not limits:
         return [], None
-    try:
-        limit = int(raw)
-        if limit < 256:
-            raise ValueError
-    except ValueError:
-        logger.warning("%s must be a whole number of MB, 256 or more; no memory limit applied", MEMORY_CAP_ENV)
-        return [], None
+    limit = min(limits)
     runner = shutil.which("systemd-run") if sys.platform.startswith("linux") else None
     if runner is None:
+        if requested is not None:
+            raise protocol.UnsupportedError(
+                "max_memory_mb needs Linux with systemd-run, which this machine does not have, so the limit cannot be "
+                "applied. Check the scene with blender_scene_query render_memory instead, or leave max_memory_mb out."
+            )
         logger.warning("%s needs Linux with systemd-run; no memory limit applied", MEMORY_CAP_ENV)
         return [], None
     return [runner, "--user", "--scope", "--quiet", "-p", f"MemoryMax={limit}M", "-p", "MemorySwapMax=0"], limit
@@ -192,6 +220,7 @@ class HeadlessBlenderExecutor:
         blend_file: str | None = None,
         factory_startup: bool | None = None,
         command: str = "python.execute",
+        max_memory_mb: int | None = None,
     ) -> dict:
         return await self.execute_command(
             command,
@@ -199,6 +228,7 @@ class HeadlessBlenderExecutor:
             blend_file=blend_file,
             factory_startup=factory_startup,
             timeout_seconds=timeout_seconds,
+            max_memory_mb=max_memory_mb,
         )
 
     async def execute_command(
@@ -210,7 +240,9 @@ class HeadlessBlenderExecutor:
         factory_startup: bool | None = None,
         timeout_seconds: int | None = None,
         legacy_result: bool = False,
+        max_memory_mb: int | None = None,
     ) -> dict:
+        requested = check_memory_request(max_memory_mb)
         params = {k: v for k, v in params.items() if v is not None}
         source = self.prepare(command, params, blend_file)
         limit = (
@@ -231,12 +263,19 @@ class HeadlessBlenderExecutor:
             raise protocol.BridgeError("busy", "Headless Blender process capacity reached", retryable=True)
         HeadlessBlenderExecutor._active += 1
         try:
-            return await self._run(payload, source, factory_startup, timeout, command, legacy_result)
+            return await self._run(payload, source, factory_startup, timeout, command, legacy_result, requested)
         finally:
             HeadlessBlenderExecutor._active -= 1
 
     async def _run(
-        self, payload: str, source: str, factory_startup: bool | None, timeout: float, command: str, legacy_result: bool
+        self,
+        payload: str,
+        source: str,
+        factory_startup: bool | None,
+        timeout: float,
+        command: str,
+        legacy_result: bool,
+        requested_memory_mb: int | None = None,
     ) -> dict:
         start = time.monotonic()
         script_command = command in {"python.execute", "python.execute_async"}
@@ -245,7 +284,7 @@ class HeadlessBlenderExecutor:
             request, response, wrapper = tmp / "request.json", tmp / "result.json", tmp / "wrapper.py"
             request.write_text(payload, encoding="utf-8")
             wrapper.write_text(_wrapper(request, response), encoding="utf-8")
-            prefix, cap = memory_cap()
+            prefix, cap = memory_cap(requested_memory_mb)
             cmd = [*prefix, self.blender_binary, "-b", "--disable-autoexec"]
             if factory_startup is not False:
                 cmd.append("--factory-startup")
@@ -291,7 +330,10 @@ class HeadlessBlenderExecutor:
 
             if proc.returncode is not None and (proc.returncode < 0 or proc.returncode == 137):
                 signal_number = -proc.returncode if proc.returncode < 0 else proc.returncode - 128
-                limit = f" The limit in {MEMORY_CAP_ENV} is {cap} MB." if cap else ""
+                if cap and cap == requested_memory_mb:
+                    limit = f" The limit for this call, max_memory_mb, is {cap} MB."
+                else:
+                    limit = f" The limit in {MEMORY_CAP_ENV} is {cap} MB." if cap else ""
                 raise protocol.BridgeError(
                     "command_failed",
                     f"Headless Blender was killed (signal {signal_number}) before returning a result. That is "

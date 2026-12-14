@@ -1,0 +1,69 @@
+{
+  "description": "A humanoid walking in four directions: rig, walk clip, sprite frames, a pixel-art atlas and an animated preview, with a gate on each step's checks.",
+  "definitions": [
+    {
+      "kind": "template",
+      "id": "walking-character-sprites",
+      "data": {
+        "title": "Walking character sprite sheet",
+        "parameters": {
+          "build": {
+            "type": "string",
+            "enum": ["neutral", "heroic", "stocky", "slender", "brute"],
+            "default": "neutral"
+          },
+          "directions": {"type": "integer", "enum": [1, 4, 8], "default": 4},
+          "frame_step": {"type": "integer", "minimum": 1, "maximum": 8, "default": 3},
+          "colors": {"type": "integer", "minimum": 2, "maximum": 64, "default": 24}
+        },
+        "steps": [
+          {
+            "id": "body",
+            "recipe": "humanoid-base-mesh",
+            "arguments": {"name": "Hero", "preset": {"$param": "build"}, "detail": "low"}
+          },
+          {"id": "rig", "recipe": "humanoid-rig", "arguments": {"object": "Hero"}, "expect": {"unweighted_vertices": 0}},
+          {
+            "id": "motion",
+            "recipe": "humanoid-motion",
+            "arguments": {"armature": "Hero_Rig", "motion": "walk", "cycles": 1},
+            "expect": {"loops": true}
+          },
+          {
+            "id": "frames",
+            "recipe": "sprite-render",
+            "arguments": {
+              "subject": "Hero_Rig",
+              "output_dir": {"$workdir": "frames"},
+              "name": "hero",
+              "action": "Hero_Rig_Walk",
+              "clip": "walk",
+              "frame_step": {"$param": "frame_step"},
+              "directions": {"$param": "directions"},
+              "size": [96, 96],
+              "pixels_per_unit": 32
+            },
+            "expect": {"checks.ok": true}
+          },
+          {
+            "id": "atlas",
+            "recipe": "sprite-atlas",
+            "arguments": {
+              "manifests": [{"$step": "frames", "path": "manifest"}],
+              "output_dir": {"$workdir": "atlas"},
+              "name": "hero",
+              "downscale": 2,
+              "palette": {"size": {"$param": "colors"}},
+              "dither": "bayer4",
+              "outline": {"color": "#1a1208"},
+              "trim": true,
+              "preview": {"animation": {"$workdir": "walk-preview.png"}, "clip": "walk"}
+            },
+            "expect": {"checks.ok": true, "checks.palette_violations": 0}
+          }
+        ]
+      }
+    },
+    {"kind": "asset", "id": "hero-walk-sheet", "data": {"template": "walking-character-sprites"}}
+  ]
+}

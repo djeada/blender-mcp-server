@@ -708,19 +708,39 @@ def test_an_atlas_is_built_from_two_clips_and_matches_the_one_built_outside_blen
         "padding": 1,
         "expect_frames": {"walk": 3, "idle": 1},
     }
-    inside = _run(call, "sprite-atlas", output_dir=str(tmp_path / "in"), **arguments)
+    inside = _run(
+        call,
+        "sprite-atlas",
+        output_dir=str(tmp_path / "in"),
+        preview={"animation": str(tmp_path / "in-walk.png"), "clip": "walk"},
+        **arguments,
+    )
     assert inside["checks"]["ok"] is True, inside["checks"]
     assert (
         inside["frames"] == 16
         and [c["name"] for c in inside["clips"]] == ["walk", "idle"]
         and len(inside["palette"]) <= 12
     )
-    namespace = {"args": {**arguments, "output_dir": str(tmp_path / "out")}}
+    namespace = {
+        "args": {
+            **arguments,
+            "output_dir": str(tmp_path / "out"),
+            "preview": {"animation": str(tmp_path / "out-walk.png"), "clip": "walk"},
+        }
+    }
     exec(
         compile(ATLAS_SOURCE, "sprite_atlas.py", "exec"), namespace
     )  # no Blender here: its own PNG decoder reads the frames
     outside = namespace["__result__"]
     assert outside["sha256"] == inside["sha256"]  # the same atlas, whoever read the pictures
+    movie = inside["preview"]["animation"]
+    assert movie["clip"] == "walk" and movie["frames"] == 3 and movie["directions"] == ["S", "W", "N", "E"]
+    assert (tmp_path / "in-walk.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and b"acTL" in (
+        tmp_path / "in-walk.png"
+    ).read_bytes()[:64]
+    # four directions side by side, each 96 / 2 pixels plus the outline's one pixel on every side, enlarged twice
+    assert movie["size"] == [4 * 50 * 2, 50 * 2]
+    assert (tmp_path / "in-walk.png").read_bytes() == (tmp_path / "out-walk.png").read_bytes()  # and the same movie
     document = json.loads((tmp_path / "in" / "atlas.json").read_text())
     assert document["clips"][0]["directions"][0]["frames"][0]["id"] == "walk/S/000" and document["pixel_art"]["palette"]
     atlas = decode_png((tmp_path / "in" / "atlas.png").read_bytes())

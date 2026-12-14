@@ -87,6 +87,9 @@ bpy.context.scene.collection.objects.link(copy)
 if args.get('suffix'):
     for bone in copy.data.bones:
         bone.name = bone.name + args['suffix']
+for bone in list(copy.data.bones):
+    if bone.name in args.get('renames', {}):
+        bone.name = args['renames'][bone.name]
 __result__ = [b.name for b in copy.data.bones]
 """
 
@@ -545,6 +548,8 @@ def test_replace_swaps_the_targets_own_clip_for_the_new_one(call, twin):
         {"replace": "yes"},
         {"operation": "bake"},
         {"bone_map": {"a": 3}},
+        {"naming": "fuzzy"},
+        {"naming": 1},
     ],
 )
 def test_arguments_the_schema_does_not_allow_are_rejected_before_anything_runs(call, twin, arguments):
@@ -588,3 +593,239 @@ def test_a_retargeted_clip_exports_imports_and_renders_as_sprites(call, orc, tmp
     assert result["clip"] == "attack" and result["rendered"] == len(
         range(made["frame_range"][0], made["frame_range"][1] + 1, 6)
     )
+
+
+# --- bones named by another scheme
+
+_LIMBS = ("shoulder", "upper_arm", "forearm", "hand", "thumb", "thigh", "shin", "foot", "toe")
+_TRUNK = ("hips", "spine", "chest", "neck", "head")
+
+
+def _named(trunk, sides, limbs):
+    names = dict(zip(_TRUNK, trunk, strict=True))
+    for side, word in sides.items():
+        names.update({f"{part}.{side}": pattern.format(side=word) for part, pattern in zip(_LIMBS, limbs, strict=True)})
+    return names
+
+
+# the bone lists as Mixamo and Epic document them; the tests rename a rig this project built to them
+MIXAMO = _named(
+    [f"mixamorig:{name}" for name in ("Hips", "Spine", "Spine2", "Neck", "Head")],
+    {"L": "Left", "R": "Right"},
+    [
+        f"mixamorig:{{side}}{name}"
+        for name in ("Shoulder", "Arm", "ForeArm", "Hand", "HandThumb1", "UpLeg", "Leg", "Foot", "ToeBase")
+    ],
+)
+UNREAL = _named(
+    ["pelvis", "spine_01", "spine_03", "neck_01", "head"],
+    {"L": "l", "R": "r"},
+    [
+        "clavicle_{side}",
+        "upperarm_{side}",
+        "lowerarm_{side}",
+        "hand_{side}",
+        "thumb_01_{side}",
+        "thigh_{side}",
+        "calf_{side}",
+        "foot_{side}",
+        "ball_{side}",
+    ],
+)
+
+
+@pytest.mark.parametrize(("scheme", "names"), [("mixamo", MIXAMO), ("unreal", UNREAL)])
+def test_a_skeleton_named_like_mixamo_or_unreal_is_paired_by_body_part_and_ends_in_the_same_pose(
+    call, orc, scheme, names
+):
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=names)
+    report = _run(call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig")
+    assert report["naming"] == {"source": "humanoid-rig", "target": scheme}
+    pairs = {row["source"]: row["target"] for row in report["bones"]}
+    assert {part: pairs[part] for part in names} == names and len(names) == 23  # every part met its namesake
+    assert report["canonical"] == {"source_missing": [], "target_missing": []} and report["ok"] is True
+    assert report["rest_difference_degrees"] == 0 and report["hierarchy_ok"] is True
+    assert report["unmapped_target"] == []  # root and the IK controls kept their names, so nothing is left over
+    made = _run(call, "humanoid-retarget", operation="retarget", source="Orc_Rig", target="Other_Rig")
+    assert made["naming"] == {"source": "humanoid-rig", "target": scheme} and made["mapped"] == 32
+    assert any(f"'Orc_Rig' follows humanoid-rig, 'Other_Rig' {scheme}" in note for note in made["notes"])
+    for frame, row in _poses(call, [1, 7, 13, 25], b="Other_Rig", map=names).items():
+        assert all(axis < 0.001 for axis, *_rest in row.values()), frame
+
+
+def test_the_hips_are_found_under_their_other_name_for_the_scale(call, twin):
+    _character(call, "Elf", preset="slender", height=1.5, location=[6, 0, 0])
+    plain = _run(call, "humanoid-retarget", source="Orc_Rig", target="Elf_Rig")
+    _python(call, _COPY, rig="Elf_Rig", name="Elf_Mixamo", renames=MIXAMO)
+    renamed = _run(call, "humanoid-retarget", source="Orc_Rig", target="Elf_Mixamo")
+    assert plain["scale"] == renamed["scale"] and plain["scale"] != pytest.approx(plain["height_ratio"], abs=0.005)
+    # and when it is the source whose hips are named otherwise
+    backwards = _run(call, "humanoid-retarget", source="Elf_Rig", target="Orc_Rig")
+    _python(call, _COPY, rig="Elf_Rig", name="Elf_Mixamo_Source", renames=MIXAMO)
+    renamed_source = _run(call, "humanoid-retarget", source="Elf_Mixamo_Source", target="Orc_Rig")
+    assert renamed_source["naming"]["source"] == "mixamo" and renamed_source["scale"] == backwards["scale"]
+    assert backwards["scale"] != pytest.approx(backwards["height_ratio"], abs=0.005)
+
+
+def test_a_clip_goes_to_another_scheme_and_back_to_the_same_motion_with_its_root_bone(call, orc):
+    _run(call, "humanoid-motion", armature="Orc_Rig", motion="walk", cycles=2, gaze=False, replace=True, travel=True)
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=MIXAMO)
+    _python(call, _COPY, rig="Orc_Rig", name="Back_Rig")
+    there = _run(call, "humanoid-retarget", operation="retarget", source="Orc_Rig", target="Other_Rig")
+    assert "mixamorig:Hips" in there["location_bones"] and "root" in there["location_bones"]
+    back = _run(call, "humanoid-retarget", operation="retarget", source="Other_Rig", target="Back_Rig")
+    assert back["naming"] == {"source": "mixamo", "target": "humanoid-rig"} and "hips" in back["location_bones"]
+    assert back["scale"] == pytest.approx(1.0, abs=1e-4)
+    for frame, row in _poses(call, [1, 14, 27, 51], b="Back_Rig").items():
+        assert all(axis < 0.001 for axis, *_rest in row.values()), frame
+        assert row["root"][3] == pytest.approx(row["root"][2], abs=1e-5), frame  # the same distance walked
+    clips = {
+        clip["name"]: clip for clip in _run(call, "animation-clips", operation="list", armature="Back_Rig")["clips"]
+    }
+    assert clips[back["action"]]["root_motion"] == "root" and clips[back["action"]]["loop"] is False
+
+
+def test_exact_naming_pairs_only_identical_names_as_before(call, orc):
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=MIXAMO)
+    exact = _run(call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig", naming="exact")
+    assert exact["naming"] == {"source": "humanoid-rig", "target": "unknown"}
+    assert exact["mapped"] == 9 and exact["ok"] is False  # root and the eight IK controls, which kept their names
+    humanoid = {part for part in MIXAMO if not part.startswith(("shoulder", "thumb"))}
+    assert set(exact["canonical"]["target_missing"]) == humanoid  # all 19 parts humanoid-motion needs
+    with pytest.raises(protocol.BridgeError):
+        _run(
+            call,
+            "humanoid-retarget",
+            operation="retarget",
+            source="Orc_Rig",
+            target="Other_Rig",
+            naming="exact",
+            bone_map={"hips": "ghost"},
+        )
+    auto = _run(call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig")
+    assert auto["mapped"] == 32 and auto["ok"] is True
+
+
+def test_the_map_beats_the_naming_and_a_rig_with_no_scheme_is_called_unknown(call, orc):
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=MIXAMO)
+    odd = _run(
+        call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig", bone_map={"hand.L": "mixamorig:LeftForeArm"}
+    )
+    pairs = {row["source"]: row["target"] for row in odd["bones"]}
+    assert pairs["hand.L"] == "mixamorig:LeftForeArm"  # asked for, though the naming says otherwise
+    assert "forearm.L" not in pairs and "mixamorig:LeftHand" in odd["unmapped_target"]  # the ones it displaced
+    assert odd["canonical"]["target_missing"] == ["forearm.L"]
+    _python(call, _COPY, rig="Orc_Rig", name="Foreign_Rig", suffix="_t")
+    unknown = _run(call, "humanoid-retarget", source="Orc_Rig", target="Foreign_Rig")
+    assert unknown["naming"] == {"source": "humanoid-rig", "target": "unknown"} and unknown["mapped"] == 0
+    assert unknown["ok"] is False
+
+
+def test_a_part_the_target_lacks_is_named_as_the_part_not_as_the_sources_bone(call, orc):
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=MIXAMO)
+    _python(call, "bpy.data.objects['Orc_Rig'].data.bones['toe.L'].name = 'toe_left'; __result__ = True")
+    report = _run(call, "humanoid-retarget", source="Other_Rig", target="Orc_Rig")
+    assert report["canonical"] == {"source_missing": [], "target_missing": ["toe.L"]}  # not "mixamorig:LeftToeBase"
+    assert report["unmapped_source"] == ["mixamorig:LeftToeBase"] and report["unmapped_target"] == ["toe_left"]
+    assert report["ok"] is False
+
+
+@pytest.mark.parametrize("prefix", ["mixamorig1:", "mixamorig_", ""])
+def test_mixamo_names_are_recognised_with_other_prefixes_and_without_one(call, orc, prefix):
+    names = {part: name.replace("mixamorig:", prefix) for part, name in MIXAMO.items()}
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=names)
+    report = _run(call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig")
+    assert report["naming"]["target"] == "mixamo" and report["mapped"] == 32 and report["ok"] is True
+
+
+def test_the_highest_spine_bone_of_an_unreal_skeleton_is_the_chest(call, orc):
+    names = {**UNREAL, "chest": "spine_05"}  # UE5's mannequin: spine_01 to spine_05, the top one carries the shoulders
+    _python(call, _COPY, rig="Orc_Rig", name="Other_Rig", renames=names)
+    _python(
+        call,
+        """
+rig = bpy.data.objects['Other_Rig']
+bpy.context.view_layer.objects.active = rig
+bpy.ops.object.mode_set(mode='EDIT')
+for name in ('spine_03', 'spine_04'):
+    extra = rig.data.edit_bones.new(name)
+    extra.head, extra.tail = (0, 0, 1.0), (0, 0, 1.1)
+    extra.parent = rig.data.edit_bones['spine_01']
+bpy.ops.object.mode_set(mode='OBJECT')
+__result__ = True
+""",
+    )
+    report = _run(call, "humanoid-retarget", source="Orc_Rig", target="Other_Rig")
+    pairs = {row["source"]: row["target"] for row in report["bones"]}
+    assert (
+        pairs["chest"] == "spine_05"
+        and "spine_03" in report["unmapped_target"]
+        and "spine_04" in report["unmapped_target"]
+    )
+
+
+def test_a_name_that_means_one_body_part_in_one_rig_and_another_in_the_other_is_not_a_partner(call, orc):
+    made = _python(call, _METARIG)
+    if not made["ok"]:
+        pytest.skip(f"Rigify's metarig is not available in this Blender: {made['why']}")
+    _python(
+        call,
+        """
+meta = bpy.data.objects['Meta']
+bpy.context.view_layer.objects.active = meta
+bpy.ops.object.mode_set(mode='EDIT')
+meta.data.edit_bones.remove(meta.data.edit_bones['spine.001'])  # the metarig has no lower back now...
+bpy.ops.object.mode_set(mode='OBJECT')
+bpy.data.objects['Orc_Rig'].data.bones['hips'].name = 'pelvis_gone'  # ...and the orc has no hips
+__result__ = True
+""",
+    )
+    report = _run(call, "humanoid-retarget", source="Meta", target="Orc_Rig")
+    pairs = {row["source"]: row["target"] for row in report["bones"]}
+    # the metarig's "spine" is its hips and the orc's "spine" its lower back: same name, different bones, so no pair
+    assert "spine" not in pairs and "spine" in report["unmapped_target"] and "spine" in report["unmapped_source"]
+    assert pairs["spine.003"] == "chest"
+
+
+_METARIG = """
+import addon_utils
+try:
+    addon_utils.enable('rigify', default_set=False, persistent=False)
+    bpy.ops.object.armature_human_metarig_add()
+except Exception as error:
+    __result__ = {'ok': False, 'why': f'{type(error).__name__}: {error}'[:200]}
+else:
+    rig = bpy.context.object
+    rig.name = 'Meta'
+    rig.location = (-3, 0, 0)
+    __result__ = {'ok': True, 'bones': len(rig.data.bones)}
+"""
+
+
+def test_a_real_rigify_metarig_is_recognised_and_driven_by_the_orcs_walk(call, orc):
+    made = _python(call, _METARIG)
+    if not made["ok"]:
+        pytest.skip(f"Rigify's metarig is not available in this Blender: {made['why']}")
+    report = _run(call, "humanoid-retarget", source="Orc_Rig", target="Meta")
+    assert report["naming"] == {"source": "humanoid-rig", "target": "rigify"}
+    pairs = {row["source"]: row["target"] for row in report["bones"]}
+    assert (
+        pairs["hips"] == "spine" and pairs["spine"] == "spine.001" and pairs["chest"] == "spine.003"
+    )  # not spine to spine
+    assert pairs["neck"] == "spine.004" and pairs["head"] == "spine.006" and pairs["upper_arm.L"] == "upper_arm.L"
+    assert pairs["thumb.R"] == "thumb.01.R" and pairs["toe.L"] == "toe.L" and "spine.002" not in pairs.values()
+    assert (
+        len(pairs) == 23
+        and report["canonical"] == {"source_missing": [], "target_missing": []}
+        and report["ok"] is True
+    )
+    result = _run(call, "humanoid-retarget", operation="retarget", source="Orc_Rig", target="Meta")
+    assert result["naming"]["target"] == "rigify" and result["rest"] == "match" and result["mapped"] == 23
+    for frame, row in _poses(call, [1, 7, 13, 25], b="Meta", map=pairs).items():
+        for bone, (axis, *_rest) in row.items():
+            if bone in pairs:
+                assert axis < 0.01, (frame, bone, axis)  # each paired bone points where the orc's does
+    kept = _run(
+        call, "humanoid-retarget", operation="retarget", source="Orc_Rig", target="Meta", rest="keep", replace=True
+    )
+    assert kept["rest_correction_degrees"] == 0

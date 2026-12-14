@@ -10066,10 +10066,18 @@
                 "minimum": 1,
                 "maximum": 16,
                 "default": 2
+              },
+              "animation": {
+                "type": "string",
+                "description": "Absolute .png file: an animated PNG of one clip, directions side by side"
+              },
+              "clip": {
+                "type": "string",
+                "description": "Clip the animation plays. Default: the first"
               }
             },
             "additionalProperties": false,
-            "description": "The atlas on a checkerboard"
+            "description": "The atlas on a checkerboard, and optionally an animated preview"
           }
         },
         "required": [
@@ -10703,7 +10711,16 @@
               "maxLength": 63
             },
             "maxProperties": 500,
-            "description": "{source bone: target bone} where names differ"
+            "description": "{source bone: target bone} for pairs the naming does not give; wins over it"
+          },
+          "naming": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "exact"
+            ],
+            "default": "auto",
+            "description": "auto pairs the same body part on humanoid-rig, Mixamo, Unreal and Rigify names; exact, identical names only"
           },
           "rest": {
             "type": "string",
@@ -10743,6 +10760,7 @@
           "operation": {},
           "source": {},
           "target": {},
+          "naming": {},
           "mapped": {},
           "unmapped_source": {},
           "unmapped_target": {},

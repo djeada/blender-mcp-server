@@ -17,21 +17,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Resource safety (#110): render memory is estimated before a render starts (`memory_budget_mb`, `transport: "auto"`),
   headless runs have a memory cap, progress and cancellation, and `render-frames` renders long ranges in resumable
   parts. See `docs/resource-safety.md`. `blender_status` also reports GPU video memory (NVIDIA through
-  `nvidia-smi`, AMD through `/sys`) and warns when little is left.
+  `nvidia-smi`, AMD through `/sys`) and warns when little is left. `blender_python_exec` on the headless transport takes
+  `max_memory_mb`, a kernel-enforced limit for that one call through a systemd scope (the smaller of it and
+  `BLENDER_MCP_HEADLESS_MEMORY_MB` applies; refused, not ignored, where it cannot be applied). The full tool list grows by
+  134 bytes to 89.4 KB.
 - `camera-flight` recipe (#111): keyed camera paths through named points with ease, banking, look-at targets and a
   preview, checked against the scene so the camera does not pass through objects. The preview contact sheet comes
   back as a picture the client sees (or a file with `path`).
 - `sprite-render` and `sprite-atlas` recipes (#70, #71): directional sprite frames from a rig (1, 4 or 8 views, one
   fixed orthographic scale, canvas and ground anchor, a manifest and checks for empty, clipped and drifting frames),
   then an atlas with downscaling, hard alpha, one shared palette, ordered dithering, outline, trim and a verified
-  grid layout, written as a PNG and JSON for engines. Same scene, same bytes. See `docs/sprites.md`, which includes a
-  Godot import example (written to Godot 4's documented API, not run in Godot).
+  grid layout, written as a PNG and JSON for engines, and an animated PNG preview of a clip (`preview.animation`: every
+  direction side by side, at the clip's rate). Same scene, same bytes. See `docs/sprites.md`, which includes a Godot import
+  example; the tests run that exact code in Godot 4.7.2 and compare every rebuilt frame with the rendered one. The
+  `animated-sprite` pipeline example builds a rigged humanoid's walk into a four-direction atlas with that preview.
 - Game animation assets (#72): `animation-clips` lists an armature's actions as clips (range, rate, loop flag,
   root-motion bone, events, source and license), sets those, plays a clip, and exports it to a JSON file that imports
   on another rig through a bone map (every key keeps its value, interpolation and handles, on Blender 3.6 through
   5.1). `animation-check` plays a clip and measures the jump where it loops, how far planted feet slide for a travel
   speed (and the speed that plants them best) and root-motion drift. `humanoid-retarget` compares two skeletons (bone
-  partners, rest directions, size, humanoid bones with no partner) and carries a clip from one onto the other with
+  partners, recognised by naming scheme: this project's, Mixamo, the Unreal mannequin and Rigify's human metarig, which
+  the suite checks against the one Blender generates; rest directions, size, humanoid bones with no partner) and carries a clip from one onto the other with
   rest pose, bone roll and scale handled explicitly: a T-posed source drives an A-posed target, and a smaller body
   gets its hips and root travel scaled. `humanoid-sockets` adds hand, head and back socket bones to a humanoid and
   attaches equipment that follows every pose, and survives glTF export as child nodes. `humanoid-motion` gains
@@ -131,7 +137,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   about half as long. The setup details, the rig animations and the guidance text moved to the pages under `docs/`.
 - The README links images and pages by relative path, so it reads right on every branch and fork;
   `hatch-fancy-pypi-readme` points the copy published to PyPI at the repository.
-- The tool lists are now 5.9 KB (compact, unchanged), 72.9 KB (standard, 76 tools) and 89.2 KB (full, 91 tools). The
+- The tool lists are now 5.9 KB (compact, unchanged), 72.9 KB (standard, 76 tools) and 89.4 KB (full, 91 tools). The
   eight tools below cost about 15 KB; the compact profile reaches them through `blender_capability_search`. The limits in
   `tests/context_budgets.json` were raised to match, and `recipe_card` to 4,400 bytes and `workflow_stage` to 950: the island
   recipes carry `on_exists`, many options and an output record, and the island `review` stage names the two reference tools.

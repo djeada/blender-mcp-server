@@ -1,6 +1,7 @@
 """Headless execution, subprocess deadlines and shared-policy enforcement."""
 
 import asyncio
+import contextlib
 import json
 import time
 from dataclasses import replace
@@ -314,6 +315,106 @@ def test_the_memory_cap_is_opt_in_and_needs_linux_with_systemd(monkeypatch, capl
     monkeypatch.setattr(headless.shutil, "which", lambda name: "/usr/bin/systemd-run")
     monkeypatch.setattr(headless.sys, "platform", "darwin")
     assert headless.memory_cap() == ([], None)
+
+
+def _systemd(monkeypatch, present=True):
+    from blender_mcp_server import headless
+
+    monkeypatch.setattr(headless.sys, "platform", "linux")
+    monkeypatch.setattr(headless.shutil, "which", lambda name: "/usr/bin/systemd-run" if present else None)
+    return headless
+
+
+def test_a_call_can_ask_for_a_memory_limit_and_the_smaller_of_it_and_the_servers_wins(monkeypatch):
+    headless = _systemd(monkeypatch)
+    monkeypatch.delenv(headless.MEMORY_CAP_ENV, raising=False)
+    prefix, cap = headless.memory_cap(2048)
+    assert cap == 2048 and "MemoryMax=2048M" in prefix and "MemorySwapMax=0" in prefix
+    monkeypatch.setenv(headless.MEMORY_CAP_ENV, "6144")
+    assert headless.memory_cap(2048)[1] == 2048  # a call may lower the operator's limit
+    assert headless.memory_cap(8192)[1] == 6144  # but never raise it
+    assert headless.memory_cap(6144)[1] == 6144 and "MemoryMax=6144M" in headless.memory_cap(None)[0]
+
+
+def test_a_limit_the_machine_cannot_apply_is_refused_when_a_call_asked_for_it_and_only_logged_when_the_server_did(
+    monkeypatch, caplog
+):
+    headless = _systemd(monkeypatch, present=False)
+    monkeypatch.delenv(headless.MEMORY_CAP_ENV, raising=False)
+    with pytest.raises(protocol.UnsupportedError, match="max_memory_mb needs Linux with systemd-run"):
+        headless.memory_cap(2048)
+    monkeypatch.setenv(headless.MEMORY_CAP_ENV, "6144")
+    assert headless.memory_cap() == ([], None) and "systemd-run" in caplog.text  # the old behaviour, unchanged
+    with pytest.raises(protocol.UnsupportedError):  # but asking for one on top of it is still a request that fails
+        headless.memory_cap(2048)
+    monkeypatch.setattr(headless.sys, "platform", "darwin")
+    with pytest.raises(protocol.UnsupportedError):
+        headless.memory_cap(2048)
+
+
+@pytest.mark.parametrize("bad", [0, 255, -1, 4_194_305, 1.5, "2048", True, [2048]])
+def test_a_nonsense_memory_request_is_refused(bad):
+    from blender_mcp_server import headless
+
+    with pytest.raises(protocol.InvalidArgumentsError, match="whole number of MB from 256 to 4194304"):
+        headless.check_memory_request(bad)
+    assert headless.check_memory_request(None) is None and headless.check_memory_request(256) == 256
+
+
+@pytest.mark.asyncio
+async def test_the_executor_starts_blender_in_a_scope_with_the_limit_the_call_asked_for(headless_policy, monkeypatch):
+    headless = _systemd(monkeypatch)
+    monkeypatch.delenv(headless.MEMORY_CAP_ENV, raising=False)
+    spawned = []
+
+    async def spawn(*cmd, **kwargs):
+        spawned.append(cmd)
+        proc = MagicMock(returncode=0, stderr=_stream(b""), stdout=_stream(b""))
+        proc.wait = AsyncMock(return_value=0)
+        return proc
+
+    executor = HeadlessBlenderExecutor(configured_policy=headless_policy)
+    with patch("asyncio.create_subprocess_exec", side_effect=spawn):
+        for arguments in ({"max_memory_mb": 3000}, {}):
+            with contextlib.suppress(
+                protocol.BridgeError
+            ):  # the fake Blender writes no result; only the command matters
+                await executor.execute(code="pass", **arguments)
+    assert spawned[0][0] == "/usr/bin/systemd-run" and "MemoryMax=3000M" in spawned[0]
+    assert spawned[1][0] != "/usr/bin/systemd-run"  # asking once does not cap the next call
+    with pytest.raises(protocol.InvalidArgumentsError):
+        await executor.execute(code="pass", max_memory_mb=10)
+    assert len(spawned) == 2  # refused before anything started
+
+
+@pytest.mark.asyncio
+async def test_the_python_tool_hands_its_memory_limit_to_the_headless_executor(headless_policy):
+    with patch.object(HeadlessBlenderExecutor, "execute", new=AsyncMock(return_value={"result": 1})) as execute:
+        await python_exec(_context(headless_policy), code="pass", transport="headless", max_memory_mb=2048)
+        await python_exec(_context(headless_policy), code="pass", transport="headless")
+    assert execute.await_args_list[0].kwargs["max_memory_mb"] == 2048
+    assert execute.await_args_list[1].kwargs["max_memory_mb"] is None
+
+
+@pytest.mark.asyncio
+async def test_a_blender_stopped_for_the_calls_own_limit_says_so(headless_policy, monkeypatch):
+    headless = _systemd(monkeypatch)
+    monkeypatch.setenv(headless.MEMORY_CAP_ENV, "8192")
+    proc = MagicMock(returncode=-9, stderr=_stream(b""), stdout=_stream(b""))
+    proc.wait = AsyncMock(return_value=-9)
+
+    async def spawn(*cmd, **kwargs):
+        return proc
+
+    executor = HeadlessBlenderExecutor(configured_policy=headless_policy)
+    with patch("asyncio.create_subprocess_exec", side_effect=spawn), pytest.raises(protocol.BridgeError) as error:
+        await executor.execute(code="pass", max_memory_mb=1024)
+    assert "The limit for this call, max_memory_mb, is 1024 MB" in str(error.value)
+    assert "BLENDER_MCP_HEADLESS_MEMORY_MB" not in str(error.value)
+    assert error.value.details == {"signal": 9, "memory_cap_mb": 1024}
+    with patch("asyncio.create_subprocess_exec", side_effect=spawn), pytest.raises(protocol.BridgeError) as error:
+        await executor.execute(code="pass", max_memory_mb=9000)  # the server's smaller limit applied, and it says so
+    assert "BLENDER_MCP_HEADLESS_MEMORY_MB is 8192 MB" in str(error.value)
 
 
 @pytest.mark.asyncio

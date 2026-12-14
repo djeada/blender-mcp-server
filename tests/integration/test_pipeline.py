@@ -186,6 +186,41 @@ def test_a_template_renders_a_sprite_sheet_and_gates_on_its_checks(registry, tmp
     _run(scenario())
 
 
+def test_the_animated_sprite_example_builds_a_walking_character_sheet_with_a_playable_preview(registry, tmp_path):
+    _example(registry, "animated-sprite")
+    executor = _executor(tmp_path, allow_inline_code=False, script_roots=(str(RECIPE_PATH),))
+
+    async def scenario():
+        _, _, status = await _build(registry, "hero-walk-sheet", executor)
+        assert status["status"] == "succeeded", {key: status.get(key) for key in ("error", "steps")}
+        document = json.loads(_artifact(registry, status, "atlas/hero.json").read_text())
+        walk = document["clips"][0]
+        assert walk["name"] == "walk" and walk["loop"] is True
+        assert [item["name"] for item in walk["directions"]] == ["S", "W", "N", "E"]
+        counts = {len(item["frames"]) for item in walk["directions"]}
+        assert len(counts) == 1 and counts.pop() >= 6 and document["checks"]["ok"] is True
+        movie = _artifact(registry, status, "walk-preview.png").read_bytes()
+        assert movie[:8] == b"\x89PNG\r\n\x1a\n" and b"acTL" in movie[:64] and b"fdAT" in movie  # an animated PNG
+        assert struct.unpack_from(">I", movie, 41)[0] == len(
+            walk["directions"][0]["frames"]
+        )  # acTL: one frame per pose
+        # the same asset with another build and fewer directions is a different run of the same template
+        _add(
+            registry,
+            "asset",
+            "imp-walk-sheet",
+            {"template": "walking-character-sprites", "parameters": {"build": "stocky", "directions": 1}},
+        )
+        _, _, other = await _build(registry, "imp-walk-sheet", executor)
+        assert other["status"] == "succeeded", {key: other.get(key) for key in ("error", "steps")}
+        assert [
+            d["name"]
+            for d in json.loads(_artifact(registry, other, "atlas/hero.json").read_text())["clips"][0]["directions"]
+        ] == ["S"]
+
+    _run(scenario())
+
+
 def test_a_clip_made_in_one_build_is_pinned_and_played_by_another_on_a_new_character(registry, tmp_path):
     executor = _executor(tmp_path, allow_inline_code=False, script_roots=(str(RECIPE_PATH),))
     figure = [

@@ -6,7 +6,7 @@ Many clients put every tool's schema into the model's context. A profile chooses
 |---|---|---:|---:|
 | `compact` | `core` | 15 | 5.9 KB |
 | `standard` | `core`, `scene`, `modeling`, `materials`, `lighting`, `rendering`, `knowledge` | 76 | 72.9 KB |
-| `full` (default) | all | 91 | 89.2 KB |
+| `full` (default) | all | 91 | 89.4 KB |
 
 Sizes are the bytes of the JSON `tools/list` result. A client may reformat schemas, and token counts depend on its tokenizer, so treat bytes as a way to compare profiles, not as a promise about a particular context window. A smaller list does not by itself make a model more capable; see the [benchmarks](benchmarks.md) before choosing. `standard` and `full` are now large (about 9,500 and 10,700 tokens for one measured model); for a smaller working set, start from `compact` and enable the groups you need. Reproduce them with `python scripts/context_benchmark.py sizes`.
 

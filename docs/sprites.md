@@ -84,13 +84,13 @@ The steps run in this order, and each is optional:
 
 **Verification.** `checks` reports empty and clipped frames, pixels outside the palette, a frame count that differs from `expect_frames` (`{clip: frames per direction}`), anchor drift between frames, and overlapping or out-of-bounds rects. `ok` is false if any of them fails. Manifests are checked for their format and each frame's sha256 before it is used, so a stale or edited frame is refused.
 
-**Output.** `<name>.png` is the atlas, written deterministically; `<name>.json` (format `blender-mcp-sprite-atlas/1`) lists, per clip and direction, each frame's `rect` in the atlas, its `offset` and `source_size` (where the trimmed rect sits inside the full frame), its `pivot` (the anchor, in pixels from the top left of the rect), `duration_ms` and the source file, plus the pixel-art settings, the palette, the source manifests with their hashes and the checks. `preview` returns the atlas on a checkerboard.
+**Output.** `<name>.png` is the atlas, written deterministically; `<name>.json` (format `blender-mcp-sprite-atlas/1`) lists, per clip and direction, each frame's `rect` in the atlas, its `offset` and `source_size` (where the trimmed rect sits inside the full frame), its `pivot` (the anchor, in pixels from the top left of the rect), `duration_ms` and the source file, plus the pixel-art settings, the palette, the source manifests with their hashes and the checks. `preview` returns the atlas on a checkerboard, and with `animation` (an absolute `.png` path, and `clip` to pick the clip; the first by default) also writes an animated PNG of that clip: every direction side by side at the clip's rate and loop setting, on the same checkerboard, so a walk cycle can be watched before it goes into an engine. It is lossless and reproducible, and a refusal (an unknown clip, a preview over 16 MB) happens before any file is written.
 
 The pixel work is pure numpy and the script reads PNGs with its own decoder when Blender is not there, so it also runs outside Blender when `args` is supplied. The tests build one atlas both ways and compare the hashes: they match.
 
 ## Using the atlas in Godot
 
-This GDScript builds a `SpriteFrames` resource from the JSON, one animation per clip and direction (`walk_S`, `walk_SE` and so on). The anchor is the node's origin, so `offset` is minus the pivot taken in the full frame (`pivot` plus `offset`). It follows Godot 4's documented `AtlasTexture` and `AnimatedSprite2D` properties, but it has not been run in Godot here.
+This GDScript builds a `SpriteFrames` resource from the JSON, one animation per clip and direction (`walk_S`, `walk_SE` and so on). The anchor is the node's origin, so `offset` is minus the pivot taken in the full frame (`pivot` plus `offset`). The test suite runs exactly this code in Godot 4.7.2 (headless, when a `godot` binary is available): it rebuilds every frame of a walk and an idle clip from the atlas, and each one matches the rendered picture pixel for pixel when the atlas only trims and packs (`alpha_threshold: 0`).
 
 ```gdscript
 func load_frames(json_path: String, atlas: Texture2D) -> SpriteFrames:

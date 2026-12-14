@@ -65,7 +65,7 @@ async def _journal_script(
         "Set '__result__' in the script to return a JSON-serializable value. "
         "Returns the result, captured stdout/stderr, and execution duration. "
         "Use transport='bridge' for the live Blender add-on session, or transport='headless' to run the script "
-        "in a separate `blender -b` process. For long-running tasks like baking, use blender_python_exec_async."
+        "in a separate `blender -b` process (max_memory_mb caps its memory). For long-running tasks like baking, use blender_python_exec_async."
     ),
 )
 async def python_exec(
@@ -77,6 +77,7 @@ async def python_exec(
     transport: Transport = "bridge",
     blend_file: str | None = None,
     factory_startup: bool | None = None,
+    max_memory_mb: int | None = None,
 ) -> str:
     if transport == "headless":
         result = await (await headless_executor(ctx, "python.execute")).execute(
@@ -86,6 +87,7 @@ async def python_exec(
             timeout_seconds=timeout_seconds,
             blend_file=blend_file,
             factory_startup=factory_startup,
+            max_memory_mb=max_memory_mb,
         )
         return json.dumps(result, indent=2)
     began = time.monotonic()
