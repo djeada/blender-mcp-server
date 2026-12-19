@@ -374,8 +374,8 @@ class HeadlessBlenderExecutor:
                 }
             if script_command:
                 result["duration_seconds"] = round(time.monotonic() - start, 4)
-                for field, output in (("stdout", stdout), ("stderr", stderr)):
-                    result[field] = (output + result[field])[: 2 * OUTPUT_BYTES]
+                for stream, output in (("stdout", stdout), ("stderr", stderr)):
+                    result[stream] = (output + result[stream])[: 2 * OUTPUT_BYTES]
             return result
 
 
