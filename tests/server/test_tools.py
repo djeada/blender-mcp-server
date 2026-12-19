@@ -1,11 +1,11 @@
 """Tests for MCP tools."""
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from blender_mcp_server.app import HEADLESS_JOB_MANAGER
+from blender_mcp_server.app import get_connection, get_session
 from blender_mcp_server.server import (
     main,
     mcp,
@@ -18,6 +18,7 @@ from blender_mcp_server.server import (
 from blender_mcp_server.server import (
     object_create as object_create_tool,
 )
+from tests.tool_context import tool_context
 
 
 class TestToolRegistration:
@@ -146,18 +147,18 @@ class TestMCPProtocol:
 
 class TestToolParameters:
     def _ctx(self):
-        ctx = MagicMock()
+        ctx = tool_context()
         from blender_mcp_server.shared import policy
 
-        ctx.request_context.lifespan_context.policy = policy.Policy.load()
-        ctx.request_context.lifespan_context.send_command = AsyncMock(return_value={})
+        get_connection(ctx).policy = policy.Policy.load()
+        get_connection(ctx).send_command = AsyncMock(return_value={})
         return ctx
 
     @pytest.mark.asyncio
     async def test_unset_parameters_are_omitted(self):
         ctx = self._ctx()
         await object_create_tool(ctx, mesh_type="cube")
-        command, params = ctx.request_context.lifespan_context.send_command.await_args.args
+        command, params = get_connection(ctx).send_command.await_args.args
         assert command == "object.create_mesh"
         assert params == {"type": "cube", "size": 2.0}
 
@@ -165,7 +166,7 @@ class TestToolParameters:
     async def test_material_set_color_params(self):
         ctx = self._ctx()
         await material_set_color_tool(ctx, name="M", color=[1, 0, 0])
-        _command, params = ctx.request_context.lifespan_context.send_command.await_args.args
+        _command, params = get_connection(ctx).send_command.await_args.args
         assert params == {"name": "M", "color": [1, 0, 0]}
 
     def test_transport_schema_is_an_enum(self):
@@ -186,9 +187,8 @@ class TestToolParameters:
 
     @pytest.mark.asyncio
     async def test_async_headless_validates_before_creating_job(self, headless_policy):
-        HEADLESS_JOB_MANAGER._jobs.clear()
         with pytest.raises(ValueError):
             ctx = self._ctx()
-            ctx.request_context.lifespan_context.policy = headless_policy
+            get_connection(ctx).policy = headless_policy
             await python_exec_async(ctx, transport="headless")
-        assert HEADLESS_JOB_MANAGER._jobs == {}
+        assert get_session(ctx).headless_jobs.list_jobs() == {"jobs": []}

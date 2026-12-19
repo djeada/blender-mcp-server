@@ -10,15 +10,16 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from blender_mcp_server.app import HEADLESS_JOB_MANAGER
+from blender_mcp_server.app import get_connection, get_session
 from blender_mcp_server.headless import HeadlessBlenderExecutor, HeadlessJobManager
 from blender_mcp_server.server import job_status, python_exec, python_exec_async, render_still
 from blender_mcp_server.shared import policy, protocol
+from tests.tool_context import tool_context
 
 
 def _context(config, send=None):
-    ctx = MagicMock()
-    conn = ctx.request_context.lifespan_context
+    ctx = tool_context()
+    conn = get_connection(ctx)
     conn.policy = config
     conn.send_command = AsyncMock(return_value=send)
     return ctx
@@ -57,13 +58,12 @@ async def test_executor_uses_json_result_file_and_disables_autoexec(headless_pol
 
 @pytest.mark.asyncio
 async def test_headless_status_and_cancel_lifecycle(headless_policy):
-    await HEADLESS_JOB_MANAGER.close()
     ctx = _context(headless_policy)
     with patch.object(HeadlessBlenderExecutor, "execute", new=AsyncMock(return_value={"result": "ok"})):
         job_id = json.loads(await python_exec_async(ctx, code="pass", transport="headless"))["job_id"]
-        await HEADLESS_JOB_MANAGER._jobs[job_id]["task"]
+        await get_session(ctx).headless_jobs.wait(job_id)
     assert json.loads(await job_status(ctx, job_id))["status"] == "succeeded"
-    await HEADLESS_JOB_MANAGER.close()
+    await get_session(ctx).headless_jobs.close()
 
 
 @pytest.mark.asyncio
@@ -128,7 +128,7 @@ async def test_missing_blender_marks_job_failed(headless_policy):
     executor = HeadlessBlenderExecutor("/nonexistent/blender", headless_policy)
     manager = HeadlessJobManager()
     job_id = await manager.create_job(executor, code="pass")
-    await manager._jobs[job_id]["task"]
+    await manager.wait(job_id)
     status = manager.get_status(job_id)
     assert status["status"] == "failed"
     assert status["error_details"]["code"] == "not_found"
@@ -215,7 +215,7 @@ async def test_a_job_with_progress_reports_each_step_while_it_runs_and_after(hea
             "seconds": 0.5,
             "rss_mb": 1000,
         }
-        await manager._jobs[job_id]["task"]
+        await manager.wait(job_id)
     finished = manager.get_status(job_id)
     assert finished["status"] == "succeeded" and finished["result"]["done"] == list(range(6))
     assert finished["progress"]["count"] == 6 and finished["progress"]["recent"][-1]["frame"] == 5
@@ -225,7 +225,7 @@ async def test_a_job_with_progress_reports_each_step_while_it_runs_and_after(hea
         and Path(script.args["_progress_file"]).parent == Path(script.args["_cancel_file"]).parent
     )
     folder = Path(script.args["_progress_file"]).parent
-    assert folder.name.startswith("blender-mcp-job-") and folder.is_dir()
+    assert folder.name.startswith("blender-mcp-job-") and not folder.exists()
     await manager.close()
     assert not folder.exists()
 
@@ -242,7 +242,7 @@ async def test_a_job_without_progress_gets_no_files_and_no_progress_field(headle
 
     with patch.object(HeadlessBlenderExecutor, "execute", new=plain):
         job_id = await manager.create_job(executor, code="pass", args={"keep": 1})
-        await manager._jobs[job_id]["task"]
+        await manager.wait(job_id)
     assert seen["args"] == {"keep": 1} and "progress" not in manager.get_status(job_id)
     await manager.close()
 
@@ -288,7 +288,7 @@ async def test_progress_is_read_from_the_jobs_own_file_and_survives_garbage(head
 
     with patch.object(HeadlessBlenderExecutor, "execute", new=messy):
         job_id = await manager.create_job(executor, code="pass", progress=True)
-        await manager._jobs[job_id]["task"]
+        await manager.wait(job_id)
     progress = manager.get_status(job_id)["progress"]
     assert progress["count"] == 82 and len(progress["recent"]) == 50 and progress["recent"][-1] == {"frame": 3}
     await manager.close()
@@ -451,3 +451,160 @@ async def test_a_blender_that_simply_failed_keeps_the_plain_message(headless_pol
     with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=proc)), refuse as error:
         await HeadlessBlenderExecutor(configured_policy=headless_policy).execute(code="pass")
     assert "killed" not in str(error.value)
+
+
+@pytest.mark.asyncio
+async def test_cancelling_a_queued_progress_job_never_launches_blender(headless_policy):
+    manager = HeadlessJobManager()
+    executor = HeadlessBlenderExecutor(configured_policy=headless_policy)
+    with patch.object(executor, "execute", new=AsyncMock(return_value={"result": 4})) as execute:
+        job_id = await manager.create_job(executor, code="pass", progress=True)
+        assert (await manager.cancel(job_id))["status"] == "cancelled"
+        execute.assert_not_awaited()
+    status = manager.get_status(job_id)
+    assert status["started_at"] is None and status["completed_at"]
+    assert status["cancelled"] and status["cancellation_requested"]
+    await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_a_job_that_completes_during_cancel_grace_keeps_its_success(headless_policy):
+    manager = HeadlessJobManager()
+    executor = HeadlessBlenderExecutor(configured_policy=headless_policy)
+    started = asyncio.Event()
+
+    async def finish_normally(*, args, **kwargs):
+        started.set()
+        await _wait_for(lambda: Path(args["_cancel_file"]).exists())
+        return {"result": {"stopped": None, "frames": 2}}
+
+    with patch.object(executor, "execute", new=finish_normally):
+        job_id = await manager.create_job(executor, code="pass", progress=True)
+        await started.wait()
+        await manager.cancel(job_id)
+    status = manager.get_status(job_id)
+    assert status["status"] == "succeeded" and not status["cancelled"]
+    assert status["cancellation_requested"] and status["result"]["frames"] == 2
+    await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_progress_ignores_invalid_and_unfinished_records_and_bounds_row_size(headless_policy):
+    manager = HeadlessJobManager()
+    executor = HeadlessBlenderExecutor(configured_policy=headless_policy)
+    midway, resume = asyncio.Event(), asyncio.Event()
+
+    async def write_progress(*, args, **kwargs):
+        path = Path(args["_progress_file"])
+        path.write_text('{"frame":1}\nNaN\n{"x":1e999}\n"' + "x" * 100000 + '"\n{"frame":')
+        midway.set()
+        await resume.wait()
+        with path.open("a") as handle:
+            handle.write("2}\n")
+        return {"result": 2}
+
+    with patch.object(executor, "execute", new=write_progress):
+        job_id = await manager.create_job(executor, code="pass", progress=True)
+        await midway.wait()
+        try:
+            for _ in range(2):
+                assert manager.get_status(job_id)["progress"] == {"count": 1, "recent": [{"frame": 1}]}
+        finally:
+            resume.set()
+            await _wait_for(lambda: manager.get_status(job_id)["status"] != "running")
+        assert manager.get_status(job_id)["progress"] == {"count": 2, "recent": [{"frame": 1}, {"frame": 2}]}
+    await manager.close()
+
+
+@pytest.mark.asyncio
+async def test_two_sessions_cannot_see_or_cancel_each_others_jobs(headless_policy):
+    from blender_mcp_server.server import job_cancel, job_list
+
+    a, b = _context(headless_policy), _context(headless_policy)
+    with patch.object(HeadlessBlenderExecutor, "execute", new=AsyncMock(return_value={"result": "private"})):
+        job_id = json.loads(await python_exec_async(a, code="pass", transport="headless"))["job_id"]
+        await get_session(a).headless_jobs.wait(job_id)
+    assert json.loads(await job_status(a, job_id))["result"] == "private"
+    assert json.loads(await job_list(b))["jobs"] == []
+    for tool in (job_cancel, job_status):
+        with pytest.raises(protocol.MissingResourceError):
+            await tool(b, job_id)
+    await get_session(a).headless_jobs.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("background", [True, False])
+async def test_per_call_memory_cap_reaches_headless_recipes(headless_policy, background):
+    from blender_mcp_server.tools.recipes import recipe_run
+
+    ctx = _context(headless_policy)
+    execute = AsyncMock(return_value={"result": {"objects": []}})
+    with (
+        patch("blender_mcp_server.headless.memory_cap", return_value=([], 2048)),
+        patch.object(HeadlessBlenderExecutor, "execute", new=execute),
+    ):
+        reply = await recipe_run(ctx, "create-tree", transport="headless", background=background, max_memory_mb=2048)
+        if background:
+            await get_session(ctx).headless_jobs.wait(reply["job_id"])
+    assert execute.await_args.kwargs["max_memory_mb"] == 2048
+    assert "max_memory_mb" not in execute.await_args.kwargs["args"]
+
+
+@pytest.mark.asyncio
+async def test_background_script_flags_are_validated_before_queueing(headless_policy):
+    ctx = _context(headless_policy)
+    for options in ({"max_memory_mb": 10}, {"progress": True, "args": {"_cancel_file": "/tmp/cancel"}}):
+        with pytest.raises(protocol.InvalidArgumentsError):
+            await python_exec_async(ctx, code="pass", transport="headless", **options)
+    with (
+        patch("blender_mcp_server.headless.shutil.which", return_value=None),
+        pytest.raises(protocol.UnsupportedError),
+    ):
+        await python_exec_async(ctx, code="pass", transport="headless", max_memory_mb=2048)
+    assert not get_session(ctx).headless_jobs.list_jobs()["jobs"]
+
+
+@pytest.mark.asyncio
+async def test_headless_options_fail_explicitly_on_the_live_bridge():
+    from blender_mcp_server.tools.recipes import recipe_run
+
+    ctx = _context(policy.Policy())
+    for tool, kwargs in [
+        (python_exec, {"code": "pass", "max_memory_mb": 2048}),
+        (python_exec_async, {"code": "pass", "progress": True}),
+        (recipe_run, {"recipe": "create-tree", "max_memory_mb": 2048}),
+    ]:
+        with pytest.raises(protocol.InvalidArgumentsError, match="headless"):
+            await tool(ctx, **kwargs)
+    get_connection(ctx).send_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_headless_script_progress_and_memory_cap_are_forwarded(headless_policy):
+    ctx = _context(headless_policy)
+    script = FakeScript(steps=2)
+    execute = AsyncMock(side_effect=script.__call__)
+    with (
+        patch("blender_mcp_server.headless.memory_cap", return_value=([], 1024)),
+        patch.object(HeadlessBlenderExecutor, "execute", new=execute),
+    ):
+        reply = await python_exec_async(ctx, code="pass", transport="headless", progress=True, max_memory_mb=1024)
+        job_id = json.loads(reply)["job_id"]
+        await get_session(ctx).headless_jobs.wait(job_id)
+    assert execute.await_args.kwargs["max_memory_mb"] == 1024
+    assert json.loads(await job_status(ctx, job_id))["progress"]["count"] == 2
+
+
+@pytest.mark.asyncio
+async def test_completed_history_is_bounded_even_when_a_batch_finishes_together(headless_policy, monkeypatch):
+    from blender_mcp_server.shared import job_state
+
+    monkeypatch.setattr(job_state, "MAX_FINISHED_JOBS", 2)
+    manager = HeadlessJobManager()
+    executor = HeadlessBlenderExecutor(configured_policy=replace(headless_policy, max_jobs=3))
+    with patch.object(executor, "execute", new=AsyncMock(return_value={"result": "ok"})):
+        ids = [await manager.create_job(executor, code="pass") for _ in range(3)]
+        with pytest.raises(protocol.BridgeError, match="capacity"):
+            await manager.create_job(executor, code="pass")
+        await manager.wait(ids[-1])
+    assert [job["job_id"] for job in manager.list_jobs()["jobs"]] == ids[1:]

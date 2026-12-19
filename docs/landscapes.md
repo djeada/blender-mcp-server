@@ -41,8 +41,9 @@ By default a recipe refuses a name that is taken, so a second run never stacks `
 
 The recipe only removes what it can show it made and you have not changed:
 
-- It marks everything it makes with an `mcp_recipe` custom property that holds the recipe, a hash of its arguments and a signature of the output.
-- The signature covers the shape (vertices, faces, attributes), the modifiers and the material nodes. If any of them differs, the recipe stops with a message that names the object and what changed, and removes nothing. Moving, rotating or scaling an object is not an edit, so you can reposition the island and rebuild it.
+- The `mcp_recipe` custom property records the recipe, original name, a hash of its arguments and an output signature. Collection members carry their own names and signatures so a manual duplicate stays in the scene.
+- The signature covers vertex positions, face topology, named float, vector, UV and color attributes, modifier settings and material nodes. A change stops replacement and the message names the affected object. You can still reposition, rotate or scale the island and rebuild it.
+- `ocean-surface` refreshes the terrain signature after updating its shoreline masks only if it matched before the update. A previous edit still blocks a rebuild.
 - An object or collection with the same name that the recipe did not make is refused with "was not made by …".
 - A collection of copies (`scatter-on-surface`, `vegetation`, `rock-variants`) loses only the objects the recipe placed. Anything you added to it stays, the new copies join it, and the result lists it under `replaced.kept`.
 - `terrain-material` hands the new material to every object that wore the old one.

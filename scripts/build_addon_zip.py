@@ -14,6 +14,7 @@ def main() -> None:
     output = parser.parse_args().output
     output.parent.mkdir(parents=True, exist_ok=True)
     files = [*(ROOT / "addon").glob("*.py"), ROOT / "addon" / "blender_manifest.toml"]
+    files.append(ROOT / "src/blender_mcp_server/knowledge/lighting_rigs.json")
     with ZipFile(output, "w", compression=ZIP_DEFLATED) as archive:
         for path in sorted(files):
             archive.write(path, f"{PACKAGE}/{path.name}")

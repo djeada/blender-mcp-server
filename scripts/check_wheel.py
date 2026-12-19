@@ -3,6 +3,7 @@
 Usage (with the wheel installed in the interpreter that runs this): python scripts/check_wheel.py
 """
 
+import json
 import sys
 from pathlib import Path
 
@@ -20,8 +21,12 @@ def main() -> int:
         print("Install the wheel first; this imported the source checkout.", file=sys.stderr)
         return 1
     guides = knowledge.guides()
+    layouts = json.loads((installed.parent / "lighting_rigs.json").read_text(encoding="utf-8"))
     for flow in knowledge.workflows()["workflows"]:
         for stage in flow["stages"]:
+            for args in stage.get("suggested_arguments", {}).values():
+                if "rig" in args:
+                    assert args["rig"] in layouts
             for link in stage["guides"]:
                 guide, section = link.split("#")
                 assert guides[guide].sections[section].text
@@ -30,6 +35,8 @@ def main() -> int:
         assert recipe.path.is_relative_to(installed.parent.parent), recipe.path
         compile(recipe.source(), recipe.file, "exec")
         recipe.arguments(recipe.examples[0])
+    assert (ADDON_PATH / "script_source.py").is_file()
+    assert (ADDON_PATH / "job_state.py").is_file()
     assert (ADDON_PATH / "mesh.py").is_file()
     assert (ADDON_PATH / "pipeline.py").is_file()
     assert library.example_names(), "pipeline examples are not packaged"

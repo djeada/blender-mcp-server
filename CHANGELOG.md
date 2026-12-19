@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Workflow library 8 adds directional sprites, character clips, retargeting and general animation.
+  Lighting stages suggest a preset. The rig tool also accepts custom light layouts.
+- Recipes share source for landscape replacement and sprite file handling. Update the Blender add-on
+  with the server to use these recipes. Journal and pipeline fingerprints include the shared source.
+- Headless scripts and recipes support per-call memory limits in the foreground and background.
+  Custom background scripts can opt into progress and cooperative cancellation.
+- The compact, standard and full tool lists measure 5.9 KB, 72.9 KB and 88.8 KB respectively.
+
+### Fixed
+- Job and journal state belongs to one MCP session. Cancelling a completed job keeps its result.
+  Interrupted journal flushes preserve the remaining entries without duplicating successful writes.
+- Render estimates account for resolution percentage, partial resolution overrides, denoising and
+  distinct material node trees. Frame rendering restores the scene and respects managed limits.
+- Landscape rebuilds preserve other collection members and check edits to generated meshes and materials.
+  Sprite outputs and previews are checked for conflicts and approved paths before writing.
+
 ## [0.4.1] — 2026-12-14
 
 0.4.0 was withdrawn after bugs were found in it. This release contains everything that was in 0.4.0 and everything

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import re
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import cache
 from importlib.resources import files
@@ -109,10 +110,10 @@ def guides() -> dict[str, Guide]:
 @cache
 def workflows() -> dict[str, Any]:
     data: dict[str, Any] = json.loads((files(__name__) / "workflows.json").read_text(encoding="utf-8"))
-    scene_stages = data.pop("scene_stages")
+    stages = data.pop("shared_stages")
+    data["domains"] = list(data["fallbacks"])
     for flow in data["workflows"]:
-        if flow["domain"] == "scene":
-            flow["stages"] = [scene_stages[stage] if isinstance(stage, str) else stage for stage in flow["stages"]]
+        flow["stages"] = [stages[stage] if isinstance(stage, str) else stage for stage in flow["stages"]]
     return data
 
 
@@ -128,27 +129,21 @@ def _detect(task: str, table: dict[str, list[str]]) -> str | None:
     return None
 
 
-# The workflow used when nothing in a domain matches the task.
-FALLBACKS = {
-    "modeling": "general",
-    "surfacing": "general-surfacing",
-    "lighting": "general-lighting",
-    "scene": "general-scene",
-}
-
-
 def _mentions(task: str, phrases: list[str]) -> bool:
     return _detect(task, {"found": phrases}) is not None
 
 
+def _score(flow: dict, terms: set[str]) -> tuple[bool, int]:
+    """A specific operation can take precedence over several incidental subject keywords."""
+    count = sum(1 for keyword in flow["keywords"] if (tokens := words(keyword)) and tokens <= terms)
+    return bool(count and flow.get("match_first")), count
+
+
 def _best(domain: str, terms: set[str]) -> tuple[int, dict]:
-    flows = [flow for flow in workflows()["workflows"] if flow["domain"] == domain]
-    scored = [
-        (sum(1 for keyword in flow["keywords"] if words(keyword) and words(keyword) <= terms), -index, flow)
-        for index, flow in enumerate(flows)
-    ]
-    score, _, flow = max(scored, key=lambda item: item[:2])
-    return score, flow
+    flows = (flow for flow in workflows()["workflows"] if flow["domain"] == domain)
+    scored = ((_score(flow, terms), flow) for flow in flows)
+    score, flow = max(scored, key=lambda item: item[0])
+    return score[1], flow
 
 
 def _scene_subject(task: str) -> str:
@@ -182,6 +177,8 @@ def _choose_domain(task: str, terms: set[str], subject: str) -> str:
             return "surfacing"
         if not _starts_with(subject, table["scene_other_edits"]) and not _mentions(subject, table["existing_scene"]):
             return "scene"
+    if _mentions(task, table["animation"]):
+        return "animation"
     if _mentions(task, table["modeling_verbs"]):
         return "modeling"
     if _mentions(task, table["lighting"]):
@@ -201,12 +198,8 @@ def workflow_ids() -> list[str]:
 def plans_with_stage(stage: str, task: str | None = None) -> list[str]:
     """IDs of the plans that have a stage, the ones whose keywords the task mentions first."""
     terms = words(task or "")
-    scored = [
-        (sum(1 for keyword in flow["keywords"] if words(keyword) and words(keyword) <= terms), -index, flow["id"])
-        for index, flow in enumerate(workflows()["workflows"])
-        if any(item["id"] == stage for item in flow["stages"])
-    ]
-    return [flow_id for _, _, flow_id in sorted(scored, reverse=True)]
+    flows = [flow for flow in workflows()["workflows"] if any(item["id"] == stage for item in flow["stages"])]
+    return [flow["id"] for flow in sorted(flows, key=lambda flow: _score(flow, terms), reverse=True)]
 
 
 def select_workflow(
@@ -230,7 +223,7 @@ def select_workflow(
         if domain not in (None, flow["domain"]):
             raise ValueError(f"Workflow '{workflow}' is in the {flow['domain']} domain, not {domain}")
         domain = flow["domain"]
-        score = int(flow["id"] != FALLBACKS[domain])
+        score = int(flow["id"] != data["fallbacks"][domain])
     else:
         subject = _scene_subject(task)
         domain = domain or _choose_domain(task, terms, subject)
@@ -239,10 +232,10 @@ def select_workflow(
         if score == 0 and subject_terms != terms:
             score, flow = _best(domain, terms)
         if score == 0:
-            flow = next(item for item in data["workflows"] if item["id"] == FALLBACKS[domain])
+            flow = next(item for item in data["workflows"] if item["id"] == data["fallbacks"][domain])
     subject_style = _detect(_scene_subject(task), data["style_words"]) if domain == "scene" and style is None else None
     style = style or subject_style or _detect(task, data["style_words"]) or flow["default_style"]
-    target = target or _detect(task, data["target_words"]) or "render"
+    target = target or _detect(task, data["target_words"]) or flow.get("default_target", "render")
     return {
         "domain": domain,
         "workflow": flow["id"],
@@ -252,7 +245,7 @@ def select_workflow(
         "style": style,
         "target": target,
         "stages": [
-            stage
+            deepcopy(stage)
             for stage in flow["stages"]
             if style in stage.get("styles", [style]) and target in stage.get("targets", [target])
         ],

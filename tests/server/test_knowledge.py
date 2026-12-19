@@ -208,7 +208,7 @@ async def test_resources_and_prompt(serve):
             "blender://guides/{guide_id}/{section}",
         ]
         index = json.loads((await client.read_resource("blender://guides")).contents[0].text)
-        assert index["library_version"] == knowledge.workflows()["version"] == 7
+        assert index["library_version"] == knowledge.workflows()["version"] == 8
         whole = (await client.read_resource("blender://guides/rigging")).contents[0]
         assert whole.mimeType == "text/markdown" and whole.text == knowledge.guides()["rigging"].markdown
         section = (await client.read_resource("blender://guides/rigging/checks")).contents[0]
@@ -534,8 +534,9 @@ def test_domains_keep_modeling_requests_unchanged():
         assert knowledge.select_workflow(task)["workflow"] == workflow, task
     assert knowledge.select_workflow("sword", domain="surfacing")["workflow"] == "general-surfacing"
     assert knowledge.select_workflow("sword", domain="lighting")["workflow"] == "general-lighting"
+    assert knowledge.select_workflow("sword", domain="animation")["workflow"] == "general-animation"
     with pytest.raises(ValueError, match="Unknown domain"):
-        knowledge.select_workflow("sword", domain="animation")
+        knowledge.select_workflow("sword", domain="unknown")
 
 
 @pytest.mark.parametrize(
@@ -747,3 +748,47 @@ def test_the_island_review_measures_against_the_reference_and_other_scenes_keep_
     coast = knowledge.select_workflow("a calm harbor at dawn", "realistic", "render")
     plain = next(stage for stage in coast["stages"] if stage["id"] == "review")
     assert "blender_reference_compare" not in plain["actions"]
+
+
+@pytest.mark.parametrize(
+    ("task", "workflow", "recipe"),
+    [
+        ("make an eight direction sprite sheet of a knight", "sprite-sheet", "sprite-atlas"),
+        ("pixel art sprites for a game", "sprite-sheet", "sprite-render"),
+        ("make a sprite sheet of my character walk cycle and idle loop", "sprite-sheet", "sprite-atlas"),
+        ("retarget an animation clip between characters", "retarget-animation", "humanoid-retarget"),
+        ("retarget a character walk cycle with root motion", "retarget-animation", "humanoid-retarget"),
+        ("transfer motion between two rigs", "retarget-animation", "humanoid-retarget"),
+        ("animate a character walk cycle", "character-animation", "animation-check"),
+        ("fix the character's walk loop", "character-animation", "animation-check"),
+        ("animate a spinning cube", "general-animation", "render-frames"),
+        ("render frames for a turntable", "general-animation", "render-frames"),
+    ],
+)
+def test_animation_plans_use_reviewed_recipes(task, workflow, recipe):
+    plan = knowledge.select_workflow(task)
+    assert plan["domain"] == "animation" and plan["workflow"] == workflow
+    assert any(recipe in stage.get("recipes", ()) for stage in plan["stages"])
+    if workflow == "sprite-sheet":
+        assert plan["target"] == "game"
+        assert [stage["id"] for stage in plan["stages"]] == ["subject", "motion", "frames", "atlas"]
+
+
+def test_a_client_edit_does_not_mutate_shared_stages():
+    changed = knowledge.select_workflow(None, workflow="product-lighting")
+    next(stage for stage in changed["stages"] if stage["id"] == "refine")["guides"].clear()
+    another = knowledge.select_workflow(None, workflow="portrait-lighting")
+    assert next(stage for stage in another["stages"] if stage["id"] == "refine")["guides"]
+
+
+def test_suggested_layouts_resolve_and_belong_to_stage_actions():
+    from importlib.resources import files
+
+    presets = json.loads((files(knowledge) / "lighting_rigs.json").read_text())
+    for plan in knowledge.workflows()["workflows"]:
+        for stage in plan["stages"]:
+            for name, args in stage.get("suggested_arguments", {}).items():
+                assert name in stage["actions"]
+                if name == "blender_lighting_rig_apply":
+                    assert args["rig"] in presets
+                    assert set(args.get("ratios", {})) <= set(presets[args["rig"]])

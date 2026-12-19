@@ -31,7 +31,7 @@ print(f"BRIDGE_READY protocol={addon.BRIDGE_API_VERSION} module={addon.__name__}
 deadline = time.monotonic() + float(os.environ.get("HARNESS_LIFETIME", "300"))
 while time.monotonic() < deadline:
     server._drain_request_queue()
-    for job_id, job in list(runtime.handler.jobs._jobs.items()):
+    for job in runtime.handler.jobs.list_jobs()["jobs"]:
         if job["status"] == "queued":
-            runtime.handler.jobs._execute_job(job_id)
+            runtime.handler.jobs._execute_job(job["job_id"])
     time.sleep(0.005)

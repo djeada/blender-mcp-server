@@ -184,6 +184,21 @@ blender_light_create(light_type="AREA", name="KeyLight", location=[2, -2, 3],
 
 `blender_lighting_rig_apply(rig=..., object=... | collection=...)` places area lights around a subject, sized from the evaluated bounds of its renderable geometry.
 
+Choose a named `rig` or provide a `layout` of 1–16 named lights. Each role requires `azimuth`
+and `elevation` in degrees. Defaults are 4 subject radii for `distance`, 1.5 radii for `size`,
+a `ratio` of 1 and 5600 `kelvin`. Existing per-role overrides also apply to custom layouts.
+
+```json
+{
+  "object": "Cube",
+  "name": "Window",
+  "layout": {
+    "window": {"azimuth": -30, "elevation": 45, "size": 2},
+    "bounce": {"azimuth": 60, "elevation": -20, "ratio": 0.2}
+  }
+}
+```
+
 | Rig | Lights (strength relative to key) | For |
 |---|---|---|
 | `three_point` | key 1, fill 0.35, rim 0.8 | General subjects |
@@ -198,7 +213,7 @@ blender_light_create(light_type="AREA", name="KeyLight", location=[2, -2, 3],
 
 **Controls.** `ratios`, `temperatures` and `colors` are keyed by role, such as `{"fill": 0.15}`; a ratio of 0 leaves that light out. `size_scale` makes shadows softer or harder. `distance_scale` moves lights while keeping the light reaching the subject. Rigs are deterministic and use no random seeds.
 
-**Isolation.** A rig's lights go into the collection `MCP Rig <name>` (the name defaults to the rig type). It never edits or deletes other lights, and never creates or switches cameras. Applying a name again fails with `conflict` unless `on_existing="replace"`, which builds the new lights before removing the old ones. `blender_lighting_rig_remove(name)` deletes only that rig's lights; anything you moved into its collection stays, along with the collection. A subject whose geometry is all at one point is rejected. Each call is one undo step.
+**Isolation.** A rig's lights go into the collection `MCP Rig <name>` (the name defaults to the rig type). It leaves other lights and cameras alone. Applying a name again fails with `conflict` unless `on_existing="replace"`, which builds the new lights before removing the old ones. Replacement and `blender_lighting_rig_remove(name)` keep lights you renamed or duplicated and objects you moved into the collection. A subject whose geometry is all at one point is rejected. Each call is one undo step.
 
 `blender_camera_frame(camera=..., object=... | collection=...)` places a camera so the subject fits. `azimuth` 0 looks from the front and 90 from the right; `elevation` tilts up. It sets `projection`, `lens` (perspective) or the orthographic scale, and clip distances, so that every bounding box corner is inside the frame with `margin` to spare, for the render's aspect ratio or the `aspect` you give. It does not change render settings and says when the aspects differ. A new name creates a camera in the `MCP Cameras` collection. The scene camera changes only with `set_active=true`. Parented, constrained or shared-data cameras are refused. Framing uses bounding boxes, so round shapes seen at an angle can have extra space.
 
@@ -499,6 +514,17 @@ Every editing tool call, `blender_python_exec` run, async script job and recipe 
 | `blender_job_cancel` | Cancel a running or queued async job. |
 | `blender_job_list` | List known async jobs with IDs, status, and creation time. |
 
+
+Headless jobs are private to the MCP session that started them. Both transports expose
+`cancellation_requested`, `cancelled` and `timed_out`. A completed job keeps its status if a
+cancellation arrives late. Live Blender scripts run on the main thread.
+
+Use `progress=true` with `blender_python_exec_async` and `transport="headless"` to receive
+two reserved paths in `args`. Append one JSON record per line to `_progress_file`. If
+`_cancel_file` exists, stop at a safe boundary and return `{"stopped":"cancelled"}` with any
+partial results. The server waits up to ten seconds before forcing a stop. Status includes
+`progress.count` and the most recent 50 valid records, each up to 16 KiB. Temporary files are
+removed when the job ends. See [resource safety](resource-safety.md) for per-call memory caps.
 
 ### Ordered batches
 

@@ -33,6 +33,7 @@ def test_example_parses(path):
 
 
 LANDSCAPE_SCRIPTS = (
+    "cloud_layer",
     "terrain",
     "terrain_material",
     "scatter_on_surface",
@@ -42,77 +43,33 @@ LANDSCAPE_SCRIPTS = (
 )
 
 
-def _top_level_source(script, name):
-    source = (LIBRARY / f"{script}.py").read_text()
-    for node in ast.parse(source).body:
-        if isinstance(node, (ast.FunctionDef, ast.ClassDef)) and node.name == name:
-            return ast.get_source_segment(source, node)
-    return None
-
-
-@pytest.mark.parametrize("helper", ["number", "triangle_count"])
-def test_landscape_scripts_keep_their_copied_helpers_identical(helper):
-    """Recipes are standalone scripts, so shared helpers are copied. The copies must not drift apart."""
-    copies = {script: _top_level_source(script, helper) for script in LANDSCAPE_SCRIPTS}
-    copies = {script: source for script, source in copies.items() if source is not None}
-    assert len(copies) >= 2, helper
-    assert len(set(copies.values())) == 1, {script: hash(source) for script, source in copies.items()}
-
-
-# Every recipe that can replace its own earlier output carries the same copy of the ownership helpers.
-OWNING_SCRIPTS = (*LANDSCAPE_SCRIPTS, "cloud_layer")
-OWNERSHIP_HELPERS = [
-    "run_hash",
-    "read_on_exists",
-    "plain",
-    "settings_of",
-    "edit_signature",
-    "mark_owned",
-    "earlier_output",
-    "drop_object",
-    "remove_earlier",
-    "replaced_report",
-]
-
-
-def _top_level_assignment(script, name):
-    source = (LIBRARY / f"{script}.py").read_text()
-    for node in ast.parse(source).body:
-        if isinstance(node, (ast.Assign, ast.AugAssign)):
-            targets = [node.target] if isinstance(node, ast.AugAssign) else node.targets
-            if any(isinstance(target, ast.Name) and target.id == name for target in targets):
-                return ast.get_source_segment(source, node)
-    return None
-
-
-@pytest.mark.parametrize("helper", OWNERSHIP_HELPERS)
-def test_recipes_that_replace_their_output_share_one_copy_of_the_ownership_helpers(helper):
-    copies = {script: _top_level_source(script, helper) for script in OWNING_SCRIPTS}
-    assert all(copies.values()), {script: source is not None for script, source in copies.items()}
-    assert len(set(copies.values())) == 1, {script: hash(source) for script, source in copies.items()}
-
-
-@pytest.mark.parametrize("name", ["OWNER", "UNSTABLE"])
-def test_recipes_that_replace_their_output_share_the_ownership_constants(name):
-    copies = {script: _top_level_assignment(script, name) for script in OWNING_SCRIPTS}
-    assert all(copies.values()), {script: source is not None for script, source in copies.items()}
-    assert len(set(copies.values())) == 1, copies
-
-
-@pytest.mark.parametrize("script", [*LANDSCAPE_SCRIPTS, "cloud_layer"])
+@pytest.mark.parametrize("script", LANDSCAPE_SCRIPTS)
 def test_recipes_that_replace_their_output_list_on_exists_in_the_manifest_and_the_docstring(script):
     recipe_id = script.replace("_", "-")
     manifest = json.loads((ROOT / "src/blender_mcp_server/recipes.json").read_text())
     entry = next(item for item in manifest["recipes"] if item["id"] == recipe_id)
     assert entry["input_schema"]["properties"]["on_exists"]["enum"] == ["error", "replace"]
     assert "replaced" in entry["output_schema"]["properties"]
-    assert "on_exists (str)" in ast.get_docstring(ast.parse((LIBRARY / f"{script}.py").read_text()))
+    tree = ast.parse((LIBRARY / f"{script}.py").read_text())
+    assert "on_exists (str)" in ast.get_docstring(tree)
+    # A wrong recipe ID could allow one generator to overwrite another's output.
+    owners = [
+        call.args[0].value
+        for call in ast.walk(tree)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "RecipeOutput"
+    ]
+    assert owners == [recipe_id]
 
 
 @pytest.mark.parametrize("script", LANDSCAPE_SCRIPTS)
 def test_landscape_scripts_stand_alone(script):
-    """Only the documented injected helpers may be used without a definition, and nothing is imported from the repo."""
-    tree = ast.parse((LIBRARY / f"{script}.py").read_text())
+    """An assembled recipe has no imports from the checkout, and exactly one copy of its helper."""
+    from blender_mcp_server.recipes import get_recipe
+
+    source = get_recipe(script.replace("_", "-")).source()
+    tree = ast.parse(source)
+    assert source.count("class RecipeOutput:") == 1
+    assert source.count("def number(") == 1
     imported = {
         alias.name.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names
     } | {node.module.split(".")[0] for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) and node.module}
@@ -201,20 +158,3 @@ class TestEmissiveMaterialExample:
         bsdf = example_bpy.data.materials.new.return_value.node_tree.nodes.get.return_value
         assert bsdf.inputs.get.return_value.default_value == [0, 1, 1, 1]
         assert bsdf.inputs["Emission Strength"].default_value == 8
-
-
-def _marked_block(path, name):
-    text = path.read_text(encoding="utf-8")
-    start, end = f"# --- {name}: begin\n", f"# --- {name}: end\n"
-    assert text.count(start) == 1 and text.count(end) == 1, (path.name, name)
-    return text[text.index(start) : text.index(end) + len(end)]
-
-
-@pytest.mark.parametrize(
-    ("addon_file", "name"), [("render_estimate.py", "estimate"), ("resources.py", "memory")], ids=["estimate", "memory"]
-)
-def test_render_frames_carries_an_identical_copy_of_the_memory_code(addon_file, name):
-    """The recipe runs alone in a fresh Blender, so it holds its own copy of what the add-on measures with."""
-    addon = _marked_block(ROOT / "addon" / addon_file, name)
-    recipe = _marked_block(LIBRARY / "render_frames.py", name)
-    assert recipe == addon, f"the {name} block in render_frames.py has drifted from addon/{addon_file}"

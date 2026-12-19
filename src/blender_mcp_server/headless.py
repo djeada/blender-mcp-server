@@ -12,18 +12,17 @@ import sys
 import tempfile
 import time
 import uuid
-from dataclasses import asdict
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from blender_mcp_server.shared import ADDON_PATH, policy, protocol
+from blender_mcp_server.progress import Progress
+from blender_mcp_server.shared import ADDON_PATH, job_state, policy, protocol
 
 logger = logging.getLogger(__name__)
 
-MAX_FINISHED_JOBS = 100
 MEMORY_CAP_ENV = "BLENDER_MCP_HEADLESS_MEMORY_MB"
 CANCEL_GRACE_SECONDS = 10.0  # how long a job that can stop between frames gets to do so before it is killed
-PROGRESS_RECORDS = 50  # most recent progress lines a job's status carries
 OUTPUT_BYTES = 50_000
 REQUEST_BYTES = 16 * 1024 * 1024
 
@@ -380,11 +379,20 @@ class HeadlessBlenderExecutor:
             return result
 
 
-class HeadlessJobManager:
-    """Track async headless Blender executions inside the MCP server process."""
+@dataclass(kw_only=True)
+class HeadlessJob(job_state.Job):
+    task: asyncio.Task[None] | None = field(default=None, repr=False)
+    progress: Progress | None = None
 
-    def __init__(self):
-        self._jobs: dict[str, dict[str, Any]] = {}
+    def snapshot(self) -> dict:
+        report = super().snapshot()
+        if self.progress:
+            report["progress"] = self.progress.snapshot()
+        return report
+
+
+class HeadlessJobManager(job_state.JobTable[HeadlessJob]):
+    """Run background scripts on this session's event loop."""
 
     async def create_job(
         self,
@@ -397,168 +405,72 @@ class HeadlessJobManager:
         blend_file: str | None = None,
         factory_startup: bool | None = None,
         progress: bool = False,
+        max_memory_mb: int | None = None,
     ) -> str:
-        """Start a script in a background Blender. With progress, the script is given two file names in its args,
-        _progress_file to append JSON lines to and _cancel_file whose existence asks it to stop between steps; the
-        status reads the progress back and cancel writes the flag before it resorts to killing the process."""
         executor.prepare("python.execute_async", {"code": code, "script_path": script_path, "args": args}, blend_file)
-        if sum(job["status"] in {"queued", "running"} for job in self._jobs.values()) >= executor.policy.max_jobs:
-            raise protocol.BridgeError("busy", "Headless job capacity reached", retryable=True)
-        self._prune_finished_jobs()
-        job_id = f"headless-job-{uuid.uuid4().hex[:8]}"
-        folder = None
-        if progress:
-            folder = Path(tempfile.mkdtemp(prefix="blender-mcp-job-"))
-            args = {
-                **(args or {}),
-                "_progress_file": str(folder / "progress.jsonl"),
-                "_cancel_file": str(folder / "cancel"),
-            }
-        job: dict[str, Any] = {
-            "folder": folder,
-            "job_id": job_id,
-            "status": "queued",
-            "created_at": time.time(),
-            "started_at": None,
-            "completed_at": None,
-            "result": None,
-            "stdout": "",
-            "stderr": "",
-            "error": None,
-            "cancelled": False,
-            "timed_out": False,
-            "task": None,
-        }
-        self._jobs[job_id] = job
+        if max_memory_mb is not None:
+            memory_cap(check_memory_request(max_memory_mb))
+        if progress and {"_progress_file", "_cancel_file"}.intersection(args or {}):
+            raise protocol.InvalidArgumentsError("Progress jobs reserve the arguments _progress_file and _cancel_file")
+        job = HeadlessJob(job_id=f"headless-job-{uuid.uuid4().hex[:8]}", progress=Progress() if progress else None)
+        self._add(job, executor.policy.max_jobs)
 
-        async def runner():
-            job["status"] = "running"
-            job["started_at"] = time.time()
+        async def run() -> None:
+            job.started_at = time.time()
             try:
-                result = await executor.execute(
-                    code=code,
-                    script_path=script_path,
-                    args=args,
-                    timeout_seconds=timeout_seconds,
-                    blend_file=blend_file,
-                    factory_startup=factory_startup,
-                    command="python.execute_async",
-                )
+                with contextlib.ExitStack() as stack:
+                    inputs = args
+                    if job.progress:
+                        folder = stack.enter_context(tempfile.TemporaryDirectory(prefix="blender-mcp-job-"))
+                        inputs = job.progress.attach(folder, args)
+                        stack.callback(job.progress.finish)
+                    outcome = await executor.execute(
+                        code=code,
+                        script_path=script_path,
+                        args=inputs,
+                        timeout_seconds=timeout_seconds,
+                        blend_file=blend_file,
+                        factory_startup=factory_startup,
+                        command="python.execute_async",
+                        max_memory_mb=max_memory_mb,
+                    )
+                    # Completion can win the race with a flag. Keep a script's partial result if it acknowledged it.
+                    value = outcome.get("result")
+                    if job.progress and isinstance(value, dict) and value.get("stopped") == "cancelled":
+                        outcome["cancelled"] = True
             except asyncio.CancelledError:
-                job["status"] = "cancelled"
-                job["cancelled"] = True
-                job["error"] = "Execution cancelled"
-                job["completed_at"] = time.time()
-                raise
-            except Exception as exc:  # e.g. missing Blender binary or unreadable script_path
-                job["status"] = "failed"
-                error = protocol.command_error(exc, "python.execute_async", job_id)
-                job["error"] = str(error)
-                job["error_details"] = error.as_dict()
-                job["completed_at"] = time.time()
-                return
-            job["result"] = result.get("result")
-            job["stdout"] = result.get("stdout", "")
-            job["stderr"] = result.get("stderr", "")
-            job["error"] = result.get("error")
-            job["cancelled"] = bool(result.get("cancelled"))
-            job["timed_out"] = bool(result.get("timed_out"))
-            job["completed_at"] = time.time()
-            if job["cancelled"]:
-                job["status"] = "cancelled"
-            elif job["error"]:
-                job["status"] = "failed"
-            else:
-                job["status"] = "succeeded"
+                outcome = {"cancelled": True, "error": "Execution cancelled"}
+            except Exception as exc:
+                outcome = job.failure(exc)
+            self._finish(job, outcome)
+            job.task = None
 
-        job["task"] = asyncio.create_task(runner())
-        return job_id
+        job.task = asyncio.create_task(run())
+        return job.job_id
 
-    def _prune_finished_jobs(self) -> None:
-        finished = [j for j in self._jobs.values() if j["status"] in {"succeeded", "failed", "cancelled"}]
-        excess = len(finished) - MAX_FINISHED_JOBS + 1
-        for job in sorted(finished, key=lambda j: j["created_at"])[: max(excess, 0)]:
-            self._forget(job)
-
-    def _forget(self, job: dict[str, Any]) -> None:
-        if job.get("folder"):
-            shutil.rmtree(job["folder"], ignore_errors=True)
-        self._jobs.pop(job["job_id"], None)
-
-    @staticmethod
-    def _progress(job: dict[str, Any]) -> dict[str, Any] | None:
-        """What the script has reported so far. Only the job's own file is read, whatever the script wrote to it."""
-        if not job.get("folder"):
-            return None
-        records: list[Any] = []
-        try:
-            with (job["folder"] / "progress.jsonl").open(encoding="utf-8", errors="replace") as handle:
-                for line in handle:
-                    with contextlib.suppress(ValueError):
-                        records.append(json.loads(line))
-        except OSError:
-            pass
-        return {"count": len(records), "recent": records[-PROGRESS_RECORDS:]}
-
-    def get_status(self, job_id: str) -> dict[str, Any]:
-        job = self._jobs.get(job_id)
-        if not job:
-            raise protocol.MissingResourceError("Unknown job")
-        return {
-            "job_id": job["job_id"],
-            "status": job["status"],
-            "created_at": job["created_at"],
-            "started_at": job["started_at"],
-            "completed_at": job["completed_at"],
-            "result": job["result"],
-            "stdout": job["stdout"],
-            "stderr": job["stderr"],
-            "error": job["error"],
-            "error_details": job.get("error_details"),
-            "cancelled": job["cancelled"],
-            "timed_out": job["timed_out"],
-            **({"progress": self._progress(job)} if job.get("folder") else {}),
-        }
-
-    def list_jobs(self) -> dict[str, Any]:
-        jobs = [
-            {
-                "job_id": job["job_id"],
-                "status": job["status"],
-                "created_at": job["created_at"],
-            }
-            for job in self._jobs.values()
-        ]
-        return {"jobs": jobs}
+    async def wait(self, job_id: str) -> None:
+        if task := self._require(job_id).task:
+            await asyncio.shield(task)
 
     async def cancel(self, job_id: str) -> dict[str, Any]:
-        job = self._jobs.get(job_id)
-        if not job:
-            raise protocol.MissingResourceError("Unknown job")
-
-        task = job.get("task")
-        if task is not None and not task.done() and job.get("folder"):
-            # A script that watches for the flag stops between frames, leaving whole files and a result to read.
-            with contextlib.suppress(OSError):
-                (job["folder"] / "cancel").touch()
-            await asyncio.wait({task}, timeout=CANCEL_GRACE_SECONDS)
-            if task.done() and job["status"] == "succeeded":
-                job["status"], job["cancelled"] = "cancelled", True
+        job = self._require(job_id)
+        task = job.task
         if task is not None and not task.done():
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
-        if job["status"] in {"queued", "running"}:
-            job["status"] = "cancelled"
-            job["completed_at"] = time.time()
-            job["cancelled"] = True
-        return {"job_id": job_id, "status": job["status"]}
+            job.cancellation_requested = True
+            if job.progress and job.progress.request_cancel():
+                await asyncio.wait({task}, timeout=CANCEL_GRACE_SECONDS)
+            if not task.done():
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+                # A queued coroutine never entered run(), so its normal cleanup did not execute.
+                if job.started_at is None:
+                    self._finish(job, {"cancelled": True})
+                    job.task = None
+        return {"job_id": job_id, "status": job.status, "cancellation_requested": job.cancellation_requested}
 
     async def close(self) -> None:
-        tasks = [job["task"] for job in self._jobs.values() if not job["task"].done()]
+        tasks = [job.task for job in self._jobs.values() if job.task is not None]
         for task in tasks:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
-        for job in list(self._jobs.values()):
-            self._forget(job)
         self._jobs.clear()

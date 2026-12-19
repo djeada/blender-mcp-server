@@ -1,6 +1,7 @@
 """List, inspect and run reviewed recipes by ID."""
 
 import time
+from functools import partial
 from typing import Annotated, Any
 
 from mcp.server.fastmcp import Context
@@ -8,30 +9,17 @@ from pydantic import Field
 
 from blender_mcp_server import journal
 from blender_mcp_server.app import (
-    HEADLESS_JOB_MANAGER,
     Transport,
-    bridge_result,
     get_connection,
-    headless_executor,
+    get_session,
     mcp,
+    script_result,
 )
 from blender_mcp_server.recipes import RECIPE_PATH, Recipe, catalog, get_recipe
 from blender_mcp_server.search import rank
 from blender_mcp_server.shared import protocol
 
 MAX_RECIPE_RESULTS = 20
-# Failures after which the scene is as it was: the request never reached a script, or the script refused it.
-NOTHING_RAN = {
-    "invalid_arguments",
-    "resource_limit",
-    "permission_denied",
-    "not_found",
-    "queue_timeout",
-    "busy",
-    "tool_not_enabled",
-    "discovery_required",
-    "unsupported",
-}
 
 
 def _version(text: str) -> tuple[int, int]:
@@ -108,6 +96,8 @@ async def recipe_get(ctx: Context, recipe: str) -> dict[str, Any]:
         "prerequisites": list(found.prerequisites),
         "example": found.examples[0],
     }
+    if found.reports_progress:
+        card["reports_progress"] = True
     if found.asset:
         card["asset"] = found.asset
     try:
@@ -120,56 +110,11 @@ async def recipe_get(ctx: Context, recipe: str) -> dict[str, Any]:
     return card
 
 
-async def _run_in_bridge(
-    ctx: Context, recipe: Recipe, arguments: dict, timeout_seconds: int | None, command: str = "python.execute"
-) -> dict:
-    params: dict[str, Any] = {"args": arguments, "timeout_seconds": timeout_seconds}
-    outcome: dict
-    if get_connection(ctx).policy.allow_inline_code:
-        try:
-            outcome = await bridge_result(ctx, command, code=recipe.source(), **params)
-            return outcome
-        except protocol.BridgeError as exc:
-            # Blender preferences may forbid inline code. Nothing ran, so the approved-path route is safe to try.
-            if exc.code != "permission_denied":
-                raise
-    outcome = await bridge_result(ctx, command, script_path=str(recipe.path), **params)
-    return outcome
-
-
-async def _start_job(
-    ctx: Context,
-    recipe: Recipe,
-    values: dict,
-    timeout_seconds: int | None,
-    transport: Transport,
-    blend_file: str | None,
-    factory_startup: bool | None,
-) -> dict[str, Any]:
-    if transport == "headless":
-        executor = await headless_executor(ctx, "python.execute_async")
-        inline = executor.policy.allow_inline_code
-        job_id = await HEADLESS_JOB_MANAGER.create_job(
-            executor,
-            code=recipe.source() if inline else None,
-            script_path=None if inline else str(recipe.path),
-            args=values,
-            timeout_seconds=timeout_seconds,
-            blend_file=blend_file,
-            factory_startup=factory_startup,
-            progress=recipe.reports_progress,
-        )
-        return {"job_id": job_id}
-    started = await _run_in_bridge(ctx, recipe, values, timeout_seconds, command="python.execute_async")
-    return {"job_id": started["job_id"]}
-
-
 @mcp.tool(
     name="blender_recipe_run",
     description=(
-        "Run a reviewed recipe by ID with arguments checked against its schema. Needs the same permission as Python "
-        "execution. Read blender_recipe_get first for arguments and side effects. background=true returns a job_id "
-        "for blender_job_status."
+        "Run a reviewed recipe with validated arguments and Python permissions. See blender_recipe_get first. "
+        "background=true returns a job_id for blender_job_status. Headless runs accept max_memory_mb."
     ),
 )
 async def recipe_run(
@@ -181,20 +126,41 @@ async def recipe_run(
     blend_file: str | None = None,
     factory_startup: bool | None = None,
     background: bool = False,
+    max_memory_mb: int | None = None,
 ) -> dict[str, Any]:
     found = get_recipe(recipe)
     values = found.arguments(arguments or {})
     began = time.monotonic()
+    run = partial(
+        script_result,
+        ctx,
+        transport=transport,
+        background=background,
+        args=values,
+        timeout_seconds=timeout_seconds,
+        blend_file=blend_file,
+        factory_startup=factory_startup,
+        max_memory_mb=max_memory_mb,
+        progress=transport == "headless" and background and found.reports_progress,
+    )
     try:
-        outcome = await _execute_recipe(
-            ctx, found, values, timeout_seconds, transport, blend_file, factory_startup, background
-        )
+        if get_connection(ctx).policy.allow_inline_code:
+            try:
+                raw = await run(code=found.source())
+            except protocol.BridgeError as exc:
+                # A stricter live add-on can refuse inline code. Only a permission refusal is safe to retry.
+                if transport != "bridge" or exc.code != "permission_denied":
+                    raise
+                raw = await run(script_path=str(found.path))
+        else:
+            raw = await run(script_path=str(found.path))
+        outcome = _recipe_result(found, raw, background)
     except protocol.BridgeError as exc:
         if transport == "bridge":
             # Nothing ran for these; for any other failure the script may have changed the scene before it stopped.
-            status = "rejected" if exc.code in NOTHING_RAN else "failed"
+            status = "rejected" if exc.code in journal.NOTHING_RAN else "failed"
             entry = journal.recipe_entry(found, values, seconds=time.monotonic() - began, status=status, error=str(exc))
-            await journal.record(get_connection(ctx), entry)
+            await get_session(ctx).recorder.record(entry)
         raise
     if transport == "bridge":
         started = "job_id" in outcome
@@ -206,39 +172,14 @@ async def recipe_run(
             status="started" if started else "ok",
             job_id=outcome.get("job_id"),
         )
-        await journal.record(get_connection(ctx), entry)
+        await get_session(ctx).recorder.record(entry)
     return outcome
 
 
-async def _execute_recipe(
-    ctx: Context,
-    found: Recipe,
-    values: dict,
-    timeout_seconds: int | None,
-    transport: Transport,
-    blend_file: str | None,
-    factory_startup: bool | None,
-    background: bool,
-) -> dict[str, Any]:
+def _recipe_result(found: Recipe, outcome: dict, background: bool) -> dict[str, Any]:
+    identity = {"recipe": found.id, "version": found.version}
     if background:
-        return {
-            "recipe": found.id,
-            "version": found.version,
-            **await _start_job(ctx, found, values, timeout_seconds, transport, blend_file, factory_startup),
-        }
-    if transport == "headless":
-        executor = await headless_executor(ctx, "python.execute")
-        inline = executor.policy.allow_inline_code
-        outcome = await executor.execute(
-            code=found.source() if inline else None,
-            script_path=None if inline else str(found.path),
-            args=values,
-            timeout_seconds=timeout_seconds,
-            blend_file=blend_file,
-            factory_startup=factory_startup,
-        )
-    else:
-        outcome = await _run_in_bridge(ctx, found, values, timeout_seconds)
+        return {**identity, "job_id": outcome["job_id"]}
     if outcome.get("error"):
         raise protocol.BridgeError(
             "execution_timeout" if outcome.get("timed_out") else "command_failed",
@@ -259,7 +200,7 @@ async def _execute_recipe(
         raise protocol.InvalidArgumentsError(
             f"Recipe {found.id} rejected the request and changed nothing: {str(value['recipe_error'])[:500]}"
         )
-    result = {"recipe": found.id, "version": found.version, "result": value}
+    result = {**identity, "result": value}
     for stream in ("stdout", "stderr"):
         if outcome.get(stream):
             result[stream] = outcome[stream]

@@ -212,8 +212,6 @@ class SurfaceIndex:
         finally:
             evaluated.to_mesh_clear()
         self.top = float(self.points[:, 2].max())
-        self.record = obj.get("mcp_terrain")
-        self.base_z = float(matrix[2, 3])
 
     @staticmethod
     def read(mesh, name, channel):

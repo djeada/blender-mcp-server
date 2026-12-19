@@ -50,7 +50,15 @@ Seconds per frame and the memory trend show a leak early: a frame that costs mor
 
 Set `BLENDER_MCP_HEADLESS_MEMORY_MB` (256 or more) before starting the server, and each headless Blender runs in a systemd user scope with that limit and no swap, so the kernel stops it before the rest of the machine suffers. It needs Linux with `systemd-run`; elsewhere the setting is reported in the server log and no limit applies. A headless Blender that was killed returns an error naming the signal and the limit, not just "exited".
 
-A single call can ask for a limit of its own: `blender_python_exec` with `transport="headless"` takes `max_memory_mb` (256 or more). The smaller of the two applies, so a call can lower the server's limit but never raise it, and asking for one does not cap the calls that follow. Where the limit cannot be applied (not Linux, or no `systemd-run`) the call is refused rather than run unprotected, because a call that asks for a limit is relying on it; the server-wide setting, by contrast, is only logged. The kill message says which limit stopped the script. `blender_recipe_run` has no such argument (tool descriptions are part of what a client holds in context); run a long recipe in a server that has the environment limit set, and `render-frames` stops itself at `stop_above_mb`.
+With `transport="headless"`, `blender_python_exec`, `blender_python_exec_async` and
+`blender_recipe_run` accept `max_memory_mb` from 256 to 4,194,304 MB. Pass it next to `transport`,
+outside recipe `arguments`. The lower of this value and the server limit applies for that call.
+The bridge rejects a per-call cap because it shares a running Blender process. A headless request for
+a cap fails when the required Linux systemd support is unavailable.
+
+For a resumable sequence, `render-frames` can also check `memory_budget_mb` before starting and
+`stop_above_mb` between frames. These are recipe arguments. The preflight uses the requested
+resolution at 100% or the scene's current resolution percentage when no size is supplied.
 
 ## When Blender is lost
 

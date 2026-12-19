@@ -1,6 +1,7 @@
 """Tests for Blender execution behavior."""
 
 import os
+import sys
 import tempfile
 
 import pytest
@@ -340,3 +341,80 @@ class TestOutputBounding:
         last = runtime.handler.executor.last_execution
         assert last["request_id"] is not None
         assert last["duration_seconds"] is not None
+
+
+def test_script_helpers_use_the_same_policy_as_the_entry_point(handler, runtime, tmp_path):
+    root = tmp_path / "approved"
+    helpers = root / "_shared"
+    helpers.mkdir(parents=True)
+    entry, helper = root / "main.py", helpers / "common.py"
+    source = "# mcp:include _shared/common.py\n__result__ = answer()"
+    entry.write_text(source)
+    helper.write_text("def answer(): return 42")
+    runtime.settings.approved_script_roots = [str(root)]
+
+    def run():
+        return handler.handle("python.execute", {"script_path": str(entry)})
+
+    assert run()["result"] == 42
+    # Reading an inline string must never expand a path on the Blender host.
+    assert "NameError" in handler.handle("python.execute", {"code": source})["error"]
+    helper.unlink()
+    outside = tmp_path / "unapproved.py"
+    outside.write_text("def answer(): return 0")
+    helper.symlink_to(outside)
+    with pytest.raises(PermissionError, match="outside approved"):
+        run()
+    entry.write_text("# mcp:include ../unapproved.py\n")
+    with pytest.raises(ValueError, match="mcp:include"):
+        run()
+
+
+def test_source_limit_includes_the_shared_file(tmp_path, monkeypatch):
+    from addon import script_source
+
+    entry = tmp_path / "test.py"
+    entry.write_text("# mcp:include _shared/util.py\n")
+    (tmp_path / "_shared").mkdir()
+    (tmp_path / "_shared/util.py").write_text("a" * 24)
+    monkeypatch.setattr(script_source, "MAX_SOURCE_SIZE", 42)
+    with pytest.raises(ValueError, match="source size limit"):
+        script_source.read_script(entry)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "__result__ = [float('nan'), float('inf')]",
+        "class Bad:\n    def __repr__(self): raise ValueError('failure')\n__result__ = Bad()",
+        "__result__ = []\n__result__.append(__result__)",
+    ],
+)
+def test_unserializable_results_have_a_wire_safe_fallback(handler, code):
+    import json
+
+    outcome = handler.handle("python.execute", {"code": code})
+    assert outcome["error"] is None
+    assert isinstance(outcome["result"], str)
+    json.dumps(outcome, allow_nan=False)
+
+
+@pytest.mark.parametrize(
+    "code",
+    [
+        "import time\ntime.sleep(0.03)",
+        "import time\nclass Slow:\n    def __repr__(self):\n        time.sleep(0.03)\n        return 'late'\n"
+        "__result__ = Slow()",
+    ],
+)
+def test_timeout_at_end_of_blocking_call_restores_streams_and_trace(handler, code):
+    streams = sys.stdout, sys.stderr
+    trace = sys.gettrace()
+    try:
+        outcome = handler.handle("python.execute", {"code": code, "timeout_seconds": 0.01})
+        assert outcome["timed_out"] and outcome["result"] is None
+        assert (sys.stdout, sys.stderr) == streams
+        assert sys.gettrace() is trace
+    finally:
+        sys.stdout, sys.stderr = streams
+        sys.settrace(trace)

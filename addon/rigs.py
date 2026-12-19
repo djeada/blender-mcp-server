@@ -9,12 +9,14 @@ Rigs only create and remove their own tagged objects, in their own collection.
 
 from __future__ import annotations
 
+import json
 import math
-from typing import Any
+from pathlib import Path
 
 import bpy
 
 from . import capture, lighting
+from .models import RigLightParams
 from .placement import look_at_rotation
 from .protocol import BridgeError, MissingResourceError, UnsupportedError
 
@@ -23,39 +25,40 @@ from .protocol import BridgeError, MissingResourceError, UnsupportedError
 KEY_IRRADIANCE = 3.0
 MIN_RADIUS = 1e-6
 ON_EXISTING = ("error", "replace")
-RIG_TAG, ROLE_TAG = "mcp_rig", "mcp_rig_role"
+RIG_TAG, ROLE_TAG, NAME_TAG = "mcp_rig", "mcp_rig_role", "mcp_rig_light"
 CAMERA_COLLECTION = "MCP Cameras"
 SENSOR_WIDTH = 36.0
 
-# role: (azimuth from the camera toward its right, elevation, distance/R, size/R, strength relative to key, kelvin)
-RIGS: dict[str, dict[str, tuple[float, float, float, float, float, float]]] = {
-    "three_point": {
-        "key": (35, 35, 4.0, 1.5, 1.0, 5600),
-        "fill": (-45, 10, 4.0, 2.5, 0.35, 6500),
-        "rim": (160, 35, 4.0, 1.0, 0.8, 6500),
-    },
-    "studio_softbox": {
-        "key": (45, 25, 3.5, 3.0, 1.0, 5600),
-        "fill": (-60, 15, 3.5, 3.0, 0.6, 5600),
-        "top": (0, 80, 3.5, 3.0, 0.5, 5600),
-    },
-    "turntable": {
-        "front_right": (45, 30, 4.0, 2.5, 0.6, 6500),
-        "front_left": (-45, 30, 4.0, 2.5, 0.6, 6500),
-        "back_right": (135, 30, 4.0, 2.5, 0.6, 6500),
-        "back_left": (-135, 30, 4.0, 2.5, 0.6, 6500),
-    },
-    "portrait": {
-        "key": (40, 30, 4.0, 1.5, 1.0, 5200),
-        "fill": (-30, 5, 4.0, 3.0, 0.3, 6000),
-        "rim": (-140, 40, 4.0, 1.0, 0.6, 7000),
-    },
-    "low_key": {
-        "key": (75, 30, 4.0, 0.8, 1.0, 4500),
-        "fill": (-50, 10, 4.5, 2.0, 0.05, 7500),
-        "rim": (-150, 30, 4.0, 0.6, 0.9, 7500),
-    },
-}
+
+def _preset(name: str) -> dict:
+    """Named layouts are workflow data, also bundled with the standalone Blender extension."""
+    here = Path(__file__).resolve().parent
+    path = here / "lighting_rigs.json"
+    if not path.is_file():
+        # The wheel and the source checkout both use the workflow library directly.
+        package = here.parent if here.name == "_addon" else here.parent / "src" / "blender_mcp_server"
+        path = package / "knowledge" / path.name
+    presets: dict[str, dict] = json.loads(path.read_text(encoding="utf-8"))
+    if name not in presets:
+        raise ValueError(f"'rig' must be one of: {', '.join(presets)}")
+    return presets[name]
+
+
+def _layout(params: dict) -> dict:
+    name, layout = params.get("rig"), params.get("layout")
+    if (name is None) == (layout is None):
+        raise ValueError("Provide either a named 'rig' or a custom 'layout'")
+    roles = _preset(name) if name is not None else layout
+    if not isinstance(roles, dict) or not 1 <= len(roles) <= 16:
+        raise ValueError("A layout must have 1 to 16 lights")
+    validated = {}
+    for role, values in roles.items():
+        if not isinstance(role, str) or not role.strip() or len(role.encode()) > 22 or not role.isprintable():
+            raise ValueError("Light roles must be 1-22 printable bytes")
+        spec = RigLightParams.model_validate(values).model_dump()
+        lighting.temperature_to_color(spec["kelvin"])
+        validated[role] = spec
+    return validated
 
 
 # --- bounds -----------------------------------------------------------------------------
@@ -99,28 +102,28 @@ def extent(points: list) -> tuple[tuple, float, list, list]:
 # --- rig layout (pure geometry) ---------------------------------------------------------
 
 
-def plan(rig: str, center: tuple, radius: float, camera_azimuth: float, options: dict) -> list[dict]:
+def plan(roles: dict, center: tuple, radius: float, camera_azimuth: float, options: dict) -> list[dict]:
     """Where each light goes and how strong it is. `camera_azimuth` points from the subject to the camera."""
     ratios = options.get("ratios") or {}
     temperatures = options.get("temperatures") or {}
     colors = options.get("colors") or {}
     intensity = 2.0 ** options.get("exposure_stops", 0.0)
     lights = []
-    for role, (azimuth, elevation, distance, size, ratio, kelvin) in RIGS[rig].items():
-        angle = math.radians(camera_azimuth + azimuth + options.get("rotation", 0.0))
-        lift = math.radians(elevation)
-        reach = distance * radius * options.get("distance_scale", 1.0)
+    for role, spec in roles.items():
+        angle = math.radians(camera_azimuth + spec["azimuth"] + options.get("rotation", 0.0))
+        lift = math.radians(spec["elevation"])
+        reach = spec["distance"] * radius * options.get("distance_scale", 1.0)
         direction = (math.cos(lift) * math.cos(angle), math.cos(lift) * math.sin(angle), math.sin(lift))
-        strength = ratios.get(role, ratio)
+        strength = ratios.get(role, spec["ratio"])
         irradiance = KEY_IRRADIANCE * intensity * strength
-        color = colors.get(role) or lighting.temperature_to_color(temperatures.get(role, kelvin))
+        color = colors.get(role) or lighting.temperature_to_color(temperatures.get(role, spec["kelvin"]))
         lights.append(
             {
                 "role": role,
                 "location": [center[i] + direction[i] * reach for i in range(3)],
                 # A one-sided area light of power P gives about P / (pi d^2) on its axis.
                 "energy": irradiance * math.pi * reach**2,
-                "size": size * radius * options.get("size_scale", 1.0),
+                "size": spec["size"] * radius * options.get("size_scale", 1.0),
                 "ratio": strength,
                 "color": [float(channel) for channel in color[:3]],
                 "distance": reach,
@@ -129,30 +132,24 @@ def plan(rig: str, center: tuple, radius: float, camera_azimuth: float, options:
     return lights
 
 
-def _validate(params: dict) -> dict:
-    rig = params["rig"]
-    if rig not in RIGS:
-        raise ValueError(f"'rig' must be one of: {', '.join(RIGS)}")
-    roles = RIGS[rig]
-    options: dict[str, Any] = {
-        key: params[key] for key in ("rotation", "exposure_stops", "distance_scale", "size_scale") if key in params
-    }
+def _validate_overrides(params: dict, roles: dict) -> None:
     for key in ("ratios", "temperatures", "colors"):
-        values = params.get(key) or {}
-        if unknown := sorted(set(values) - set(roles)):
-            raise ValueError(f"'{key}' has unknown roles {', '.join(unknown)}; {rig} has: {', '.join(roles)}")
-        options[key] = values
-    for role, value in options["ratios"].items():
+        if unknown := sorted(set(params.get(key) or {}) - set(roles)):
+            raise ValueError(f"'{key}' has unknown roles {', '.join(unknown)}. Choose from {', '.join(roles)}")
+    ratios = params.get("ratios") or {}
+    temperatures = params.get("temperatures") or {}
+    colors = params.get("colors") or {}
+    for role, value in ratios.items():
         if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= 20:
             raise ValueError(f"Ratio for '{role}' must be a number from 0 to 20, relative to the key light")
-    if options["ratios"] and all(options["ratios"].get(role, spec[4]) == 0 for role, spec in roles.items()):
+    if all(ratios.get(role, spec["ratio"]) == 0 for role, spec in roles.items()):
         raise ValueError("At least one light needs a ratio above 0")
-    for role, value in options["temperatures"].items():
+    for role, value in temperatures.items():
         if type(value) not in (int, float) or not math.isfinite(value):
             raise ValueError(f"Temperature for '{role}' must be a number of kelvin")
         lighting.temperature_to_color(value)
-    for role, value in options["colors"].items():
-        if role in options["temperatures"]:
+    for role, value in colors.items():
+        if role in temperatures:
             raise ValueError(f"Give '{role}' a color or a temperature, not both")
         if not (
             isinstance(value, list)
@@ -160,7 +157,6 @@ def _validate(params: dict) -> dict:
             and all(type(item) in (int, float) and 0 <= item <= 1 for item in value)
         ):
             raise ValueError(f"Color for '{role}' must be three values from 0 to 1")
-    return options
 
 
 def _camera_azimuth(params: dict, center: tuple) -> tuple[float, str | None]:
@@ -178,7 +174,15 @@ def _camera_azimuth(params: dict, center: tuple) -> tuple[float, str | None]:
 
 
 def _rig_objects(name: str) -> list:
-    return sorted((obj for obj in bpy.data.objects if obj.get(RIG_TAG) == name), key=lambda item: item.name)
+    # Blender copies custom properties when a light is duplicated. Older rigs used the role as the label.
+    lights = (
+        obj
+        for obj in bpy.data.objects
+        if obj.type == "LIGHT"
+        and obj.get(RIG_TAG) == name
+        and obj.name == obj.get(NAME_TAG, f"{name} {obj.get(ROLE_TAG)}")
+    )
+    return sorted(lights, key=lambda item: item.name)
 
 
 def _remove_objects(objects: list) -> list[str]:
@@ -202,11 +206,13 @@ def _collection(name: str):
 
 
 def apply_rig(params: dict) -> dict:
-    options = _validate(params)
+    roles = _layout(params)
+    _validate_overrides(params, roles)
+    rig = params.get("rig") or "custom"
     on_existing = params.get("on_existing", "error")
     if on_existing not in ON_EXISTING:
         raise ValueError(f"'on_existing' must be one of: {', '.join(ON_EXISTING)}")
-    name = (params.get("name") or params["rig"]).strip()
+    name = (params.get("name") or rig).strip()
     if not name or len(name.encode()) > 40 or not name.isprintable():
         raise ValueError("'name' must be 1-40 printable bytes")
     previous = _rig_objects(name)
@@ -219,14 +225,12 @@ def apply_rig(params: dict) -> dict:
     target, points = target_bounds(params)
     center, radius, low, high = extent(points)
     azimuth, camera_name = _camera_azimuth(params, center)
-    planned = plan(params["rig"], center, radius, azimuth, options)
+    planned = [light for light in plan(roles, center, radius, azimuth, params) if light["ratio"]]
 
     created: list = []
     collection = _collection(f"MCP Rig {name}")
     try:
         for spec in planned:
-            if spec["ratio"] == 0:
-                continue
             label = f"{name} {spec['role']}"
             data = bpy.data.lights.new(label, type="AREA")
             obj = None
@@ -252,10 +256,11 @@ def apply_rig(params: dict) -> dict:
     # The old rig is removed only after the new one is complete.
     replaced = _remove_objects(previous)
     lights = []
-    for obj, spec in zip(created, [spec for spec in planned if spec["ratio"] != 0], strict=True):
+    for obj, spec in zip(created, planned, strict=True):
         obj[RIG_TAG] = name
         # While the old rig existed, Blender gave the new objects suffixed names.
         obj.name = obj.data.name = f"{name} {spec['role']}"
+        obj[NAME_TAG] = obj.name
         lights.append(
             {
                 "role": spec["role"],
@@ -278,7 +283,7 @@ def apply_rig(params: dict) -> dict:
         notes.append(f"{len(others)} other light(s) also affect the subject, such as {', '.join(sorted(others)[:3])}")
     notes.append("The world also lights the subject; check it with blender_lighting_inspect")
     return {
-        "rig": params["rig"],
+        "rig": rig,
         "name": name,
         "collection": collection.name,
         "target": target,

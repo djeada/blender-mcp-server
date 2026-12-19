@@ -1,3 +1,4 @@
+# mcp:include _shared/sprite_io.py
 """Turn rendered sprite frames into a pixel-art sprite atlas: a PNG and JSON metadata for a game engine.
 
 The frames come from the sprites.json that `sprite-render` writes. Each frame is reduced (nearest or box), its alpha is
@@ -41,14 +42,12 @@ Invalid input returns {"recipe_error": reason} and writes nothing.
 """
 
 import base64
-import contextlib
 import hashlib
 import json
 import math
 import os
 import re
 import struct
-import tempfile
 import zlib
 
 import numpy as np
@@ -59,7 +58,7 @@ except ImportError:  # the pixel work needs only numpy, so the script also runs 
     bpy = None
 
 OWNER = "sprite-atlas"
-VERSION = 1
+VERSION = 2
 FORMAT = "blender-mcp-sprite-atlas/1"
 SOURCE_FORMAT = "blender-mcp-sprites/1"
 MAX_MANIFESTS = 16
@@ -104,19 +103,6 @@ def to_hex(color):
 
 def from_hex(text):
     return tuple(int(text[index : index + 2], 16) for index in (1, 3, 5))
-
-
-def png_bytes(rgba):
-    """Encode an (h, w, 4) uint8 array as a PNG. The same array always gives the same bytes."""
-    height, width = rgba.shape[:2]
-    rows = np.concatenate([np.zeros((height, 1), dtype=np.uint8), rgba.reshape(height, width * 4)], axis=1)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    body = zlib.compress(rows.tobytes(), 9)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", body) + chunk(b"IEND", b"")
 
 
 def decode_png(data):
@@ -200,16 +186,7 @@ def read_rgba(path):
     if bpy is None:
         with open(path, "rb") as handle:
             return decode_png(handle.read())
-    image = bpy.data.images.load(path, check_existing=False)
-    try:
-        width, height = int(image.size[0]), int(image.size[1])
-        if width < 1 or height < 1 or image.channels != 4:
-            raise ValueError(f"{os.path.basename(path)} is not an RGBA picture")
-        flat = np.empty(width * height * 4, dtype=np.float32)
-        image.pixels.foreach_get(flat)
-        return np.rint(flat.reshape(height, width, 4)[::-1] * 255).astype(np.uint8)
-    finally:
-        bpy.data.images.remove(image)
+    return blender_rgba(bpy, path)
 
 
 def downscale_frame(rgba, factor, method):
@@ -460,40 +437,6 @@ def apng_bytes(frames, delays_ms, loops):
 # --- pixels: end
 
 
-def number(value, name, low, high):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ValueError(f"'{name}' must be a number")
-    if not low <= value <= high:
-        raise ValueError(f"'{name}' must be from {low} to {high}")
-    return float(value)
-
-
-def whole(value, name, low, high):
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-        raise ValueError(f"'{name}' must be a whole number from {low} to {high}")
-    return value
-
-
-def write_atomic(path, data):
-    """Write the bytes under a temporary name and rename, so a file that exists is whole."""
-    descriptor, temporary = tempfile.mkstemp(prefix=".part-", dir=os.path.dirname(path))
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)
-        os.replace(temporary, path)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temporary)
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
-
-
 def read_arguments(args):
     unknown = sorted(set(args) - KNOWN)
     if unknown:
@@ -512,7 +455,7 @@ def read_arguments(args):
     name = args.get("name", "atlas")
     if not isinstance(name, str) or not NAME.match(name):
         raise ValueError("'name' must be 1 to 64 letters, digits, '.', '_' or '-'")
-    wanted = {"manifests": manifests, "output_dir": os.path.abspath(output), "name": name}
+    wanted = {"manifests": manifests, "output_dir": checked_path(output), "name": name}
     wanted["downscale"] = whole(args.get("downscale", 1), "downscale", 1, 16)
     wanted["resample"] = args.get("resample", "box")
     if wanted["resample"] not in ("nearest", "box"):
@@ -611,6 +554,7 @@ def load_manifests(paths):
     """The frames of every manifest as dicts in atlas order, and the problems found in the sources."""
     frames, clips, seen, pixels = [], [], set(), 0
     for path in paths:
+        path = checked_path(path)
         try:
             with open(path, encoding="utf-8") as handle:
                 data = json.load(handle)
@@ -631,7 +575,10 @@ def load_manifests(paths):
         if pixels > MAX_PIXELS:
             raise ValueError(f"The frames hold over {MAX_PIXELS} pixels together; make the atlas from fewer clips")
         for record in sorted(data["frames"], key=lambda item: (item["direction_index"], item["index"])):
-            full = os.path.join(folder, record["file"])
+            filename = record["file"]
+            if not isinstance(filename, str) or not filename or os.path.basename(filename) != filename:
+                raise ValueError(f"Frame filenames in {path} must be relative to the manifest folder")
+            full = checked_path(os.path.join(folder, filename))
             if not os.path.isfile(full):
                 raise ValueError(f"{record['file']} listed in {path} is missing")
             if record.get("sha256") and sha256_file(full) != record["sha256"]:
@@ -869,6 +816,11 @@ def sprite_atlas(args):
     frames, clips, atlas, palette, cell, checks = make_atlas(wanted)
     image_path = os.path.join(wanted["output_dir"], f"{wanted['name']}.png")
     data_path = os.path.join(wanted["output_dir"], f"{wanted['name']}.json")
+    preview = wanted.get("preview") or {}
+    check_outputs(
+        [image_path, data_path, preview.get("path"), preview.get("animation")],
+        [*wanted["manifests"], *(frame["path"] for frame in frames)],
+    )
     picture = png_bytes(atlas)
     document = metadata(wanted, frames, clips, atlas, palette, cell, checks)
     movie = None
@@ -953,5 +905,5 @@ def build_animation(spec, atlas, document):
 
 try:
     __result__ = sprite_atlas(globals().get("args", {}))
-except ValueError as error:
+except (ValueError, PermissionError) as error:
     __result__ = {"recipe_error": str(error)}

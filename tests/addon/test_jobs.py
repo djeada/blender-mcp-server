@@ -42,7 +42,7 @@ class TestJobLifecycle:
         result = handler.handle("python.execute_async", {"code": "pass"})
         job_id = result["job_id"]
         with runtime.handler.jobs._lock:
-            runtime.handler.jobs._jobs[job_id]["status"] = "running"
+            runtime.handler.jobs._jobs[job_id].started_at = 1.0
 
         cancel_result = handler.handle("job.cancel", {"job_id": job_id})
 
@@ -126,3 +126,37 @@ class TestExecutionControl:
         status = handler.handle("job.status", {"job_id": job_id})
         assert status["status"] == "cancelled"
         assert status["cancellation_requested"] is True
+
+
+def test_completed_job_cancellation_is_a_no_op(handler):
+    job_id = handler.handle("python.execute_async", {"code": "__result__ = 7"})["job_id"]
+    handler.jobs._execute_job(job_id)
+    before = handler.jobs.get_status(job_id)
+    assert handler.jobs.cancel(job_id)["status"] == "succeeded"
+    assert handler.jobs.get_status(job_id) == before
+    assert before["cancellation_requested"] is False
+
+
+def test_setup_failure_finishes_the_job_and_releases_capacity(handler, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("private setup failure")
+
+    job_id = handler.handle("python.execute_async", {"code": "pass"})["job_id"]
+    with monkeypatch.context() as patch:
+        patch.setattr(handler.executor, "make_namespace", fail)
+        handler.jobs._execute_job(job_id)
+    report = handler.jobs.get_status(job_id)
+    assert report["status"] == "failed" and report["completed_at"]
+    assert report["error_details"]["code"] == "command_failed"
+    assert "private" not in str(report) + str(handler.executor.last_execution)
+    assert handler.executor.last_execution["status"] == "failed"
+    assert handler.handle("python.execute_async", {"code": "pass"})["job_id"]
+
+
+def test_live_job_timeout_flags_match_headless(handler):
+    job_id = handler.handle("python.execute_async", {"code": "while True:\n    pass", "timeout_seconds": 0.01})[
+        "job_id"
+    ]
+    handler.jobs._execute_job(job_id)
+    status = handler.jobs.get_status(job_id)
+    assert status["status"] == "failed" and status["timed_out"] and not status["cancelled"]

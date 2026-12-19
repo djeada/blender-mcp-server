@@ -1,3 +1,4 @@
+# mcp:include _shared/sprite_io.py
 """Render a rigged character or prop into transparent sprite frames from 1, 4 or 8 directions.
 
 Every frame uses one orthographic camera with a fixed scale (pixels per world unit), a fixed canvas and a fixed ground
@@ -48,22 +49,19 @@ both. Invalid input returns {"recipe_error": reason} and renders nothing.
 
 import base64
 import contextlib
-import hashlib
 import json
 import math
 import os
 import re
-import struct
 import tempfile
 import time
-import zlib
 
 import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
 OWNER = "sprite-render"
-VERSION = 1
+VERSION = 2
 FORMAT = "blender-mcp-sprites/1"
 MANIFEST = "sprites.json"
 MAX_FRAMES = 2048  # frames in one call: directions times sampled frames
@@ -118,20 +116,6 @@ KNOWN = {
 }
 
 
-def number(value, name, low, high):
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        raise ValueError(f"'{name}' must be a number")
-    if not low <= value <= high:
-        raise ValueError(f"'{name}' must be from {low} to {high}")
-    return float(value)
-
-
-def whole(value, name, low, high):
-    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
-        raise ValueError(f"'{name}' must be a whole number from {low} to {high}")
-    return value
-
-
 def pair(value, name, low, high, integer=False):
     if not isinstance(value, (list, tuple)) or len(value) != 2:
         raise ValueError(f"'{name}' must be two numbers")
@@ -143,59 +127,6 @@ def label(value, name):
     if not isinstance(value, str) or not NAME.match(value):
         raise ValueError(f"'{name}' must be 1 to 64 letters, digits, '.', '_' or '-', starting with a letter or digit")
     return value
-
-
-# --- png: begin
-
-
-def png_bytes(rgba):
-    """Encode an (h, w, 4) uint8 array as a PNG. The same array always gives the same bytes."""
-    height, width = rgba.shape[:2]
-    rows = np.concatenate([np.zeros((height, 1), dtype=np.uint8), rgba.reshape(height, width * 4)], axis=1)
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
-    body = zlib.compress(rows.tobytes(), 9)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", body) + chunk(b"IEND", b"")
-
-
-def write_atomic(path, data):
-    """Write the bytes under a temporary name and rename, so a file that exists is whole."""
-    descriptor, temporary = tempfile.mkstemp(prefix=".part-", dir=os.path.dirname(path))
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            handle.write(data)
-        os.replace(temporary, path)
-    finally:
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temporary)
-
-
-def read_rgba(path):
-    """An 8-bit RGBA picture as an (h, w, 4) uint8 array, top row first, exactly as stored."""
-    image = bpy.data.images.load(path, check_existing=False)
-    try:
-        width, height = int(image.size[0]), int(image.size[1])
-        if width < 1 or height < 1 or image.channels != 4:
-            raise ValueError(f"{os.path.basename(path)} is not an RGBA picture Blender can read")
-        flat = np.empty(width * height * 4, dtype=np.float32)
-        image.pixels.foreach_get(flat)
-        return np.rint(flat.reshape(height, width, 4)[::-1] * 255).astype(np.uint8)
-    finally:
-        bpy.data.images.remove(image)
-
-
-# --- png: end
-
-
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(block)
-    return digest.hexdigest()
 
 
 class Scope:
@@ -231,7 +162,7 @@ def read_arguments(args):
         raise ValueError("'output_dir' must be an absolute folder path")
     if os.path.exists(output) and not os.path.isdir(output):
         raise ValueError(f"'output_dir' exists and is not a folder: {output}")
-    wanted = {"subject": subject, "output_dir": os.path.abspath(output)}
+    wanted = {"subject": subject, "output_dir": checked_path(output)}
     wanted["name"] = label(args["name"], "name") if args.get("name") is not None else None
     wanted["action"] = args.get("action")
     if wanted["action"] is not None and not isinstance(wanted["action"], str):
@@ -603,7 +534,7 @@ def contact_sheet(files, directions, order, anchor, columns, size):
     sheet = np.zeros((len(directions) * cell_h, len(picks) * cell_w, 3), dtype=np.uint8)
     for row, direction in enumerate(directions):
         for column, pick in enumerate(picks):
-            frame = read_rgba(files[(direction, order[pick])])[::step, ::step]
+            frame = blender_rgba(bpy, files[(direction, order[pick])])[::step, ::step]
             h, w = frame.shape[:2]
             back = checker(cell_h, cell_w)
             alpha = (frame[..., 3:4].astype(np.float32)) / 255.0
@@ -654,6 +585,9 @@ def sprite_render(args):
         for direction in directions
         for frame in frames
     }
+    preview = wanted.get("preview") or {}
+    check_outputs([*files.values(), os.path.join(output, MANIFEST), preview.get("path")])
+    mcp_check_render(width, height, 100, frames=total)
     existing = [os.path.basename(path) for path in files.values() if os.path.exists(path)]
     if existing and wanted["on_exists"] == "error":
         raise ValueError(
@@ -667,7 +601,7 @@ def sprite_render(args):
     progress, cancel = args.get("_progress_file"), args.get("_cancel_file")
     scope, created = Scope(), []
     made_animation_data = False
-    frame_before = scene.frame_current
+    frame_before, subframe = scene.frame_current, scene.frame_subframe
     began = time.monotonic()
     notes = [shared] if shared else []
     stopped = None
@@ -729,7 +663,7 @@ def sprite_render(args):
                     stopped = "cancelled"
                     break
                 if wanted["on_exists"] == "skip" and os.path.exists(path):
-                    picture = read_rgba(path)
+                    picture = blender_rgba(bpy, path)
                     if picture.shape[:2] != (height, width):
                         raise ValueError(f"{os.path.basename(path)} exists with another size; use on_exists replace")
                     skipped += 1
@@ -744,11 +678,12 @@ def sprite_render(args):
                         camera.matrix_world = placed
                         if aim:
                             aim(rotation)
-                    bpy.ops.render.render(write_still=False)
-                    temporary = path + ".render"
+                    mcp_render_image()
+                    descriptor, temporary = tempfile.mkstemp(prefix=".sprite-", suffix=".png", dir=output)
+                    os.close(descriptor)
                     try:
                         bpy.data.images["Render Result"].save_render(temporary, scene=scene)
-                        picture = read_rgba(temporary)
+                        picture = blender_rgba(bpy, temporary)
                     finally:
                         with contextlib.suppress(FileNotFoundError):
                             os.unlink(temporary)
@@ -763,8 +698,8 @@ def sprite_render(args):
             if stopped:
                 break
     finally:
-        scene.frame_set(frame_before)
         scope.undo()
+        scene.frame_set(frame_before, subframe=subframe)
         remove_created(created)
         if made_animation_data:
             with contextlib.suppress(Exception):
@@ -900,5 +835,5 @@ def sheet_preview(wanted, run):
 
 try:
     __result__ = sprite_render(globals().get("args", {}))
-except ValueError as error:
+except (ValueError, PermissionError) as error:
     __result__ = {"recipe_error": str(error)}

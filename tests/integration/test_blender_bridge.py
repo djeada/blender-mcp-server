@@ -17,17 +17,18 @@ import sys
 import time
 import zlib
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from blender_mcp_server import server
+from blender_mcp_server.app import get_connection
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor
 from blender_mcp_server.recipes import catalog, get_recipe
 from blender_mcp_server.shared import protocol
+from tests.tool_context import tool_context
 
 BLENDER = os.environ.get("BLENDER_BIN", "blender")
 EXAMPLE_LIBRARY = Path(__file__).resolve().parents[2] / "examples" / "library"
@@ -89,8 +90,7 @@ def call(bridge, monkeypatch):
     monkeypatch.delenv("BLENDER_MCP_TOKEN", raising=False)
     monkeypatch.setenv("BLENDER_MCP_TOKEN_FILE", str(bridge["token_file"]))
     conn = BlenderConnection(port=bridge["port"])
-    ctx = MagicMock()
-    ctx.request_context.lifespan_context = conn
+    ctx = tool_context(conn)
 
     loop = asyncio.new_event_loop()
 
@@ -561,8 +561,8 @@ scene.view_settings.exposure = 0.0
 
 
 def test_a_recipe_runs_headless(call, headless_policy):
-    context = MagicMock()
-    context.request_context.lifespan_context.policy = headless_policy
+    context = tool_context()
+    get_connection(context).policy = headless_policy
     outcome = asyncio.run(
         server.recipe_run(context, "create-tree", {"seed": 3}, transport="headless", timeout_seconds=120)
     )
@@ -826,8 +826,7 @@ def test_view_capture_returns_images_and_leaves_the_project_unchanged(bridge, ca
 
     loop = asyncio.new_event_loop()
     connection = BlenderConnection(port=bridge["port"])
-    context = MagicMock()
-    context.request_context.lifespan_context = connection
+    context = tool_context(connection)
 
     def capture(**arguments):
         blocks = loop.run_until_complete(server.view_capture(context, resolution=96, **arguments))
@@ -898,8 +897,7 @@ def test_view_capture_frames_a_region_and_overlays_a_reference(bridge, call):
     def capture(**arguments):
         loop = asyncio.new_event_loop()
         connection = BlenderConnection(port=bridge["port"])
-        context = MagicMock()
-        context.request_context.lifespan_context = connection
+        context = tool_context(connection)
         try:
             blocks = loop.run_until_complete(server.view_capture(context, **arguments))
         finally:
@@ -1136,8 +1134,7 @@ def test_world_orientation_sky_and_preview_renders(call, bridge):
     def preview_center():
         loop = asyncio.new_event_loop()
         connection = BlenderConnection(port=bridge["port"])
-        context = MagicMock()
-        context.request_context.lifespan_context = connection
+        context = tool_context(connection)
         try:
             blocks = loop.run_until_complete(server.view_capture(context, **ball))
         finally:
@@ -1719,8 +1716,7 @@ def test_shader_graphs_are_inspected_and_patched_all_or_nothing(call, bridge):
     call("material_assign", object="ITGraphBall", material="ITGraph")
     loop = asyncio.new_event_loop()
     connection = BlenderConnection(port=bridge["port"])
-    context = MagicMock()
-    context.request_context.lifespan_context = connection
+    context = tool_context(connection)
     try:
         blocks = loop.run_until_complete(
             server.view_capture(context, object="ITGraphBall", mode="material", resolution=64, views=["front"])
@@ -1943,8 +1939,7 @@ tree.nodes.new('ShaderNodeTexNoise').name = 'leftover'
         before = python(_MATERIAL_SNAPSHOT)
         loop = asyncio.new_event_loop()
         connection = BlenderConnection(port=bridge["port"])
-        context = MagicMock()
-        context.request_context.lifespan_context = connection
+        context = tool_context(connection)
         try:
             for shape in ("sphere", "plane", "cube"):
                 blocks = loop.run_until_complete(
@@ -2085,7 +2080,8 @@ def test_lighting_rigs_keep_exposure_across_scales_and_leave_other_objects_alone
         )
         assert built["error"] is None, built
         camera = f"ITRigCam_{label}"
-        call("camera_frame", camera=camera, object=name, azimuth=20, elevation=10, lens=85)
+        # The isolated scene renders a square regardless of the open project's aspect ratio.
+        call("camera_frame", camera=camera, object=name, azimuth=20, elevation=10, lens=85, aspect=1.0)
         rig = call("lighting_rig_apply", rig="three_point", object=name, name=f"IT{label}", camera=camera)
         assert rig["camera"] == camera and len(rig["lights"]) == 3
         assert rig["subject_radius"] == pytest.approx(radius * 3**0.5, rel=0.02)
@@ -2152,8 +2148,7 @@ def test_world_lighting_preview_of_a_scene_without_a_world_is_unlit(call, bridge
     _python(call, "bpy.app.driver_namespace['it_world'] = bpy.context.scene.world\nbpy.context.scene.world = None")
     loop = asyncio.new_event_loop()
     connection = BlenderConnection(port=bridge["port"])
-    context = MagicMock()
-    context.request_context.lifespan_context = connection
+    context = tool_context(connection)
     try:
         blocks = loop.run_until_complete(
             server.view_capture(
@@ -2457,8 +2452,7 @@ def test_capture_statistics_and_variants_leave_the_scene_unchanged(call, bridge)
     ]
     loop = asyncio.new_event_loop()
     connection = BlenderConnection(port=bridge["port"])
-    context = MagicMock()
-    context.request_context.lifespan_context = connection
+    context = tool_context(connection)
     try:
         blocks = loop.run_until_complete(
             server.view_capture(
@@ -2482,3 +2476,39 @@ def test_capture_statistics_and_variants_leave_the_scene_unchanged(call, bridge)
     assert dim < bright
     assert all(0 < view["statistics"]["subject_coverage"] < 1 for view in report["views"])
     assert _python(call, _LIGHT_STATE) == before
+
+
+def test_custom_light_layout_fits_the_subject_and_cleans_up(call):
+    call("object_create", name="ITLayoutTarget", mesh_type="CUBE", size=2.0)
+    try:
+        made = call(
+            "lighting_rig_apply",
+            name="ITLayout",
+            object="ITLayoutTarget",
+            layout={
+                "window": {"azimuth": -30, "elevation": 45, "distance": 3, "size": 2},
+                "bounce": {"azimuth": 60, "elevation": -20, "ratio": 0.3},
+            },
+            ratios={"bounce": 0.2},
+        )
+        lights = {item["role"]: item for item in made["lights"]}
+        assert set(lights) == {"window", "bounce"}
+        assert lights["window"]["distance"] == pytest.approx(made["subject_radius"] * 3, abs=1e-5)
+        assert lights["bounce"]["strength_ratio"] == 0.2
+        # A manual duplicate inherits the rig's custom properties. It belongs to the artist.
+        _python(
+            call,
+            "copy = bpy.data.objects['ITLayout window'].copy()\n"
+            "copy.name = 'ITManualLight'\n"
+            "bpy.data.collections['MCP Rig ITLayout'].objects.link(copy)",
+        )
+        removed = call("lighting_rig_remove", name=made["name"])
+        assert sorted(removed["removed"]) == ["ITLayout bounce", "ITLayout window"]
+        assert removed["kept_in_collection"] == ["ITManualLight"]
+    finally:
+        _python(
+            call,
+            "if lamp := bpy.data.objects.get('ITManualLight'): bpy.data.objects.remove(lamp, do_unlink=True)\n"
+            "if group := bpy.data.collections.get('MCP Rig ITLayout'): bpy.data.collections.remove(group)",
+        )
+        call("object_delete", name="ITLayoutTarget")

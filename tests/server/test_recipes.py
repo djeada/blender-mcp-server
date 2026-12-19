@@ -3,21 +3,23 @@
 import json
 import re
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from jsonschema import Draft202012Validator
 
+from blender_mcp_server.app import get_connection
 from blender_mcp_server.recipes import ASSETS, MANIFEST, RECIPE_PATH, catalog, get_recipe
 from blender_mcp_server.shared import policy, protocol
 from blender_mcp_server.tools.recipes import recipe_get, recipe_run, recipe_search, search_recipes
+from tests.tool_context import tool_context
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def _context(configured=None, outcome=None):
-    ctx = MagicMock()
-    connection = ctx.request_context.lifespan_context
+    ctx = tool_context()
+    connection = get_connection(ctx)
     connection.policy = configured or policy.Policy()
     connection.send_command = AsyncMock(
         return_value=outcome or {"result": {"ok": True}, "stdout": "", "stderr": "", "error": None}
@@ -57,11 +59,11 @@ def test_the_wheel_packages_exactly_the_catalog():
     tomllib = pytest.importorskip("tomllib")  # Python 3.11+
     config = tomllib.loads((ROOT / "pyproject.toml").read_text())
     packaged = {
-        Path(path).name
+        str(Path(path).relative_to("examples/library"))
         for path in config["tool"]["hatch"]["build"]["targets"]["wheel"]["only-include"]
         if path.startswith("examples/")
     }
-    assert packaged == {recipe.file for recipe in catalog().values()}
+    assert packaged == {recipe.file for recipe in catalog().values()} | {"_shared/landscape.py", "_shared/sprite_io.py"}
     assert "COPY examples/library/" in (ROOT / "Dockerfile").read_text()
 
 
@@ -200,11 +202,10 @@ async def test_disabled_execution_is_refused(configured, transport):
 
     from blender_mcp_server.connection import BlenderConnection
 
-    ctx = MagicMock()
     connection = BlenderConnection(
         configured_policy=replace(configured, transports=("bridge",) if transport == "bridge" else ("headless",))
     )
-    ctx.request_context.lifespan_context = connection
+    ctx = tool_context(connection)
     with pytest.raises(PermissionError):
         await recipe_run(ctx, "create-mesh", transport=transport)
     assert connection._writer is None
@@ -354,3 +355,13 @@ def test_the_new_recipe_families_are_documented():
     for recipe in catalog().values():
         if recipe.category == "asset":
             assert f"`{recipe.id}`" in assets_page, recipe.id
+
+
+@pytest.mark.asyncio
+async def test_progress_support_is_explicit_in_recipe_cards():
+    ctx, _ = _context()
+    expected = {"render-frames", "sprite-render"}
+    assert {item.id for item in catalog().values() if item.reports_progress} == expected
+    for recipe_id in (*expected, "animation-clips"):
+        card = await recipe_get(ctx, recipe_id)
+        assert card.get("reports_progress", False) == (recipe_id in expected)

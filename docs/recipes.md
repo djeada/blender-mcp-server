@@ -54,6 +54,19 @@ To let a client run recipes but not arbitrary scripts through this server, use `
 
 Your own scripts are unaffected: run them with `blender_python_exec` and `script_path` as before.
 
+## Sharing code across scripts
+
+A first line such as `# mcp:include _shared/landscape.py` prepends one helper from the
+script's sibling `_shared` folder. List the helper under the wheel's `only-include` entries.
+File-based execution checks both paths against approved roots. Inline execution receives the
+assembled source from the catalog. A directive in arbitrary inline code never opens a file.
+The combined source has the same size limit as a single script, and its hash covers the helper.
+Install matching server and add-on versions when updating this library.
+
+Use `mcp_output_path(path, create_dirs=False)` to validate all user-selected paths before creating
+files. A background recipe that writes progress records and observes cancellation declares
+`"reports_progress": true` in the manifest. See [Python execution](tools.md#python-execution).
+
 ## Add a recipe
 
 Add a reviewed script to `examples/library/` that reads `args` and sets `__result__`. Blender hides the messages of exceptions raised by scripts. To explain a rejected request, check everything before changing the scene and set `__result__ = {"recipe_error": reason}`. Then add an entry to `src/blender_mcp_server/recipes.json` and list the script under `only-include` in `pyproject.toml`; the script is not copied anywhere else. A recipe that writes files must pass every path through `mcp_output_path(path, extensions)`, which applies the configured output roots and creates folders, as `bake-maps` and `paint-mask` do; leave out scripts that write anywhere else. Tests validate the manifest and packaging, and the integration suite must run every recipe and check its result against `output_schema`. Increase the recipe's `version` when its arguments, result or behaviour change.

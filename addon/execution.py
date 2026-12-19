@@ -12,11 +12,15 @@ import time
 import traceback
 import uuid
 from contextlib import redirect_stderr, redirect_stdout
+from functools import partial
 from typing import TYPE_CHECKING, Any
 
 import bpy
 
 from .objects import create_primitive_mesh_object
+from .rendering import check_render_budget, render_image, render_preflight
+from .resources import process_memory
+from .script_source import read_script
 
 if TYPE_CHECKING:
     import threading
@@ -102,10 +106,15 @@ def safe_json(value: Any) -> Any:
     if value is None:
         return None
     try:
-        json.dumps(value)
+        json.dumps(value, allow_nan=False)
         return value
-    except (TypeError, ValueError):
-        return repr(value)
+    except (TypeError, ValueError, RecursionError):
+        try:
+            return truncate(repr(value), MAX_OUTPUT_SIZE)
+        except (ScriptExecutionTimeout, ScriptExecutionCancelled):
+            raise
+        except BaseException:  # A script-defined __repr__ can fail, including with SystemExit.
+            return "<unrepresentable result>"
 
 
 def script_line(exc: BaseException) -> int | None:
@@ -162,18 +171,15 @@ class ScriptExecutor:
                     "Use script_path instead."
                 )
             return code, "inline"
-        validated = self.policy.validate_script_path(str(script_path))
-        with open(validated, encoding="utf-8") as handle:
-            code = handle.read(16 * 1024 * 1024 + 1)
-        if len(code) > 16 * 1024 * 1024:
-            raise ValueError("Script file exceeds the source size limit")
-        return code, "file"
+        return read_script(str(script_path), validate=self.policy.validate_script_path), "file"
 
-    def output_path(self, filepath: str, extensions: tuple[str, ...] | list[str] = ()) -> str:
+    def output_path(
+        self, filepath: str, extensions: tuple[str, ...] | list[str] = (), *, create_dirs: bool = True
+    ) -> str:
         """Let scripts write files only where render and export tools may: resolve, check and create the folder."""
         if not isinstance(filepath, str) or not filepath:
             raise ValueError("The output path must be a non-empty string")
-        return self.policy.prepare_output_path(filepath, tuple(extensions))
+        return self.policy.prepare_output_path(filepath, tuple(extensions), create_dirs=create_dirs)
 
     def make_namespace(self, args: dict, cancel_event: threading.Event | None = None) -> dict:
         """Build the execution namespace for exec()."""
@@ -184,6 +190,10 @@ class ScriptExecutor:
             "math": math,
             "mathutils": mathutils,
             "mcp_create_mesh": create_primitive_mesh_object,
+            "mcp_process_memory": process_memory,
+            "mcp_check_render": partial(check_render_budget, policy=self.policy),
+            "mcp_render_preflight": partial(render_preflight, policy=self.policy),
+            "mcp_render_image": partial(render_image, policy=self.policy),
             "mcp_output_path": self.output_path,
             "args": args or {},
             "__result__": None,
@@ -208,23 +218,27 @@ class ScriptExecutor:
         previous_trace = sys.gettrace()
 
         def trace_calls(frame, event, arg):
-            if event == "line":
+            if event == "line" or (event == "return" and frame.f_code.co_filename == SCRIPT_NAME):
                 if cancel_event is not None and cancel_event.is_set():
                     raise ScriptExecutionCancelled("Execution cancelled")
                 if timeout_seconds > 0 and (time.monotonic() - start) > timeout_seconds:
                     raise ScriptExecutionTimeout(f"Execution exceeded timeout of {timeout_seconds:.3f}s")
             return trace_calls
 
-        sys.settrace(trace_calls)
         try:
             with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
-                exec(compile(code, SCRIPT_NAME, "exec"), namespace)
+                try:
+                    sys.settrace(trace_calls)
+                    exec(compile(code, SCRIPT_NAME, "exec"), namespace)
+                    result = safe_json(namespace.get("__result__"))
+                finally:
+                    # A timeout during a redirector's __exit__ would leave Blender's streams redirected.
+                    sys.settrace(previous_trace)
         except BaseException as exc:  # Includes SystemExit/KeyboardInterrupt, which must not reach Blender
             elapsed = time.monotonic() - start
             if isinstance(exc, (ScriptExecutionTimeout, ScriptExecutionCancelled)):
                 error_str = summary = str(exc)
             else:
-                sys.settrace(previous_trace)  # formatting the message must not hit the timeout again
                 error_str, summary = describe_failure(exc)
             logger.warning("Script execution failed [%s] after %.3fs", request_id or "?", elapsed)
             return {
@@ -237,8 +251,6 @@ class ScriptExecutor:
                 "timed_out": isinstance(exc, ScriptExecutionTimeout),
                 "cancelled": isinstance(exc, ScriptExecutionCancelled),
             }
-        finally:
-            sys.settrace(previous_trace)
 
         elapsed = time.monotonic() - start
         logger.info(
@@ -247,7 +259,7 @@ class ScriptExecutor:
             elapsed,
         )
         return {
-            "result": safe_json(namespace.get("__result__")),
+            "result": result,
             "stdout": stdout_buf.getvalue(),
             "stderr": stderr_buf.getvalue(),
             "error": None,
@@ -272,13 +284,16 @@ class ScriptExecutor:
 
         namespace = self.make_namespace(args)
         result = self.run_code(code, namespace, timeout_seconds, request_id, cancel_event=None)
-        summary = result.pop("error_summary", None)
+        self.remember(request_id, source_label, "error" if result.get("error") else "ok", result)
+        return result
 
+    def remember(self, request_id: str, source: str, status: str, outcome: dict, elapsed: float | None = None) -> None:
+        """Keep only the redacted summary for the Blender panel and status command."""
+        summary = outcome.pop("error_summary", None)
         self.last_execution = {
             "request_id": request_id,
-            "source": source_label,
-            "status": "error" if result.get("error") else "ok",
-            "duration_seconds": result.get("duration_seconds"),
+            "source": source,
+            "status": status,
+            "duration_seconds": round(elapsed, 4) if elapsed is not None else outcome.get("duration_seconds"),
             "error_summary": truncate(summary, 200) if summary else None,
         }
-        return result

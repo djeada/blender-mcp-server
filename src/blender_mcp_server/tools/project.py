@@ -3,17 +3,14 @@
 from mcp.server.fastmcp import Context
 
 from blender_mcp_server import journal
-from blender_mcp_server.app import Transport, bridge_result, get_connection, headless_executor, mcp
+from blender_mcp_server.app import Transport, bridge_result, command_result, get_session, mcp
 
 
 @mcp.tool(
     name="blender_project_get_info", description="Inspect the active or explicitly supplied headless .blend project."
 )
 async def project_get_info(ctx: Context, transport: Transport = "bridge", blend_file: str | None = None) -> dict:
-    if transport == "headless":
-        executor = await headless_executor(ctx, "project.get_info")
-        return {"result": await executor.execute_command("project.get_info", {}, blend_file=blend_file)}
-    return {"result": await bridge_result(ctx, "project.get_info")}
+    return {"result": await command_result(ctx, "project.get_info", {}, transport=transport, blend_file=blend_file)}
 
 
 @mcp.tool(
@@ -28,12 +25,10 @@ async def project_save(
     blend_file: str | None = None,
 ) -> dict:
     params = {"filepath": filepath, "overwrite": overwrite}
-    if transport == "headless":
-        executor = await headless_executor(ctx, "project.save")
-        return {"result": await executor.execute_command("project.save", params, blend_file=blend_file)}
-    result = await bridge_result(ctx, "project.save", **params)
-    # The first save is what lets entries made while the project was unsaved join its journal.
-    await journal.record(get_connection(ctx), journal.project_entry("save", result.get("filepath")))
+    result = await command_result(ctx, "project.save", params, transport=transport, blend_file=blend_file)
+    if transport == "bridge":
+        # The first save brings along the entries made while the project was unsaved.
+        await get_session(ctx).recorder.record(journal.project_entry("save", result.get("filepath")))
     return {"result": result}
 
 
@@ -41,9 +36,7 @@ async def project_save(
 async def project_open(ctx: Context, filepath: str, discard_changes: bool = False) -> dict:
     result = await bridge_result(ctx, "project.open", filepath=filepath, discard_changes=discard_changes)
     # Entries made before are about another scene; this project's own journal carries on.
-    await journal.record(
-        get_connection(ctx), journal.project_entry("open", result.get("filepath")), forget_unsaved=True
-    )
+    await get_session(ctx).recorder.record(journal.project_entry("open", result.get("filepath")), forget_unsaved=True)
     return {"result": result}
 
 

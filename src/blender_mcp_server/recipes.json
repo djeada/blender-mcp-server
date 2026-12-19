@@ -7182,7 +7182,7 @@
           "seed": 3
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -7350,7 +7350,7 @@
           "texture_scale": 4
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -7626,7 +7626,7 @@
           "seed": 4
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -7797,7 +7797,7 @@
           }
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -7984,7 +7984,7 @@
           "seed": 2
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -8154,7 +8154,7 @@
           "seed": 1
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -8587,7 +8587,7 @@
           "seed": 2
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -8730,7 +8730,7 @@
           ]
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -9043,6 +9043,7 @@
     },
     {
       "id": "render-frames",
+      "reports_progress": true,
       "file": "render_frames.py",
       "category": "rendering",
       "title": "Render frames safely",
@@ -9203,7 +9204,7 @@
           "memory_budget_mb": 8000
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -9544,11 +9545,12 @@
           }
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
       "id": "sprite-render",
+      "reports_progress": true,
       "file": "sprite_render.py",
       "category": "sprites",
       "title": "Render directional sprite frames",
@@ -9837,7 +9839,7 @@
           "notes": {}
         }
       },
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -10111,7 +10113,7 @@
           "notes": {}
         }
       },
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -10307,7 +10309,7 @@
           "notes": {}
         }
       },
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {

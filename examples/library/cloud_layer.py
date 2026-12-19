@@ -1,3 +1,4 @@
+# mcp:include _shared/landscape.py
 """Make a bounded layer of clouds: a volume in a finite box, or a cheap alpha sheet.
 
 Both modes use one density model: seeded noise cut at a threshold that sets how much of the layer is cloud, a vertical
@@ -42,156 +43,12 @@ Invalid input returns {"recipe_error": reason} and changes nothing.
 
 import array
 import contextlib
-import hashlib
-import json
-import math
 import os
 import shutil
 import tempfile
 import time
 
 import bpy
-
-OWNER = "mcp_recipe"  # custom property on what a recipe makes: {recipe, run, sig}
-UNSTABLE = {"location", "width", "height", "dimensions", "select", "hide", "show_options", "show_preview"}
-UNSTABLE |= {"show_texture", "width_hidden", "show_expanded", "is_active", "is_override_data", "color_ramp"}
-
-
-def run_hash(params):
-    """Same arguments, same hash. on_exists says what to do with old output; it is not part of what is built."""
-    spec = {key: value for key, value in params.items() if key != "on_exists"}
-    return hashlib.sha1(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()[:12]
-
-
-def read_on_exists(params, allowed=("error", "replace")):
-    mode = params.get("on_exists", "error")
-    if mode not in allowed:
-        raise ValueError(f"on_exists must be one of {', '.join(allowed)}")
-    return mode
-
-
-def plain(value):
-    if isinstance(value, float):
-        return round(value, 5)
-    if isinstance(value, (bool, int, str)):
-        return value
-    try:
-        items = [plain(entry) for entry in value]
-    except TypeError:
-        return str(value)
-    return sorted(items, key=str) if isinstance(value, set) else items
-
-
-def settings_of(struct):
-    """The plain settings of a modifier or node: numbers, flags, names and vectors, not links to other data."""
-    return [
-        (prop.identifier, plain(getattr(struct, prop.identifier)))
-        for prop in struct.bl_rna.properties
-        if prop.identifier != "rna_type"
-        and prop.identifier not in UNSTABLE
-        and prop.type not in ("POINTER", "COLLECTION")
-    ]
-
-
-def edit_signature(item):
-    """A fingerprint of what a recipe made, so that a later edit is noticed: a mesh's shape and modifiers, or a
-    material's nodes, settings and links. Where an object stands is not an edit."""
-    digest = hashlib.sha1()
-    if isinstance(item, bpy.types.Object) and item.type == "MESH":
-        points = array.array("f", bytes(12 * len(item.data.vertices)))
-        item.data.vertices.foreach_get("co", points)
-        digest.update(points.tobytes())
-        digest.update(str(len(item.data.polygons)).encode())
-        for modifier in item.modifiers:
-            digest.update(repr(settings_of(modifier)).encode())
-    elif isinstance(item, bpy.types.Material) and item.node_tree is not None:
-        tree = item.node_tree
-        for node in sorted(tree.nodes, key=lambda entry: entry.name):
-            digest.update(repr(settings_of(node)).encode())
-            for socket in node.inputs:
-                if hasattr(socket, "default_value") and not socket.is_linked:
-                    digest.update(repr(plain(socket.default_value)).encode())
-            ramp = getattr(node, "color_ramp", None)
-            if ramp is not None:
-                digest.update(repr([(plain(e.position), plain(e.color)) for e in ramp.elements]).encode())
-        links = [
-            (k.from_node.name, k.from_socket.identifier, k.to_node.name, k.to_socket.identifier) for k in tree.links
-        ]
-        digest.update(repr(sorted(links)).encode())
-    return digest.hexdigest()[:12]
-
-
-def mark_owned(item, recipe, params):
-    item[OWNER] = {"recipe": recipe, "run": run_hash(params), "sig": edit_signature(item)}
-
-
-def earlier_output(recipe, found):
-    """Check that what holds the requested names is this recipe's own output and has not been edited since.
-
-    `found` lists (kind, datablock) pairs, kind being object, material or collection. Raises, changing nothing,
-    when one is someone else's or has been changed."""
-    for kind, item in found:
-        record = item.get(OWNER)
-        if record is None or record.get("recipe") != recipe:
-            raise ValueError(
-                f"The {kind} '{item.name}' was not made by {recipe}, so on_exists replace leaves it alone; "
-                "delete it yourself or choose another name"
-            )
-        if kind != "collection" and record.get("sig") != edit_signature(item):
-            raise ValueError(
-                f"The {kind} '{item.name}' was edited after {recipe} made it, so on_exists replace keeps it; "
-                "delete it yourself or choose another name"
-            )
-    return found
-
-
-def drop_object(obj):
-    data = obj.data
-    bpy.data.objects.remove(obj)
-    if isinstance(data, bpy.types.Mesh) and data.users == 0:
-        bpy.data.meshes.remove(data)
-
-
-def remove_earlier(found):
-    """Delete output that earlier_output approved. A collection loses only the objects its recipe placed (they carry
-    mcp_run) and stays, to be built into again, when someone put something else in it.
-
-    Returns what was removed, what was kept, and the collections to reuse by name."""
-    removed, kept, reuse = [], [], {}
-    for kind, item in found:
-        if kind == "collection":
-            made = [obj for obj in item.objects if obj.get("mcp_run") is not None or obj.get(OWNER) is not None]
-            for obj in made:
-                drop_object(obj)
-            removed.append(f"{len(made)} objects of collection '{item.name}'")
-            if item.objects or item.children:
-                kept.append(f"collection '{item.name}': it also holds {len(item.objects)} item(s) added later")
-                reuse[item.name] = item
-            else:
-                bpy.data.collections.remove(item)
-            continue
-        removed.append(f"{kind} '{item.name}'")
-        if kind == "object":
-            drop_object(item)
-        else:
-            bpy.data.materials.remove(item)
-    return removed, kept, reuse
-
-
-def replaced_report(outcome):
-    removed, kept, _ = outcome
-    return {"replaced": {"removed": removed, "kept": kept}} if removed or kept else {}
-
-
-def number(value, label, low, high):
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or not low <= value <= high
-    ):
-        raise ValueError(f"{label} must be a number from {low} to {high}")
-    return float(value)
 
 
 def numbers(value, label, count, low, high):
@@ -532,15 +389,7 @@ def mathutils_vector(values):
 
 def clouds(params):
     name = params.get("name") or "Clouds"
-    mode_on_exists = read_on_exists(params)
-    taken = [("object", bpy.data.objects[name])] if name in bpy.data.objects else []
-    taken += [("material", bpy.data.materials[name])] if name in bpy.data.materials else []
-    if taken and mode_on_exists == "error":
-        raise ValueError(
-            f"An object or material named '{name}' already exists; choose another name, delete it or pass "
-            "on_exists replace"
-        )
-    earlier = earlier_output("cloud-layer", taken)
+    output = RecipeOutput("cloud-layer", params, object_name=name, material_name=name)
     mode = params.get("mode", "volume")
     if mode not in ("volume", "sheet"):
         raise ValueError("mode must be volume or sheet")
@@ -571,7 +420,6 @@ def clouds(params):
 
     height = thickness if mode == "volume" else 0.0
     half = (size[0] / 2, size[1] / 2)
-    replaced = remove_earlier(earlier)
     mesh = bpy.data.meshes.new(name)
     if mode == "volume":
         vertices = [(x, y, z) for x in (-half[0], half[0]) for y in (-half[1], half[1]) for z in (0.0, height)]
@@ -599,8 +447,7 @@ def clouds(params):
         if mode == "volume":
             obj.display_type = "BOUNDS"  # a box in the viewport; the volume still renders
         obj["mcp_clouds"] = {"mode": mode, "style": style, "coverage": coverage, "seed": seed}
-        mark_owned(obj, "cloud-layer", params)
-        mark_owned(material, "cloud-layer", params)
+        replaced = output.publish(obj=obj, material=material)
         bpy.context.view_layer.update()
         cycles = getattr(bpy.context.scene, "cycles", None)
         before = getattr(cycles, "volume_bounces", None)
@@ -633,7 +480,7 @@ def clouds(params):
         "style": style,
         "volume_bounces": {"now": before if not raised else bounces, "raised": raised},
         **({"camera_check": camera_check} if camera_check is not None else {}),
-        **replaced_report(replaced),
+        **replaced,
         "engine_notes": [
             "Volume mode needs Cycles; in EEVEE use sheet mode or a cloudy HDRI",
             "Cycles renders a volume slowly when it is thick and seen from below: test with a small render",

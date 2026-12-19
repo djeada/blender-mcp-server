@@ -50,6 +50,8 @@ only-include = [
     "src/blender_mcp_server",
     "addon",
     # Reviewed recipes listed in src/blender_mcp_server/recipes.json.
+    "examples/library/_shared/landscape.py",
+    "examples/library/_shared/sprite_io.py",
     "examples/library/apply_transforms.py",
     "examples/library/armor_piece.py",
     "examples/library/face_parts.py",

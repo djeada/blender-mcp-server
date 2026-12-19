@@ -175,6 +175,9 @@ class SceneQueryParams(BridgeParams):
         "step": field("float", allow_none=True, gt=0),
         "mesh": field("bool", False),
         "resolution": field("list", allow_none=True),
+        "resolution_x": field("int", allow_none=True, gt=0, le=65536),
+        "resolution_y": field("int", allow_none=True, gt=0, le=65536),
+        "denoise": field("bool", allow_none=True),
         "engine": field("str", allow_none=True),
         **PageParams.fields,
     }
@@ -764,9 +767,21 @@ class MaterialPreviewParams(BridgeParams):
     }
 
 
+class RigLightParams(BridgeParams):
+    fields = {
+        "azimuth": field("float", required=True, ge=-360, le=360),
+        "elevation": field("float", required=True, ge=-90, le=90),
+        "distance": field("float", 4.0, ge=0.1, le=100),
+        "size": field("float", 1.5, ge=0.01, le=100),
+        "ratio": field("float", 1.0, ge=0, le=20),
+        "kelvin": field("float", 5600.0),
+    }
+
+
 class LightingRigApplyParams(BridgeParams):
     fields = {
-        "rig": field("str", required=True),
+        "rig": field("str", allow_none=True),
+        "layout": field("dict", allow_none=True),
         "object": field("str", allow_none=True),
         "collection": field("str", allow_none=True),
         "include_children": field("bool", True),
