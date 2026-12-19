@@ -10,16 +10,17 @@ The first test needs a Blender that has not saved its project yet, so run the wh
 import asyncio
 import dataclasses
 import json
-from unittest.mock import MagicMock
 
 import pytest
 
 from blender_mcp_server import journal, server
+from blender_mcp_server.app import get_session
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import policy
 from tests.integration.test_blender_bridge import BLENDER, bridge, pytestmark  # noqa: F401 - shared fixtures
 from tests.integration.test_scene_query import _SCENE, _WIPE
+from tests.tool_context import tool_context
 
 TERRAIN = {"name": "Isle", "size": [120, 120], "resolution": 48, "seed": 3}
 ROCKS = {"name": "Rock", "variants": 2, "seed": 1}
@@ -43,16 +44,11 @@ class Session:
 
     def __init__(self, bridge, tmp_path, loop, connection):
         self.bridge, self.tmp, self.loop, self.connection = bridge, tmp_path, loop, connection
+        self.ctx = tool_context(connection)
 
     def run(self, tool, **kwargs):
         result = self.loop.run_until_complete(getattr(server, tool)(self.ctx, **kwargs))
         return json.loads(result) if isinstance(result, str) else result.get("result", result)
-
-    @property
-    def ctx(self):
-        ctx = MagicMock()
-        ctx.request_context.lifespan_context = self.connection
-        return ctx
 
     def quiet(self, code, **args):
         outcome = self.loop.run_until_complete(
@@ -86,8 +82,6 @@ def session(bridge, tmp_path, monkeypatch):  # noqa: F811 - the module-scoped br
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("BLENDER_MCP_TOKEN_FILE", str(bridge["token_file"]))
     monkeypatch.setenv("BLENDER_BIN", BLENDER)
-    journal.RECORDER.forget_unsaved()
-    journal.RECORDER.path, journal.RECORDER.reason, journal.RECORDER.written = None, None, 0
     connection = BlenderConnection(
         port=bridge["port"], configured_policy=policy.Policy(transports=("bridge", "headless"))
     )
@@ -102,7 +96,10 @@ def test_nothing_is_written_while_the_project_is_unsaved_and_the_first_save_brin
     if session.run("project_get_info")["saved"]:
         pytest.skip("this Blender already saved its project; run the whole module")
     ran = session.run("recipe_run", recipe="terrain", arguments=TERRAIN)
-    assert journal.RECORDER.status()["waiting_for_a_save"] == 1 and journal.RECORDER.written == 0
+    assert (
+        get_session(session.ctx).recorder.status()["waiting_for_a_save"] == 1
+        and get_session(session.ctx).recorder.written == 0
+    )
     assert not list(session.bridge["tmp"].rglob("*.mcp-journal.jsonl")) and not list(session.tmp.rglob("*.jsonl"))
 
     session.run("project_save", filepath=str(session.tmp / "scene.blend"), overwrite=True)

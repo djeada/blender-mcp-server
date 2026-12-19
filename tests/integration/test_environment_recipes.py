@@ -1001,6 +1001,8 @@ def test_terrain_is_rebuilt_in_place_only_when_it_is_the_recipes_own_unedited_ou
     assert _island(call, "Isle", on_exists="replace", seed=9)["replaced"]["removed"] == ["object 'Isle'"]
     for edit in (
         "bpy.data.objects['Isle'].data.vertices[10].co.z += 1.0",
+        "bpy.data.objects['Isle'].data.attributes['slope'].data[10].value += 0.1",
+        "bpy.data.objects['Isle'].data.uv_layers.new(name='Paint')",
         "bpy.data.objects['Isle'].modifiers.new('Smooth', 'SUBSURF')",
     ):
         _python(call, edit + "\n__result__ = True")
@@ -1016,7 +1018,17 @@ def test_terrain_is_rebuilt_in_place_only_when_it_is_the_recipes_own_unedited_ou
         )
         _island(call, "Isle", seed=9)
 
-    # Something the client made under that name is never touched.
+
+def test_ocean_masks_allow_rebuild_without_claiming_an_earlier_terrain_edit(call, empty):
+    _island(call)
+    assert _sea(call, resolution=16)["terrain_updated"]
+    _island(call, on_exists="replace")
+    _python(call, "bpy.data.objects['Isle'].data.attributes['slope'].data[10].value += 0.5\n__result__ = True")
+    assert _sea(call, resolution=16, on_exists="replace")["terrain_updated"]
+    _rejected(call, "terrain", "edited after terrain made it", name="Isle", on_exists="replace")
+
+
+def test_terrain_leaves_unowned_meshes_untouched_and_rejects_bad_modes(call, empty):
     _python(
         call,
         "mesh = bpy.data.meshes.new('Mine')\nbpy.context.scene.collection.objects.link(bpy.data.objects.new('Mine', mesh))\n__result__ = True",
@@ -1155,6 +1167,60 @@ def test_plants_and_rocks_replace_their_own_variants_and_leave_additions(call, e
 
     _python(call, "bpy.context.scene.collection.children.link(bpy.data.collections.new('Other'))\n__result__ = True")
     _rejected(call, recipe, f"'Other' was not made by {recipe}", **{**arguments, "name": "Other"}, on_exists="replace")
+
+
+def test_replacing_a_collection_preserves_other_runs_and_manual_duplicates(call, empty):
+    _island(call, resolution=16)
+    _run(call, "rock-variants", name="Cliff", variants=1)
+    _run(call, "rock-variants", name="Shore", variants=1)
+    _python(
+        call,
+        """
+cliff = bpy.data.collections['Cliff']
+cliff.objects.link(bpy.data.objects['Shore_01'])
+cliff.objects.link(bpy.data.objects['Isle'])
+duplicate = bpy.data.objects['Cliff_01'].copy()
+duplicate.name = 'HandPlaced'
+cliff.objects.link(duplicate)
+__result__ = True
+""",
+    )
+    for seed in (2, 3):
+        result = _run(call, "rock-variants", name="Cliff", variants=1, seed=seed, on_exists="replace")
+        assert result["replaced"]["removed"] == ["1 objects of collection 'Cliff'"]
+        assert _scatter_names(call, "Cliff") == ["Cliff_01", "HandPlaced", "Isle", "Shore_01"]
+        assert _scatter_names(call, "Shore") == ["Shore_01"]
+
+
+@pytest.mark.parametrize("recipe", ["vegetation", "rock-variants"])
+def test_replacing_a_collection_checks_every_variant_before_removal(call, empty, recipe):
+    _run(call, recipe, name="Set", variants=2)
+    _python(call, "bpy.data.objects['Set_02'].data.vertices[0].co.z += 1\n__result__ = True")
+    _rejected(call, recipe, "'Set_02' was edited", name="Set", variants=1, on_exists="replace")
+
+
+def test_ocean_checks_the_actual_water_material_name_before_replacing(call, empty):
+    _island(call, resolution=16)
+    _sea(call, resolution=16)
+    _python(call, "bpy.data.objects.remove(bpy.data.objects['Ocean'])\n__result__ = True")
+    _rejected(call, "ocean-surface", "already exists", terrain="Isle", resolution=16)
+    _python(call, "bpy.data.materials.new('Ocean')\n__result__ = True")
+    again = _sea(call, resolution=16, on_exists="replace")
+    assert again["replaced"]["removed"] == ["material 'Ocean_Water'"]
+    assert "Ocean" in _python(call, "__result__ = list(bpy.data.materials.keys())")
+
+
+def test_replacement_does_not_remove_a_scatter_source_or_the_surface(call, empty):
+    _island(call, resolution=16)
+    _python(call, _SCATTER_SOURCES)
+    arguments = {"surface": "Isle", "name": "Group", "species": [{"source": "Stone"}], "count": 2}
+    first = _run(call, "scatter-on-surface", **arguments)
+    for changed in (
+        {"species": [{"source": first["names"][0]}]},
+        {"surface": first["names"][0]},
+        {"species": [{"source": "Group"}]},
+    ):
+        _rejected(call, "scatter-on-surface", "being replaced", on_exists="replace", **{**arguments, **changed})
 
 
 # A 60 m square that is flat below x = 0, rises at 45 degrees to a plateau 10 m high at x = 10, then stays level.
@@ -1444,3 +1510,31 @@ def test_five_hundred_listed_placements_fit_in_one_call(call, empty):
     assert result["placed_items"] and all(item["gap"] == pytest.approx(0, abs=1e-3) for item in result["placed_items"])
     assert any("Listing the first 50" in note for note in result["notes"])
     assert _python(call, "__result__ = len(bpy.data.collections['Spots'].objects)") == result["placed"]
+
+
+def test_a_manual_copy_keeps_its_own_name_and_mesh(call, empty):
+    _island(call, "Original")
+    _python(
+        call,
+        """copy = bpy.data.objects["Original"].copy()
+copy.data = copy.data.copy()
+copy.name = "MyCopy"
+bpy.context.scene.collection.objects.link(copy)
+__result__ = True
+""",
+    )
+    before = _python(call, _INVENTORY)
+    _rejected(call, "terrain", "not made by terrain", name="MyCopy", on_exists="replace")
+    assert _python(call, _INVENTORY) == before
+
+
+def test_saving_an_ocean_can_relativize_its_cache_path_without_editing_it(call, empty, bridge):
+    _run(call, "ocean-surface", resolution=16)
+    project = str(bridge["tmp"] / "ocean.blend")
+    call("project_save", filepath=project)
+    call("project_open", filepath=project, discard_changes=True)
+    rebuilt = _run(call, "ocean-surface", resolution=16, on_exists="replace")
+    assert "object 'Ocean'" in rebuilt["replaced"]["removed"]
+
+    _python(call, "bpy.data.objects['Ocean'].modifiers['Ocean'].filepath = '//another-cache'\n__result__ = True")
+    _rejected(call, "ocean-surface", "edited after ocean-surface made it", resolution=16, on_exists="replace")

@@ -4,6 +4,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from blender_mcp_server.app import get_connection
+from tests.tool_context import tool_context
+
 
 class TestServerAddonContract:
     """Every MCP tool must send parameters the add-on's validator accepts."""
@@ -259,10 +262,10 @@ class TestServerAddonContract:
 
         from blender_mcp_server import server
 
-        ctx = MagicMock()
-        ctx.request_context.lifespan_context.send_command = AsyncMock(return_value={})
+        ctx = tool_context()
+        get_connection(ctx).send_command = AsyncMock(return_value={})
         await getattr(server, tool_name)(ctx, **kwargs)
-        command, params = ctx.request_context.lifespan_context.send_command.await_args.args
+        command, params = get_connection(ctx).send_command.await_args.args
 
         validator = runtime.handler.commands[command].validator
         assert validator is not None, f"{command} has no add-on validator"
@@ -277,16 +280,25 @@ class TestServerAddonContract:
         from unittest.mock import AsyncMock
 
         from blender_mcp_server import server
-        from blender_mcp_server.capabilities import TOOL_GROUPS, action_examples
+        from blender_mcp_server.capabilities import GROUPS, action_examples
         from blender_mcp_server.shared import policy
 
-        checked = set()
-        for action, arguments in action_examples().items():
+        # Exercise every branch of tools that dispatch more than one command.
+        expected = {
+            name: set(commands) for group in GROUPS.values() for name, commands in group.tools.items() if commands
+        }
+        cases = list(action_examples().items())
+        cases.extend(
+            (f"blender_{name}", args) for name, args in self.CALLS if len(expected.get(f"blender_{name}", ())) > 1
+        )
+        cases.append(("blender_recipe_run", {"recipe": "create-tree", "background": True}))
+        checked = {}
+        for action, arguments in cases:
             tool = server.mcp._tool_manager.get_tool(action)
-            ctx = MagicMock()
-            connection = ctx.request_context.lifespan_context
+            ctx = tool_context()
+            connection = get_connection(ctx)
             connection.policy = policy.Policy()
-            reply = {"result": {}, "error": None}
+            reply = {"result": {}, "error": None, "job_id": "job-1"}
             connection.send_command = AsyncMock(return_value=reply)
             parameters = inspect.signature(tool.fn).parameters
             if action == "blender_status" or not any(name == "ctx" for name in parameters):
@@ -303,28 +315,8 @@ class TestServerAddonContract:
             if validator is not None:
                 validated = validator.model_validate(params).model_dump(exclude_none=True)
                 assert {key for key, value in (params or {}).items() if value is not None} <= set(validated), action
-            checked.add(action)
-        # Only status, offline knowledge and catalog lookups send nothing.
-        offline = {"blender_status", "blender_workflow", "blender_guide_search", "blender_guide_get"}
-        offline |= {"blender_recipe_search", "blender_recipe_get"}
-        # The asset registry lives in the server; builds use their own headless process.
-        offline |= {"blender_pipeline_project", "blender_pipeline_library", "blender_pipeline_run"}
-        # The journal is a file next to the project; replay starts its own headless Blender.
-        offline |= {"blender_journal_get", "blender_journal_replay"}
-        assert checked == set(TOOL_GROUPS) - offline
-
-    def test_every_bridge_command_is_handled(self, runtime):
-        import inspect
-        import re
-
-        from blender_mcp_server import server
-
-        commands = set()
-        for tool in server.mcp._tool_manager._tools.values():
-            source = inspect.getsource(tool.fn)
-            commands.update(re.findall(r'bridge(?:_result)?\(\s*ctx,\s*"([a-z_.]+)"', source))
-            commands.update(re.findall(r'send_command\("([a-z_.]+)"', source))
-        assert commands == set(runtime.handler.commands)
+            checked.setdefault(action, set()).add(command)
+        assert checked == expected
 
 
 def test_capability_registry_covers_every_bridge_command(runtime):

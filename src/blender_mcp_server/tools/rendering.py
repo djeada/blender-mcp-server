@@ -8,7 +8,7 @@ from mcp.server.fastmcp import Context
 from pydantic import Field
 
 from blender_mcp_server import journal
-from blender_mcp_server.app import bridge, bridge_result, get_connection, headless_executor, mcp
+from blender_mcp_server.app import Transport, bridge, bridge_result, command_result, get_connection, get_session, mcp
 from blender_mcp_server.shared import protocol
 
 RenderTransport = Literal["bridge", "headless", "auto"]
@@ -16,17 +16,13 @@ FREE_SHARE = 0.8  # with no budget given, transport='auto' leaves a fifth of the
 
 
 async def _estimate(
-    ctx: Context, transport: str, blend_file: str | None, factory_startup: bool | None, arguments: dict[str, Any]
+    ctx: Context, transport: Transport, blend_file: str | None, factory_startup: bool | None, arguments: dict[str, Any]
 ) -> dict[str, Any]:
     """The scene's render memory estimate, from the live Blender or from a fresh headless process."""
     query = {"operation": "render_memory", **arguments}
-    if transport == "headless":
-        executor = await headless_executor(ctx, "scene.query")
-        return await executor.execute_command(
-            "scene.query", query, blend_file=blend_file, factory_startup=factory_startup
-        )
-    estimate: dict[str, Any] = await bridge_result(ctx, "scene.query", **query)
-    return estimate
+    return await command_result(
+        ctx, "scene.query", query, transport=transport, blend_file=blend_file, factory_startup=factory_startup
+    )
 
 
 def _limit(found: dict[str, Any], budget: int | None) -> float | None:
@@ -62,14 +58,14 @@ async def _preflight(
     factory_startup: bool | None,
     budget: int | None,
     arguments: dict[str, Any],
-) -> tuple[RenderTransport, str | None, dict[str, Any]]:
+) -> tuple[Transport, str | None, dict[str, Any]]:
     """Check the render against a memory budget before it starts.
 
     Nothing is checked, and nothing changes, unless a budget is given or transport is 'auto'. Returns the transport
     and project file to render with, and a summary to put in the result."""
     if budget is None and transport != "auto":
         return transport, blend_file, {}
-    first: RenderTransport = "headless" if transport == "headless" else "bridge"
+    first: Transport = "headless" if transport == "headless" else "bridge"
     found = await _estimate(ctx, first, blend_file, factory_startup, arguments)
     limit = _limit(found, budget)
     summary = {"predicted_peak_mb": found["predicted_peak_mb"], "limit_mb": limit, "checked_in": first}
@@ -113,16 +109,44 @@ async def _preflight(
     return "headless", project["filepath"], {"preflight": summary}
 
 
-async def _journal_render(
-    ctx: Context, tool: str, result: dict[str, Any], settings: dict[str, Any], transport: str, began: float
-) -> None:
-    """Write down a render: where it went and the settings it was asked for. Pictures are never copied in."""
-    entry = journal.render_entry(tool, result.get("output_path"), settings, transport, time.monotonic() - began)
-    await journal.record(get_connection(ctx), entry)
-
-
-def _resolution(width: int | None, height: int | None) -> dict[str, Any]:
-    return {"resolution": [width, height]} if width and height else {}
+async def _render(
+    ctx: Context,
+    command: str,
+    output_path: str,
+    transport: RenderTransport,
+    blend_file: str | None,
+    factory_startup: bool | None,
+    memory_budget_mb: int | None,
+    **settings: Any,
+) -> str:
+    """Preflight, run and journal the same settings for stills and animations."""
+    began = time.monotonic()
+    asked = {key: value for key, value in settings.items() if value is not None}
+    overrides: dict[str, Any] = {
+        key: asked[key] for key in ("engine", "denoise", "resolution_x", "resolution_y") if key in asked
+    }
+    if "resolution_x" in overrides and "resolution_y" in overrides:
+        overrides["resolution"] = [overrides.pop("resolution_x"), overrides.pop("resolution_y")]
+    chosen, source, note = await _preflight(ctx, transport, blend_file, factory_startup, memory_budget_mb, overrides)
+    result = await command_result(
+        ctx,
+        command,
+        {"output_path": output_path, **asked},
+        transport=chosen,
+        blend_file=source,
+        factory_startup=factory_startup,
+        legacy_result=True,
+    )
+    # Headless renders retain the original script-style envelope for clients that consume its logs.
+    rendered = result.get("result", result)
+    entry = journal.render_entry(
+        command.replace(".", "_"), rendered.get("output_path"), asked, chosen, time.monotonic() - began
+    )
+    if chosen == "bridge":
+        await get_session(ctx).recorder.record(entry)
+    elif source:
+        journal.record_headless(entry, source, get_connection(ctx).policy)
+    return json.dumps({**result, **note}, indent=2)
 
 
 @mcp.tool(
@@ -152,45 +176,14 @@ async def render_still(
     factory_startup: bool | None = None,
     memory_budget_mb: Annotated[int | None, Field(ge=64)] = None,
 ) -> str:
-    began = time.monotonic()
-    transport, blend_file, note = await _preflight(
+    return await _render(
         ctx,
+        "render.still",
+        output_path,
         transport,
         blend_file,
         factory_startup,
         memory_budget_mb,
-        {**_resolution(resolution_x, resolution_y), **({"engine": engine} if engine else {})},
-    )
-    asked = {
-        "resolution_x": resolution_x,
-        "resolution_y": resolution_y,
-        "engine": engine,
-        "samples": samples,
-        "denoise": denoise,
-        "device": device,
-    }
-    if transport == "headless":
-        result = await (await headless_executor(ctx, "render.still")).execute_command(
-            "render.still",
-            {
-                "output_path": output_path,
-                "resolution_x": resolution_x,
-                "resolution_y": resolution_y,
-                "engine": engine,
-                "samples": samples,
-                "denoise": denoise,
-                "device": device,
-            },
-            blend_file=blend_file,
-            factory_startup=factory_startup,
-            legacy_result=True,
-        )
-        await _journal_render(ctx, "render_still", result, asked, "headless", began)
-        return json.dumps({**result, **note}, indent=2)
-    result = await bridge_result(
-        ctx,
-        "render.still",
-        output_path=output_path,
         resolution_x=resolution_x,
         resolution_y=resolution_y,
         engine=engine or None,
@@ -198,8 +191,6 @@ async def render_still(
         denoise=denoise,
         device=device,
     )
-    await _journal_render(ctx, "render_still", result, asked, "bridge", began)
-    return json.dumps({**result, **note}, indent=2)
 
 
 @mcp.tool(
@@ -226,40 +217,14 @@ async def render_animation(
     factory_startup: bool | None = None,
     memory_budget_mb: Annotated[int | None, Field(ge=64)] = None,
 ) -> str:
-    began = time.monotonic()
-    transport, blend_file, note = await _preflight(
-        ctx, transport, blend_file, factory_startup, memory_budget_mb, {"engine": engine} if engine else {}
-    )
-    asked = {
-        "frame_start": frame_start,
-        "frame_end": frame_end,
-        "engine": engine,
-        "samples": samples,
-        "denoise": denoise,
-        "device": device,
-    }
-    if transport == "headless":
-        result = await (await headless_executor(ctx, "render.animation")).execute_command(
-            "render.animation",
-            {
-                "output_path": output_path,
-                "frame_start": frame_start,
-                "frame_end": frame_end,
-                "engine": engine,
-                "samples": samples,
-                "denoise": denoise,
-                "device": device,
-            },
-            blend_file=blend_file,
-            factory_startup=factory_startup,
-            legacy_result=True,
-        )
-        await _journal_render(ctx, "render_animation", result, asked, "headless", began)
-        return json.dumps({**result, **note}, indent=2)
-    result = await bridge_result(
+    return await _render(
         ctx,
         "render.animation",
-        output_path=output_path,
+        output_path,
+        transport,
+        blend_file,
+        factory_startup,
+        memory_budget_mb,
         frame_start=frame_start,
         frame_end=frame_end,
         engine=engine or None,
@@ -267,8 +232,6 @@ async def render_animation(
         denoise=denoise,
         device=device,
     )
-    await _journal_render(ctx, "render_animation", result, asked, "bridge", began)
-    return json.dumps({**result, **note}, indent=2)
 
 
 @mcp.tool(

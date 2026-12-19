@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import bpy
 
 from .protocol import BridgeError, UnsupportedError
+from .render_estimate import estimate_render, pixel_count
 from .resources import WATCH
 
 if TYPE_CHECKING:
@@ -150,32 +151,52 @@ def _quality_result(scene) -> dict:
     return {}
 
 
-def _check_pixels(scene, width: int, height: int, policy: PathPolicy) -> None:
-    percentage = int(scene.render.resolution_percentage)
-    pixels = max(1, width * percentage // 100) * max(1, height * percentage // 100)
-    if pixels > policy.settings.policy.max_render_pixels:
+def check_render_budget(width: int, height: int, percentage: int, policy: PathPolicy, frames: int = 1) -> None:
+    if frames < 1 or frames > policy.settings.policy.max_render_frames:
+        raise ValueError("Animation frame range is invalid or exceeds the configured frame limit")
+    if pixel_count(width, height, percentage) > policy.settings.policy.max_render_pixels:
         raise ValueError("Render exceeds the configured pixel limit")
+
+
+def render_preflight(width, height, percentage, engine, frames, baseline_mb, *, policy: PathPolicy) -> dict:
+    """Check the render limits and estimate the memory needed for the given settings."""
+    check_render_budget(width, height, percentage, policy, frames)
+    return estimate_render(
+        bpy.context.scene,
+        bpy.context.evaluated_depsgraph_get(),
+        width,
+        height,
+        engine,
+        baseline_mb,
+        percentage=percentage,
+    )
+
+
+def render_image(*, policy: PathPolicy, animation: bool = False, write_still: bool = False) -> None:
+    """Render the current scene, including the render counter and the managed File Output guard."""
+    render = bpy.context.scene.render
+    use_compositing = render.use_compositing
+    WATCH.note_render()
+    try:
+        if policy.restricts_outputs:
+            # File Output nodes can write outside the requested directory.
+            render.use_compositing = False
+        result = bpy.ops.render.render(animation=True) if animation else bpy.ops.render.render(write_still=write_still)
+        if "CANCELLED" in result:
+            raise BridgeError("command_failed", "Blender cancelled the render")
+    finally:
+        if policy.restricts_outputs:
+            render.use_compositing = use_compositing
 
 
 def _render(scene, filepath: str, policy: PathPolicy, *, animation=False) -> str:
     with _checked_outputs(filepath, policy) as destination:
         scene.render.filepath = destination
-        use_compositing = scene.render.use_compositing
-        WATCH.note_render()
         try:
-            if policy.restricts_outputs:
-                # File Output nodes may write to arbitrary destinations outside the staging directory.
-                scene.render.use_compositing = False
-            if animation:
-                result = bpy.ops.render.render(animation=True)
-            else:
-                result = bpy.ops.render.render(write_still=True)
-            if "CANCELLED" in result:
-                raise BridgeError("command_failed", "Blender cancelled the render")
+            render_image(policy=policy, animation=animation, write_still=not animation)
             actual = scene.render.frame_path() if scene.render.use_file_extension and not animation else destination
         finally:
             scene.render.filepath = filepath
-            scene.render.use_compositing = use_compositing
     if isinstance(actual, str) and actual != destination and os.path.isfile(actual):
         return actual
     if policy.restricts_outputs and isinstance(actual, str) and actual != destination:
@@ -193,7 +214,7 @@ def render_still(params: dict, *, policy: PathPolicy) -> dict:
     scene = bpy.context.scene
     width = params.get("resolution_x", scene.render.resolution_x)
     height = params.get("resolution_y", scene.render.resolution_y)
-    _check_pixels(scene, width, height, policy)
+    check_render_budget(width, height, scene.render.resolution_percentage, policy)
     _check_quality(scene, params)
     filepath = policy.prepare_output_path(params.get("output_path", "//render.png"))
     if params.get("engine"):
@@ -216,9 +237,8 @@ def render_animation(params: dict, *, policy: PathPolicy) -> dict:
     scene = bpy.context.scene
     start = params.get("frame_start", scene.frame_start)
     end = params.get("frame_end", scene.frame_end)
-    if end < start or end - start + 1 > policy.settings.policy.max_render_frames:
-        raise ValueError("Animation frame range is invalid or exceeds the configured frame limit")
-    _check_pixels(scene, scene.render.resolution_x, scene.render.resolution_y, policy)
+    render = scene.render
+    check_render_budget(render.resolution_x, render.resolution_y, render.resolution_percentage, policy, end - start + 1)
     _check_quality(scene, params)
     filepath = policy.prepare_output_path(params.get("output_path", "//render_"))
     if params.get("engine"):

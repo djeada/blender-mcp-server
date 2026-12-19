@@ -4,15 +4,22 @@ import json
 
 from mcp.server.fastmcp import Context
 
-from blender_mcp_server.app import Transport, bridge, headless_executor, mcp
+from blender_mcp_server.app import Transport, command_result, mcp
 
 
-async def _headless_export(
-    ctx: Context, command: str, filepath: str, blend_file: str | None, factory_startup: bool | None
+async def _export(
+    ctx: Context,
+    command: str,
+    filepath: str,
+    transport: Transport,
+    blend_file: str | None,
+    factory_startup: bool | None,
 ) -> str:
-    result = await (await headless_executor(ctx, command)).execute_command(
+    result = await command_result(
+        ctx,
         command,
         {"filepath": filepath},
+        transport=transport,
         blend_file=blend_file,
         factory_startup=factory_startup,
         legacy_result=True,
@@ -35,9 +42,7 @@ async def export_gltf(
     blend_file: str | None = None,
     factory_startup: bool | None = None,
 ) -> str:
-    if transport == "headless":
-        return await _headless_export(ctx, "export.gltf", filepath, blend_file, factory_startup)
-    return await bridge(ctx, "export.gltf", filepath=filepath)
+    return await _export(ctx, "export.gltf", filepath, transport, blend_file, factory_startup)
 
 
 @mcp.tool(
@@ -55,9 +60,7 @@ async def export_obj(
     blend_file: str | None = None,
     factory_startup: bool | None = None,
 ) -> str:
-    if transport == "headless":
-        return await _headless_export(ctx, "export.obj", filepath, blend_file, factory_startup)
-    return await bridge(ctx, "export.obj", filepath=filepath)
+    return await _export(ctx, "export.obj", filepath, transport, blend_file, factory_startup)
 
 
 @mcp.tool(
@@ -75,6 +78,4 @@ async def export_fbx(
     blend_file: str | None = None,
     factory_startup: bool | None = None,
 ) -> str:
-    if transport == "headless":
-        return await _headless_export(ctx, "export.fbx", filepath, blend_file, factory_startup)
-    return await bridge(ctx, "export.fbx", filepath=filepath)
+    return await _export(ctx, "export.fbx", filepath, transport, blend_file, factory_startup)

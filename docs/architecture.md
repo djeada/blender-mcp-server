@@ -23,7 +23,9 @@ The Blender MCP Server enables AI assistants (Claude Desktop, etc.) to control B
 - Includes structured logging
 
 `server.py` assembles and re-exports the tools defined in `tools/` by feature.
-`app.py` owns the MCP instance, connection lifespan, and transport helpers.
+`app.py` owns the MCP instance and transport helpers. A `BlenderSession` owns one bridge
+connection, journal recorder and headless job manager. Reconnecting the socket preserves the session.
+Closing the session stops its headless jobs and releases the connection.
 `knowledge/` holds the packaged guides and workflows.
 `pipeline/` holds [asset projects](pipelines.md): the SQLite registry, the template compiler and the run
 manager. It needs no bridge; each build step runs in headless Blender through the add-on's `pipeline.py`.
@@ -57,7 +59,8 @@ The implementation is split by responsibility:
 | `camera.py`, `lighting.py`, `lighting_report.py`, `rigs.py`, `world.py`, `color_management.py` | Cameras, lights, lighting rigs, the world and exposure |
 | `animation.py`, `capture.py`, `rendering.py`, `importing.py` | Timeline and keyframes, viewport captures, renders, exports and imports |
 | `pipeline.py`, `headless_runner.py` | Build steps of asset pipelines and the entry point of background Blender |
-| `execution.py`, `jobs.py` | Shared script-source checks, execution, output capture, cancellation, and job status |
+| `execution.py`, `script_source.py` | Approved script loading, execution and bounded output capture |
+| `job_state.py`, `jobs.py` | Shared job status and history, plus main-thread scheduling and cancellation |
 | `transport.py` | TCP framing and the main-thread request queue |
 | `ui.py` | Blender preferences, panel, operators, and registration |
 | `models.py`, `geometry.py`, `paging.py` | Dependency-free parameter validation, primitive vertex/face data and paged listings |
@@ -75,6 +78,18 @@ Asset generation, scattering, material recipes, and complete demo scenes live
 in `examples/library/` and `examples/demos/`. They run through `python.execute`
 or directly in Blender, as documented by each script. Core packages never import
 examples. Add new scene-specific behavior here using the existing execution API.
+
+### Choosing where behavior belongs
+
+- A tool exposes a reusable operation with a typed contract, such as fitting a light layout to a subject.
+- A recipe implements a particular construction or transformation in Blender. Related scripts can
+  share a helper under `examples/library/_shared/`. The source loader applies the same path policy
+  to both files. The add-on has no dependency on landscape generators or sprite encoders.
+- A [workflow](knowledge.md) chooses the stages, guides, suggested arguments and checks for a task.
+  For example, the portrait plan recommends a named layout, while the sprite plan combines clip
+  checks, fixed-scale rendering and atlas packing. Lighting layouts live in the knowledge library.
+  The extension archive also contains that data so existing direct bridge calls can use preset names.
+- A [pipeline](pipelines.md) executes a repeatable, versioned build with stored inputs and artifacts.
 
 ## Communication Protocol
 

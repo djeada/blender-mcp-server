@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from blender_mcp_server.app import mcp
+from blender_mcp_server.app import get_connection, mcp
 from blender_mcp_server.capabilities import Exposure
 from blender_mcp_server.headless import HeadlessBlenderExecutor
 from blender_mcp_server.pipeline import compiler, library, resources, store
@@ -849,7 +849,7 @@ def client(monkeypatch, tmp_path):
     blender = FakeBlender()
 
     async def executor(ctx, command):
-        ctx.request_context.lifespan_context.policy.require_command(command)
+        get_connection(ctx).policy.require_command(command)
         return blender
 
     monkeypatch.setattr(tools, "headless_executor", executor)

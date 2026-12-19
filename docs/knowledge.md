@@ -1,6 +1,6 @@
 # Blender guides and workflows
 
-The installed server includes short guides for scene building, modeling, surfacing, lighting and rigging. They work offline, without Blender or a language model.
+The installed server includes short guides for scene building, modeling, surfacing, lighting, rigging and animation. They work offline, without Blender or a language model.
 
 ## Get only what the task needs
 
@@ -48,10 +48,12 @@ Selection uses fixed keyword rules. Pass `domain` to choose directly.
 
 1. A brief whose main subject is a whole place, such as a city street, island, coast, beach, forest or landscape, gets a `scene` plan. A request to “model a city street with textures and lights” keeps the same scene scope throughout.
 2. Requests to light or texture that place select `lighting` or `surfacing` from the requested edit. For example, “relight a city street” gets a lighting plan.
-3. For other tasks a modeling verb selects `modeling`, followed in precedence by lighting and surfacing terms. A bare material such as `wood` selects `surfacing` when no modeling subject matches. “Wood cabin” selects `modeling`, the default domain.
+3. A request to animate, retarget motion or make a sprite sheet selects `animation`. A specific operation takes priority over words describing the subject. For example, “retarget a character walk cycle with root motion” selects `retarget-animation`.
+4. For other tasks a modeling verb selects `modeling`, followed in precedence by lighting and surfacing terms. A bare material such as `wood` selects `surfacing` when no modeling subject matches. “Wood cabin” selects `modeling`, the default domain.
 
 | Domain | Workflows (each domain has a general fallback) |
 |---|---|
+| `animation` | `sprite-sheet`, `character-animation`, `retarget-animation`, `general-animation` |
 | `modeling` | `creature`, `weapon-prop`, `building`, `hard-surface-prop`, `rigging` |
 | `surfacing` | `character-surfacing`, `metal-surfacing`, `wood-surfacing` |
 | `lighting` | `inspection-lighting`, `portrait-lighting`, `product-lighting`, `night-lighting`, `exterior-lighting`, `interior-lighting` |
@@ -74,6 +76,19 @@ blender_workflow workflow="tropical-island-scene" stage="layout" style="realisti
 Scene stages can name earlier stages in `requires` and suggest a limit on correction passes in `max_revisions`. The client checks each checkpoint and chooses whether to proceed, revise, or save the current state and report issues. See [whole scenes and example briefs](scenes.md).
 
 Lighting guides give light levels as ratios, stops and irradiance, and compute power from distance, because no power value suits every scale. The light-unit statements in them were checked against Cycles renders on Blender 5.1. The art direction advice is a starting point and has not been reviewed by a specialist.
+
+## Adding a workflow
+
+Use `src/blender_mcp_server/knowledge/workflows.json` for the order of steps, task keywords, defaults
+and checkpoints. Put a recurring step in `shared_stages` and reference its key in each plan.
+A stage can name catalog recipes and suggest arguments for one of its listed actions.
+The client still chooses the subject and invokes the action.
+
+For example, `blender_workflow(workflow="portrait-lighting", stage="key")` suggests
+`{"rig":"portrait"}` for `blender_lighting_rig_apply`. Add an object or collection to apply it.
+Named layouts are in `lighting_rigs.json` in the same directory.
+`blender_workflow(task="make a directional sprite sheet")` starts with subject size and anchor,
+then covers optional motion, frame rendering and atlas verification.
 
 ## Writing guides
 

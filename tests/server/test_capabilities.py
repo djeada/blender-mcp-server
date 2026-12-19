@@ -4,12 +4,12 @@ import contextlib
 import inspect
 import json
 import re
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 from mcp.shared.memory import create_connected_server_and_client_session
 
-from blender_mcp_server.app import mcp
+from blender_mcp_server.app import get_connection, mcp
 from blender_mcp_server.capabilities import (
     DISCOVERY_TOOLS,
     GROUPS,
@@ -26,6 +26,7 @@ from blender_mcp_server.recipes import catalog, get_recipe
 from blender_mcp_server.server import main  # noqa: F401  (importing registers every tool)
 from blender_mcp_server.shared import policy
 from blender_mcp_server.tools.discovery import capability_describe, capability_search
+from tests.tool_context import tool_context
 
 # The compact startup surface. Its size limits are enforced from tests/context_budgets.json.
 COMPACT_TOOLS = sorted([*GROUPS["core"].tools, *SUPPORT_TOOLS])
@@ -504,8 +505,8 @@ async def test_status_is_summarized_only_in_compact_unless_asked(serve, live_sta
 
 
 def _discovery_context():
-    ctx = MagicMock()
-    ctx.request_context.lifespan_context.policy = policy.Policy()
+    ctx = tool_context()
+    get_connection(ctx).policy = policy.Policy()
     return ctx
 
 

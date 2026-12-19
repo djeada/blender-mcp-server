@@ -86,7 +86,21 @@ The steps run in this order, and each is optional:
 
 **Output.** `<name>.png` is the atlas, written deterministically; `<name>.json` (format `blender-mcp-sprite-atlas/1`) lists, per clip and direction, each frame's `rect` in the atlas, its `offset` and `source_size` (where the trimmed rect sits inside the full frame), its `pivot` (the anchor, in pixels from the top left of the rect), `duration_ms` and the source file, plus the pixel-art settings, the palette, the source manifests with their hashes and the checks. `preview` returns the atlas on a checkerboard, and with `animation` (an absolute `.png` path, and `clip` to pick the clip; the first by default) also writes an animated PNG of that clip: every direction side by side at the clip's rate and loop setting, on the same checkerboard, so a walk cycle can be watched before it goes into an engine. It is lossless and reproducible, and a refusal (an unknown clip, a preview over 16 MB) happens before any file is written.
 
-The pixel work is pure numpy and the script reads PNGs with its own decoder when Blender is not there, so it also runs outside Blender when `args` is supplied. The tests build one atlas both ways and compare the hashes: they match.
+The atlas builder also runs outside Blender with NumPy. From the repository root, load the shared
+PNG helpers along with the recipe. The tests compare the hashes produced with and without Blender.
+
+```python
+from addon.script_source import read_script
+
+source = read_script("examples/library/sprite_atlas.py")
+scope = {"args": {"manifests": ["/work/hero/walk/sprites.json"], "output_dir": "/work/hero/atlas"}}
+exec(source, scope)
+print(scope["__result__"])
+```
+
+With the installed server, `get_recipe("sprite-atlas").source()` from
+`blender_mcp_server.recipes` returns the same assembled code. Give the preview, atlas and
+animation distinct paths so none of them overwrites a source frame or manifest.
 
 ## Using the atlas in Godot
 

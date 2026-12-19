@@ -82,6 +82,8 @@ def read_arguments(scene, args):
         raise ValueError("path must end in .exr or .hdr")
     if path.startswith("//") and not bpy.data.filepath:
         raise ValueError("A // path needs a saved project; save it first or give a full path")
+    if "mcp_output_path" in globals():
+        absolute = mcp_output_path(absolute, create_dirs=False)
     on_exists = args.get("on_exists", "error")
     if on_exists not in ("error", "replace"):
         raise ValueError("on_exists must be one of error, replace")
@@ -333,6 +335,8 @@ def sky_bake(args):
         raise ValueError("Baking needs Cycles, which this Blender does not have")
     width = wanted["width"]
     height = width // 2
+    if "mcp_check_render" in globals():
+        mcp_check_render(width, height, 100)
     needed = estimate_mb(width, height, wanted["denoise"])
     budget = wanted["budget"]
     if budget is not None and needed > number(budget, "memory_budget_mb", 64, 10_000_000):
@@ -382,5 +386,5 @@ try:
     __result__ = sky_bake(globals().get("args", {}))
 except MemoryError as error:
     __result__ = {"recipe_error": str(error.args[0]), "resource_limit": error.args[1]}
-except ValueError as error:
+except (ValueError, PermissionError) as error:
     __result__ = {"recipe_error": str(error)}

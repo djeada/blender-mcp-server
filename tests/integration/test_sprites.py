@@ -7,30 +7,27 @@ bone), so what the camera sees follows from sizes written here, not from the out
 import base64
 import json
 import math
-import os
 import re
 import struct
-import zlib
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import protocol
 from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
 from tests.integration.test_mesh_recipes import _python, _run
 from tests.integration.test_scene_query import _WIPE
 
-LIBRARY = Path(__file__).resolve().parents[2] / "examples" / "library"
-ATLAS_SOURCE = (LIBRARY / "sprite_atlas.py").read_text()
-RENDER_SOURCE = (LIBRARY / "sprite_render.py").read_text()
+ATLAS_SOURCE = get_recipe("sprite-atlas").source()
+RENDER_SOURCE = get_recipe("sprite-render").source()
 SIDE = 96
 
 
 def _decoder():
-    space = {"np": np, "struct": struct, "zlib": zlib, "math": math, "os": os, "bpy": None}
-    start = ATLAS_SOURCE.index("# --- pixels: begin")
-    exec(ATLAS_SOURCE[start : ATLAS_SOURCE.index("# --- pixels: end")], space)
+    space = {"args": {}}
+    exec(ATLAS_SOURCE, space)
     return space["decode_png"]
 
 
@@ -749,3 +746,24 @@ def test_an_atlas_is_built_from_two_clips_and_matches_the_one_built_outside_blen
             for entry in direction["frames"]:
                 x, y, w, h = entry["rect"]
                 assert (atlas[y : y + h, x : x + w, 3] > 0).any() and w <= inside["cell"][0] and h <= inside["cell"][1]
+
+
+def test_preview_cannot_overwrite_a_frame_and_subframes_are_restored(call, rig, tmp_path):
+    frame = tmp_path / "Hero_still_S_0001.png"
+    arguments = {
+        "subject": "Rig",
+        "name": "Hero",
+        "clip": "still",
+        "output_dir": str(tmp_path),
+        "directions": 1,
+        "frames": [1],
+        "size": [64, 64],
+        "samples": 1,
+    }
+    with pytest.raises(protocol.BridgeError, match="distinct"):
+        call("recipe_run", recipe="sprite-render", arguments={**arguments, "preview": {"path": str(frame)}})
+    assert not list(tmp_path.iterdir())
+    _python(call, "bpy.context.scene.frame_set(2, subframe=0.25)")
+    _run(call, "sprite-render", **arguments)
+    assert frame.is_file()
+    assert _python(call, "__result__ = bpy.context.scene.frame_current_final") == pytest.approx(2.25)

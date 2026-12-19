@@ -13,7 +13,7 @@ from blender_mcp_server.tools.recipes import search_recipes
 
 Style = Literal["lowpoly", "stylized", "realistic"]
 Target = Literal["render", "game"]
-Domain = Literal["modeling", "surfacing", "lighting", "scene"]
+Domain = Literal["modeling", "surfacing", "lighting", "scene", "animation"]
 Engine = Literal["unity", "unreal", "godot"]
 MAX_GUIDE_RESULTS = 10
 MAX_MATCHED_SECTIONS = 3
@@ -192,9 +192,8 @@ def _missing_stage(plan: dict[str, Any], stage: str, ids: list[str], task: str |
 @mcp.tool(
     name="blender_workflow",
     description=(
-        "Plan work on a city street, tropical island, single asset or lighting setup. Returns stage IDs plus the "
-        "current goal, guide sections, actions and checkpoint. Pass the reply's 'workflow' ID back with 'stage' to "
-        "move on, or 'domain' to force modeling, surfacing, lighting or scene."
+        "Choose a plan by task or workflow ID. Returns stage IDs and the current goal, guides, actions, recipes "
+        "and checkpoint. Pass workflow and stage to continue. Use domain to narrow the search."
     ),
 )
 async def workflow(

@@ -15,11 +15,11 @@ from pydantic import ValidationError
 from blender_mcp_server.capabilities import OUTPUT_TOOL, SUPPORT_TOOLS, TOOL_GROUPS, Exposure
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.headless import HeadlessBlenderExecutor, HeadlessJobManager
+from blender_mcp_server.journal import Recorder
 from blender_mcp_server.pipeline.runner import MANAGER as PIPELINE_MANAGER
 from blender_mcp_server.shared import protocol
 from blender_mcp_server.wire import OutputStore, compact_result, compact_tool, lift_pictures
 
-HEADLESS_JOB_MANAGER = HeadlessJobManager()
 Transport = Literal["bridge", "headless"]
 
 
@@ -39,9 +39,10 @@ def reject_unknown_arguments(tool: str, schema: dict[str, Any], arguments: dict[
 
 
 class BlenderMCP(FastMCP):
-    # Replaced once at startup from the command line and environment.
-    exposure = Exposure()
-    outputs = OutputStore()
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.exposure = Exposure()
+        self.outputs = OutputStore()
 
     async def list_tools(self) -> list[types.Tool]:
         tools = [tool for tool in await super().list_tools() if self.exposure.advertises(tool.name)]
@@ -80,14 +81,28 @@ class BlenderMCP(FastMCP):
             )
 
 
+class BlenderSession:
+    """Resources that live for one MCP session, including across bridge reconnects."""
+
+    def __init__(self, connection: BlenderConnection):
+        self.connection = connection
+        self.recorder = Recorder(connection)
+        self.headless_jobs = HeadlessJobManager()
+
+    async def close(self) -> None:
+        try:
+            await self.headless_jobs.close()
+        finally:
+            await self.connection.disconnect()
+
+
 @asynccontextmanager
 async def blender_lifespan(server: FastMCP):
-    conn = BlenderConnection()
+    session = BlenderSession(BlenderConnection())
     try:
-        yield conn
+        yield session
     finally:
-        await conn.disconnect()
-        await HEADLESS_JOB_MANAGER.close()
+        await session.close()
         await PIPELINE_MANAGER.close()
 
 
@@ -102,13 +117,73 @@ mcp = BlenderMCP(
 )
 
 
-def get_connection(ctx: Context) -> BlenderConnection:
+def get_session(ctx: Context) -> BlenderSession:
     return ctx.request_context.lifespan_context  # type: ignore[no-any-return]
+
+
+def get_connection(ctx: Context) -> BlenderConnection:
+    return get_session(ctx).connection
 
 
 async def bridge_result(ctx: Context, command: str, **params: Any) -> Any:
     payload = {key: value for key, value in params.items() if value is not None}
     return await get_connection(ctx).send_command(command, payload)
+
+
+async def command_result(
+    ctx: Context,
+    command: str,
+    params: dict,
+    *,
+    transport: Transport,
+    blend_file: str | None,
+    factory_startup: bool | None = None,
+    legacy_result: bool = False,
+) -> dict:
+    """Run a typed command through the selected transport. Only the headless process takes startup options."""
+    if transport == "headless":
+        executor = await headless_executor(ctx, command)
+        return await executor.execute_command(
+            command, params, blend_file=blend_file, factory_startup=factory_startup, legacy_result=legacy_result
+        )
+    result: dict = await bridge_result(ctx, command, **params)
+    return result
+
+
+async def script_result(
+    ctx: Context,
+    *,
+    transport: Transport,
+    background: bool,
+    code: str | None = None,
+    script_path: str | None = None,
+    args: dict | None = None,
+    timeout_seconds: int | None = None,
+    blend_file: str | None = None,
+    factory_startup: bool | None = None,
+    max_memory_mb: int | None = None,
+    progress: bool = False,
+) -> dict:
+    """One dispatch path for scripts, including validated recipes and background jobs."""
+    command = "python.execute_async" if background else "python.execute"
+    params: dict[str, Any] = {
+        "code": code,
+        "script_path": script_path,
+        "args": args,
+        "timeout_seconds": timeout_seconds,
+    }
+    if transport == "bridge":
+        if max_memory_mb is not None or progress:
+            raise protocol.InvalidArgumentsError("max_memory_mb and progress require transport='headless'")
+        result: dict = await bridge_result(ctx, command, **params)
+        return result
+
+    executor = await headless_executor(ctx, command)
+    params.update(blend_file=blend_file, factory_startup=factory_startup, max_memory_mb=max_memory_mb)
+    if background:
+        job_id = await get_session(ctx).headless_jobs.create_job(executor, progress=progress, **params)
+        return {"job_id": job_id}
+    return await executor.execute(**params)
 
 
 def page_limit(limit: int | None) -> int | None:

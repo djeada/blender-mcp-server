@@ -30,9 +30,6 @@ GPU_RETRY = 60.0  # seconds before looking again after a tool was missing or fai
 SESSION_INTERVAL = 5.0  # seconds between writes of the session file while requests keep arriving
 
 
-# --- memory: begin
-
-
 def process_memory() -> dict:
     """Resident and peak memory of this process in MB. Linux and Windows report both; elsewhere only the peak."""
     rss = peak = None
@@ -86,9 +83,6 @@ def _windows_memory() -> tuple[float, float]:
     if not ok:
         raise OSError("GetProcessMemoryInfo failed")
     return counters.WorkingSetSize / MB, counters.PeakWorkingSetSize / MB
-
-
-# --- memory: end
 
 
 def available_memory_mb() -> float | None:

@@ -1,13 +1,15 @@
 """The render memory preflight: opt-in, refuses with numbers, and moves a saved project to headless when asked."""
 
 import json
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from blender_mcp_server.app import get_connection
 from blender_mcp_server.headless import HeadlessBlenderExecutor
 from blender_mcp_server.server import render_animation, render_still
 from blender_mcp_server.shared import protocol
+from tests.tool_context import tool_context
 
 
 def _estimate(peak, *, process=3000, free=16000, largest=None, **extra):
@@ -49,8 +51,8 @@ class Live:
 
 
 def _ctx(live, headless_policy):
-    ctx = MagicMock()
-    conn = ctx.request_context.lifespan_context
+    ctx = tool_context()
+    conn = get_connection(ctx)
     conn.policy = headless_policy
     conn.send_command = AsyncMock(side_effect=live.send)
     return ctx
@@ -80,6 +82,14 @@ async def test_a_render_inside_its_budget_goes_ahead_and_reports_the_estimate(he
     assert live.sent[0][1] == {"operation": "render_memory", "resolution": [640, 360], "engine": "CYCLES"}
     assert result["preflight"] == {"predicted_peak_mb": 6000, "limit_mb": 8000.0, "checked_in": "bridge"}
     assert result["output_path"] == "/tmp/render.png"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("size", [{"resolution_x": 4096}, {"resolution_y": 4096}])
+async def test_preflight_honors_one_dimension_and_denoising(headless_policy, size):
+    live = Live(_estimate(5000))
+    await render_still(_ctx(live, headless_policy), engine="CYCLES", denoise=False, memory_budget_mb=6000, **size)
+    assert live.sent[0] == ("scene.query", {"operation": "render_memory", "engine": "CYCLES", "denoise": False, **size})
 
 
 @pytest.mark.asyncio

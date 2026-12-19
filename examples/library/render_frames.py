@@ -37,234 +37,9 @@ both are set by the job runner and absent otherwise. Invalid input returns {"rec
 import contextlib
 import json
 import os
-import sys
 import time
-from typing import Any
 
 import bpy
-
-# --- estimate: begin
-MB = 1024 * 1024
-BYTES_PER_TRIANGLE = {"CYCLES": 160, "EEVEE": 100, "WORKBENCH": 80}
-BYTES_PER_INSTANCE = {"CYCLES": 2048, "EEVEE": 512, "WORKBENCH": 256}
-BYTES_PER_PIXEL = {"CYCLES": 64, "EEVEE": 128, "WORKBENCH": 48}
-DENOISE_PER_PIXEL = 48
-PASS_PER_PIXEL = 16
-STRAND_BYTES = 1500
-VOLUME_OBJECT_MB = 256
-SHADER_VOLUME_MB = 32
-MESH_TYPES = {"MESH", "CURVE", "SURFACE", "FONT", "META"}
-FREE_PASSES = {"use_pass_combined", "use_pass_z", "use_pass_cryptomatte_accurate"}  # on by default, or not a pass
-LEVELLED = {"SUBSURF": ("levels", "render_levels"), "MULTIRES": ("levels", "render_levels")}
-
-
-def engine_family(engine):
-    if engine == "CYCLES":
-        return "CYCLES"
-    return "WORKBENCH" if "WORKBENCH" in engine else "EEVEE"
-
-
-def render_factor(original):
-    """How many times more triangles the render makes than the viewport shows, from subdivision levels."""
-    factor = 1.0
-    for modifier in original.modifiers:
-        names = LEVELLED.get(modifier.type)
-        if names is None:
-            continue
-        view = 4 ** getattr(modifier, names[0], 0) if modifier.show_viewport else 1
-        render = 4 ** getattr(modifier, names[1], 0) if modifier.show_render else 1
-        factor *= render / view
-    return factor
-
-
-def evaluated_triangles(obj):
-    try:
-        mesh = obj.to_mesh()
-    except RuntimeError:  # an object with nothing to convert
-        return 0
-    try:
-        mesh.calc_loop_triangles()
-        return len(mesh.loop_triangles)
-    finally:
-        obj.to_mesh_clear()
-
-
-def image_nodes(tree, seen):
-    """Every image in a node tree, groups included, and whether its output reaches a volume socket."""
-    images: list[Any] = []
-    volume = False
-    if tree is None or tree.name_full in seen:
-        return images, volume
-    seen.add(tree.name_full)
-    for node in tree.nodes:
-        if node.type in {"TEX_IMAGE", "TEX_ENVIRONMENT"} and node.image is not None:
-            images.append(node.image)
-        elif node.type == "GROUP":
-            found, inner = image_nodes(node.node_tree, seen)
-            images += found
-            volume = volume or inner
-        elif node.type == "OUTPUT_MATERIAL":
-            socket = node.inputs.get("Volume")
-            volume = volume or (socket is not None and socket.is_linked)
-    return images, volume
-
-
-def image_bytes(image):
-    width, height = image.size[0], image.size[1]
-    tiles = len(image.tiles) if image.source == "TILED" else 1
-    return width * height * 4 * (4 if image.is_float else 1) * max(tiles, 1)
-
-
-def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
-    """What rendering needs on top of the memory the process already holds."""
-    family = engine_family(engine)
-    seen, unique, copies = set(), {}, 0
-    strands, shader_volumes, volume_objects = 0, 0, 0
-    material_seen: set[Any] = set()
-    images, originals = {}, {}
-    for instance in depsgraph.object_instances:
-        obj = instance.object
-        original = obj.original
-        owner = instance.parent.original if instance.is_instance and instance.parent else original
-        if owner.hide_render or (obj.type not in MESH_TYPES and obj.type != "VOLUME"):
-            continue
-        originals[original.name_full] = original
-        if obj.type == "VOLUME":
-            volume_objects += 1 if original.name_full not in seen else 0
-            seen.add(original.name_full)
-            continue
-        data = original.data.name_full if original.data is not None else original.name_full
-        key = original.name_full if any(item.show_render for item in original.modifiers) else data
-        if key in unique:
-            copies += 1
-            continue
-        factor = render_factor(original)
-        unique[key] = (original.name_full, evaluated_triangles(obj) * factor, factor)
-    for original in originals.values():
-        for system in getattr(original, "particle_systems", ()):
-            settings = system.settings
-            if settings.type == "HAIR":
-                children = settings.rendered_child_count if settings.child_type != "NONE" else 0
-                strands += settings.count * (1 + children)
-        has_volume = False
-        for slot in original.material_slots:
-            material = slot.material
-            if material is None or not material.use_nodes:
-                continue
-            found, volume = image_nodes(material.node_tree, material_seen)
-            has_volume = has_volume or volume
-            images.update({image.name_full: image for image in found})
-        shader_volumes += 1 if has_volume else 0
-    world = scene.world
-    if world is not None and world.use_nodes:
-        found, _ = image_nodes(world.node_tree, material_seen)
-        images.update({image.name_full: image for image in found})
-
-    triangles = sum(item[1] for item in unique.values())
-    geometry = (
-        triangles * BYTES_PER_TRIANGLE[family] + copies * BYTES_PER_INSTANCE[family] + strands * STRAND_BYTES
-    ) / MB
-    textures = sum(image_bytes(image) for image in images.values()) / MB
-    volumes = volume_objects * VOLUME_OBJECT_MB + shader_volumes * SHADER_VOLUME_MB
-    scale = scene.render.resolution_percentage / 100
-    pixels = max(1, int(width * scale)) * max(1, int(height * scale))
-    layer = scene.view_layers[0]
-    extra = sum(
-        1
-        for name in dir(layer)
-        if name.startswith("use_pass_") and name not in FREE_PASSES and getattr(layer, name, False)
-    )
-    per_pixel = BYTES_PER_PIXEL[family] + PASS_PER_PIXEL * extra
-    if family == "CYCLES" and scene.cycles.use_denoising:
-        per_pixel += DENOISE_PER_PIXEL
-    buffers = pixels * per_pixel / MB
-    needed = geometry + textures + volumes + buffers
-    largest = sorted(unique.values(), key=lambda item: -item[1])[:3]
-    return {
-        "engine": engine,
-        "resolution": [width, height],
-        "triangles": int(triangles),
-        "instances": copies,
-        "strands": int(strands),
-        "images": len(images),
-        "volumes": volume_objects + shader_volumes,
-        "largest": [
-            {"object": name, "triangles": int(count), **({"render_factor": factor} if factor != 1 else {})}
-            for name, count, factor in largest
-        ],
-        "parts_mb": {
-            "geometry": round(geometry),
-            "textures": round(textures),
-            "volumes": round(volumes),
-            "buffers": round(buffers),
-        },
-        "needed_mb": round(needed),
-        "process_mb": None if baseline_mb is None else round(baseline_mb),
-        "predicted_peak_mb": round(needed + (baseline_mb or 0)),
-    }
-
-
-# --- estimate: end
-
-# --- memory: begin
-
-
-def process_memory() -> dict:
-    """Resident and peak memory of this process in MB. Linux and Windows report both; elsewhere only the peak."""
-    rss = peak = None
-    if sys.platform.startswith("linux"):
-        with (
-            contextlib.suppress(OSError, ValueError, IndexError),
-            open("/proc/self/status", encoding="ascii") as handle,
-        ):
-            for line in handle:
-                if line.startswith("VmRSS:"):
-                    rss = int(line.split()[1]) / 1024
-                elif line.startswith("VmHWM:"):
-                    peak = int(line.split()[1]) / 1024
-    elif sys.platform == "win32":
-        with contextlib.suppress(Exception):
-            rss, peak = _windows_memory()
-    if peak is None:
-        with contextlib.suppress(Exception):
-            import resource
-
-            usage = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            peak = usage / MB if sys.platform == "darwin" else usage / 1024  # bytes on macOS, kilobytes elsewhere
-    return {"rss_mb": None if rss is None else round(rss, 1), "peak_mb": None if peak is None else round(peak, 1)}
-
-
-def _windows_memory() -> tuple[float, float]:
-    import ctypes
-    from ctypes import wintypes
-
-    class Counters(ctypes.Structure):
-        _fields_ = [
-            ("cb", wintypes.DWORD),
-            ("PageFaultCount", wintypes.DWORD),
-            ("PeakWorkingSetSize", ctypes.c_size_t),
-            ("WorkingSetSize", ctypes.c_size_t),
-            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
-            ("QuotaPagedPoolUsage", ctypes.c_size_t),
-            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
-            ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
-            ("PagefileUsage", ctypes.c_size_t),
-            ("PeakPagefileUsage", ctypes.c_size_t),
-        ]
-
-    counters = Counters()
-    counters.cb = ctypes.sizeof(counters)
-    kernel = ctypes.windll.kernel32  # type: ignore[attr-defined]  # only called on Windows
-    kernel.GetCurrentProcess.restype = wintypes.HANDLE
-    ok = ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
-        kernel.GetCurrentProcess(), ctypes.byref(counters), counters.cb
-    )
-    if not ok:
-        raise OSError("GetProcessMemoryInfo failed")
-    return counters.WorkingSetSize / MB, counters.PeakWorkingSetSize / MB
-
-
-# --- memory: end
 
 FORMATS = {"PNG": "png", "JPEG": "jpg", "OPEN_EXR": "exr"}
 MAX_FRAMES = 2500  # the cap the add-on puts on one render request
@@ -311,7 +86,7 @@ def read_arguments(scene, args):
     step = whole(args.get("frame_step", 1), "frame_step", 1, 1000)
     if end < start:
         raise ValueError("'frame_end' must not be before 'frame_start'")
-    frames = list(range(start, end + 1, step))
+    frames = range(start, end + 1, step)
     if len(frames) > MAX_FRAMES:
         raise ValueError(f"{len(frames)} frames is over the limit of {MAX_FRAMES}; render the range in parts")
     output_dir = args.get("output_dir")
@@ -339,7 +114,7 @@ def read_arguments(scene, args):
             whole(args[name], name, 64, 4194304)
     return {
         "frames": frames,
-        "output_dir": os.path.abspath(os.path.expanduser(output_dir)),
+        "output_dir": os.path.expanduser(output_dir),
         "prefix": prefix,
         "file_format": file_format,
         "resolution": resolution,
@@ -367,64 +142,53 @@ SCHEMA = {
 }
 
 
-def apply_settings(scene, wanted, args, engine):
-    """Set what the run asked for; return what to put back and what was set."""
+@contextlib.contextmanager
+def temporary_settings(scene, wanted, args, engine):
+    """Register each restore before making the change, including changes made implicitly by a file format."""
     render = scene.render
-    saved = {
-        "engine": render.engine,
-        "resolution": (render.resolution_x, render.resolution_y, render.resolution_percentage),
-        "file_format": render.image_settings.file_format,
-        "frame": scene.frame_current,
-    }
     changed = {}
-    if engine != render.engine:
-        render.engine = engine
-        changed["engine"] = engine
-    if wanted["resolution"]:
-        render.resolution_x, render.resolution_y = wanted["resolution"]
-        render.resolution_percentage = 100
-        changed["resolution"] = wanted["resolution"]
-    if render.image_settings.file_format != wanted["file_format"]:
-        render.image_settings.file_format = wanted["file_format"]
-        changed["file_format"] = wanted["file_format"]
-    if wanted["samples"] is not None:
-        if engine == "CYCLES":
-            saved["cycles_samples"] = scene.cycles.samples
-            scene.cycles.samples = wanted["samples"]
-            changed["samples"] = wanted["samples"]
-        elif "EEVEE" in engine:
-            saved["eevee_samples"] = scene.eevee.taa_render_samples
-            scene.eevee.taa_render_samples = wanted["samples"]
-            changed["samples"] = wanted["samples"]
-    if args.get("motion_blur") is not None:
-        holder = scene.eevee if "EEVEE" in engine and not hasattr(render, "use_motion_blur") else render
-        if hasattr(holder, "use_motion_blur"):
-            saved["motion_blur"] = (holder, holder.use_motion_blur)
-            holder.use_motion_blur = args["motion_blur"]
-            changed["motion_blur"] = args["motion_blur"]
-    if engine == "CYCLES" and hasattr(render, "use_persistent_data"):
-        saved["persistent_data"] = render.use_persistent_data
-        if render.use_persistent_data != bool(args.get("persistent_data", False)):
-            render.use_persistent_data = bool(args.get("persistent_data", False))
-            changed["persistent_data"] = render.use_persistent_data
-    return saved, changed
+    with contextlib.ExitStack() as restore:
+        restore.callback(scene.frame_set, scene.frame_current, subframe=scene.frame_subframe)
 
+        def set_value(owner, key, value):
+            restore.callback(setattr, owner, key, getattr(owner, key))
+            setattr(owner, key, value)
 
-def restore_settings(scene, saved):
-    render = scene.render
-    render.engine = saved["engine"]
-    render.resolution_x, render.resolution_y, render.resolution_percentage = saved["resolution"]
-    render.image_settings.file_format = saved["file_format"]
-    if "cycles_samples" in saved:
-        scene.cycles.samples = saved["cycles_samples"]
-    if "eevee_samples" in saved:
-        scene.eevee.taa_render_samples = saved["eevee_samples"]
-    if "motion_blur" in saved:
-        holder, value = saved["motion_blur"]
-        holder.use_motion_blur = value
-    if "persistent_data" in saved:
-        render.use_persistent_data = saved["persistent_data"]
-    scene.frame_set(saved["frame"])
+        if engine != render.engine:
+            set_value(render, "engine", engine)
+            changed["engine"] = engine
+        if wanted["resolution"]:
+            width, height = wanted["resolution"]
+            set_value(render, "resolution_x", width)
+            set_value(render, "resolution_y", height)
+            set_value(render, "resolution_percentage", 100)
+            changed["resolution"] = wanted["resolution"]
+        image = render.image_settings
+        if image.file_format != wanted["file_format"]:
+            # Switching to JPEG, for example, forces RGB and 8 bits. Restore the format before these two.
+            restore.callback(setattr, image, "color_mode", image.color_mode)
+            restore.callback(setattr, image, "color_depth", image.color_depth)
+            set_value(image, "file_format", wanted["file_format"])
+            changed["file_format"] = wanted["file_format"]
+        if wanted["samples"] is not None:
+            if engine == "CYCLES":
+                set_value(scene.cycles, "samples", wanted["samples"])
+            elif "EEVEE" in engine:
+                set_value(scene.eevee, "taa_render_samples", wanted["samples"])
+            else:
+                raise ValueError("'samples' applies to Cycles and EEVEE")
+            changed["samples"] = wanted["samples"]
+        if args.get("motion_blur") is not None:
+            holder = scene.eevee if "EEVEE" in engine and not hasattr(render, "use_motion_blur") else render
+            if hasattr(holder, "use_motion_blur"):
+                set_value(holder, "use_motion_blur", args["motion_blur"])
+                changed["motion_blur"] = args["motion_blur"]
+        if engine == "CYCLES" and hasattr(render, "use_persistent_data"):
+            persistent = args.get("persistent_data", False)
+            if render.use_persistent_data != persistent:
+                set_value(render, "use_persistent_data", persistent)
+                changed["persistent_data"] = persistent
+        yield changed
 
 
 def note(path, record):
@@ -441,14 +205,11 @@ def render_frames(args):
     progress, cancel = args.get("_progress_file"), args.get("_cancel_file")
     skip_existing = args.get("skip_existing", True)
     extension = FORMATS[wanted["file_format"]]
-    if wanted["resolution"]:
-        width, height = wanted["resolution"]
-    else:
-        scale = scene.render.resolution_percentage / 100
-        width, height = round(scene.render.resolution_x * scale), round(scene.render.resolution_y * scale)
-
-    before = process_memory()
-    estimate = estimate_render(scene, bpy.context.evaluated_depsgraph_get(), width, height, engine, before["rss_mb"])
+    before = mcp_process_memory()
+    frames = wanted["frames"]
+    width, height = wanted["resolution"] or (scene.render.resolution_x, scene.render.resolution_y)
+    percentage = 100 if wanted["resolution"] else scene.render.resolution_percentage
+    estimate = mcp_render_preflight(width, height, percentage, engine, len(frames), before["rss_mb"])
     budget = args.get("memory_budget_mb")
     if budget is not None and estimate["predicted_peak_mb"] > budget:
         parts = estimate["parts_mb"]
@@ -460,43 +221,44 @@ def render_frames(args):
             estimate,
         )
 
-    folder = wanted["output_dir"]
-    os.makedirs(folder, exist_ok=True)
-    for leftover in os.listdir(folder):  # a frame that was being written when an earlier run stopped
-        if leftover.startswith(wanted["prefix"]) and leftover.endswith(".part"):
-            with contextlib.suppress(OSError):
-                os.remove(os.path.join(folder, leftover))
+    try:
+        folder = os.path.normpath(mcp_output_path(os.path.join(wanted["output_dir"], "")))
+    except (PermissionError, OSError) as exc:
+        raise ValueError(f"output_dir is not allowed: {exc}") from None
 
-    saved, changed = apply_settings(scene, wanted, args, engine)
     rendered, skipped, seconds = [], [], []
     stopped, error, peak = None, None, before["peak_mb"]
     limit = args.get("stop_above_mb")
     begun = time.monotonic()
-    try:
-        for frame in wanted["frames"]:
+    with temporary_settings(scene, wanted, args, engine) as changed:
+        for frame in frames:
             target = os.path.join(folder, f"{wanted['prefix']}{frame:04d}.{extension}")
             if cancel and os.path.exists(cancel):
                 stopped = "cancelled"
                 break
-            if skip_existing and os.path.isfile(target) and os.path.getsize(target) > 0:
+            # A previous interrupted run can only have left this exact frame's staging file.
+            part = target + ".part"
+            with contextlib.suppress(FileNotFoundError):
+                os.unlink(part)
+            if not os.path.islink(target) and skip_existing and os.path.isfile(target) and os.path.getsize(target) > 0:
                 skipped.append(frame)
                 note(progress, {"frame": frame, "skipped": True})
                 continue
             started = time.monotonic()
             try:
                 scene.frame_set(frame)
-                bpy.ops.render.render(write_still=False)
-                part = target + ".part"
+                mcp_render_image()
                 bpy.data.images["Render Result"].save_render(part, scene=scene)
                 os.replace(part, target)
             except Exception as exc:
                 error = f"Frame {frame}: {str(exc)[:300]}"
                 stopped = "error"
-                with contextlib.suppress(OSError):
-                    os.remove(target + ".part")
                 break
+            finally:
+                with contextlib.suppress(OSError):
+                    os.unlink(part)
             took = time.monotonic() - started
-            used = process_memory()
+            used = mcp_process_memory()
             peak = used["peak_mb"] if used["peak_mb"] is not None else peak
             rendered.append(frame)
             seconds.append(took)
@@ -507,23 +269,20 @@ def render_frames(args):
             if limit is not None and used["rss_mb"] is not None and used["rss_mb"] > limit:
                 stopped = "memory"
                 break
-    finally:
-        restore_settings(scene, saved)
-    done = set(rendered) | set(skipped)
-    after = process_memory()
-    pending = [frame for frame in wanted["frames"] if frame not in done]
+    done = len(rendered) + len(skipped)
+    after = mcp_process_memory()
     return {
         "output_dir": folder,
         "frames": {
-            "start": wanted["frames"][0],
-            "end": wanted["frames"][-1],
+            "start": frames[0],
+            "end": frames[-1],
             "step": args.get("frame_step", 1),
-            "total": len(wanted["frames"]),
+            "total": len(frames),
         },
         "rendered": rendered,
         "skipped": skipped,
         "stopped": stopped,
-        "next_frame": pending[0] if pending else None,
+        "next_frame": frames[done] if done < len(frames) else None,
         "error": error,
         "seconds": {
             "total": round(time.monotonic() - begun, 2),

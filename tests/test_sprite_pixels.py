@@ -6,7 +6,6 @@ numbers in these tests are worked out by hand from the fixtures, not copied from
 
 import json
 import math
-import os
 import re
 import struct
 import zlib
@@ -15,23 +14,20 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-LIBRARY = Path(__file__).resolve().parents[1] / "examples" / "library"
-ATLAS = (LIBRARY / "sprite_atlas.py").read_text()
-RENDER = (LIBRARY / "sprite_render.py").read_text()
+from blender_mcp_server.recipes import get_recipe
+
+ATLAS = get_recipe("sprite-atlas").source()
+RENDER = get_recipe("sprite-render").source()
 
 
-def _section(source, name):
-    start = source.index(f"# --- {name}: begin")
-    return source[start : source.index(f"# --- {name}: end")]
+def _module(source):
+    """Every function of a recipe, by running it with arguments that stop at once."""
+    namespace = {"args": {}}
+    exec(compile(source, "recipe.py", "exec"), namespace)
+    return namespace
 
 
-def _pixel_namespace():
-    space = {"np": np, "struct": struct, "zlib": zlib, "math": math, "os": os, "bpy": None}
-    exec(_section(ATLAS, "pixels"), space)
-    return space
-
-
-PIXELS = _pixel_namespace()
+PIXELS = _module(ATLAS)
 
 
 @pytest.fixture(scope="module")
@@ -747,13 +743,6 @@ def test_an_animated_preview_too_large_to_open_is_refused_before_anything_is_wri
     assert not (tmp_path / "out").exists() and not (tmp_path / "movie.png").exists()
 
 
-def _module(source):
-    """Every function of a recipe, by running it with arguments that stop at once."""
-    namespace = {"args": {}}
-    exec(compile(source, "recipe.py", "exec"), namespace)
-    return namespace
-
-
 def test_the_atlas_is_checked_against_the_palette_after_it_is_built():
     module = _module(ATLAS)
     wanted = {"extrude": 0, "max_size": 64, "expect_frames": None}
@@ -870,15 +859,43 @@ def test_judge_fails_empty_and_clipped_frames_and_only_warns_about_bounds_and_th
     assert bounce["ground"]["drift_px"] == 6 and bounce["ground"]["steady"] is False and bounce["ok"] is True
 
 
-# --- the copies that must stay identical
+def test_atlas_preview_cannot_overwrite_the_atlas_or_a_source_frame(tmp_path):
+    folder = tmp_path / "input"
+    manifest = _write_clip(folder)
+    source = folder / "walk_S_0001.png"
+    original = source.read_bytes()
+    target = tmp_path / "out"
+    for path in [source, target / "atlas.png"]:
+        result = _run(ATLAS, {"manifests": [manifest], "output_dir": str(target), "preview": {"path": str(path)}})
+        assert "distinct" in result["recipe_error"]
+        assert not target.exists() and source.read_bytes() == original
 
 
-def _function(source, name):
-    match = re.search(rf"^def {name}\(.*?(?=^\S)", source, re.S | re.M)
-    assert match, name
-    return match.group(0).rstrip()
+def test_rejected_atlas_preview_leaves_no_files(tmp_path):
+    manifest = _write_clip(tmp_path / "input")
+    out = tmp_path / "output"
+    preview = tmp_path / "outside" / "preview.png"
+
+    def check(path, *, create_dirs):
+        assert not create_dirs
+        if path == str(preview):
+            raise PermissionError("outside configured output roots")
+        return path
+
+    space = {
+        "args": {"manifests": [manifest], "output_dir": str(out), "preview": {"animation": str(preview)}},
+        "mcp_output_path": check,
+    }
+    exec(ATLAS, space)
+    assert "output roots" in space["__result__"]["recipe_error"]
+    assert not out.exists() and not preview.parent.exists()
 
 
-@pytest.mark.parametrize("helper", ["png_bytes", "write_atomic", "sha256_file", "number", "whole"])
-def test_the_two_sprite_recipes_carry_identical_copies_of_their_shared_helpers(helper):
-    assert _function(RENDER, helper) == _function(ATLAS, helper)
+def test_a_manifest_cannot_reach_out_of_its_directory(tmp_path):
+    folder = tmp_path / "input"
+    manifest = Path(_write_clip(folder))
+    data = json.loads(manifest.read_text())
+    data["frames"][0]["file"] = "../images/other.png"
+    manifest.write_text(json.dumps(data))
+    result = _run(ATLAS, {"manifests": [str(manifest)], "output_dir": str(tmp_path / "out")})
+    assert "manifest folder" in result["recipe_error"]

@@ -8,9 +8,15 @@ Eight of these scripts, the [mesh modeling scripts](../../docs/mesh-recipes.md) 
 sculpting and optimization scripts below are in the packaged [recipe catalog](../../docs/recipes.md), which runs them
 by ID with validated arguments and works from an installed wheel.
 
-Each script stands alone. Small helpers such as `number()` are copied between scripts on purpose, so a script runs the
-same from a file path, through the catalog or from an installed wheel, with only `mcp_create_mesh` and
-`mcp_output_path` injected. The tests keep the copies in the landscape scripts identical. When you fix one, fix them all.
+Run a script by its approved path or use its recipe ID. A script can share a helper from
+[`_shared/`](_shared/) by putting `# mcp:include _shared/name.py` on its first line.
+The loader includes that file in the source checked by journals and pipelines. Keep the helper next
+to the scripts when moving the library. Inline scripts are already assembled by the recipe catalog.
+
+Blender provides `bpy`, `mathutils`, `args`, `mcp_create_mesh` and `mcp_output_path`. Rendering
+scripts can also check pixel and frame limits with `mcp_check_render`, estimate memory with
+`mcp_render_preflight`, sample `mcp_process_memory` and render with `mcp_render_image`.
+For a standalone invocation of a script with a helper, see [the atlas example](../../docs/sprites.md#packing-sprite-atlas).
 
 ## Scripts
 

@@ -1,3 +1,4 @@
+# mcp:include _shared/landscape.py
 """Blend sand, soil, grass and rock across terrain by slope, elevation and distance to the shore, in one material.
 
 Args:
@@ -29,11 +30,6 @@ per-layer UVs; give a height image instead. Game engines do not run Blender node
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
 
-import array
-import hashlib
-import json
-import math
-
 import bpy
 import numpy as np
 
@@ -46,148 +42,6 @@ LAYERS = {
 LAYER_KEYS = {"color", "color_variation", "roughness", "bump", "textures"}
 TEXTURE_KEYS = {"color", "roughness", "height"}
 REQUIRED = ("slope", "elevation", "shore_distance")
-
-
-OWNER = "mcp_recipe"  # custom property on what a recipe makes: {recipe, run, sig}
-UNSTABLE = {"location", "width", "height", "dimensions", "select", "hide", "show_options", "show_preview"}
-UNSTABLE |= {"show_texture", "width_hidden", "show_expanded", "is_active", "is_override_data", "color_ramp"}
-
-
-def run_hash(params):
-    """Same arguments, same hash. on_exists says what to do with old output; it is not part of what is built."""
-    spec = {key: value for key, value in params.items() if key != "on_exists"}
-    return hashlib.sha1(json.dumps(spec, sort_keys=True, default=str).encode()).hexdigest()[:12]
-
-
-def read_on_exists(params, allowed=("error", "replace")):
-    mode = params.get("on_exists", "error")
-    if mode not in allowed:
-        raise ValueError(f"on_exists must be one of {', '.join(allowed)}")
-    return mode
-
-
-def plain(value):
-    if isinstance(value, float):
-        return round(value, 5)
-    if isinstance(value, (bool, int, str)):
-        return value
-    try:
-        items = [plain(entry) for entry in value]
-    except TypeError:
-        return str(value)
-    return sorted(items, key=str) if isinstance(value, set) else items
-
-
-def settings_of(struct):
-    """The plain settings of a modifier or node: numbers, flags, names and vectors, not links to other data."""
-    return [
-        (prop.identifier, plain(getattr(struct, prop.identifier)))
-        for prop in struct.bl_rna.properties
-        if prop.identifier != "rna_type"
-        and prop.identifier not in UNSTABLE
-        and prop.type not in ("POINTER", "COLLECTION")
-    ]
-
-
-def edit_signature(item):
-    """A fingerprint of what a recipe made, so that a later edit is noticed: a mesh's shape and modifiers, or a
-    material's nodes, settings and links. Where an object stands is not an edit."""
-    digest = hashlib.sha1()
-    if isinstance(item, bpy.types.Object) and item.type == "MESH":
-        points = array.array("f", bytes(12 * len(item.data.vertices)))
-        item.data.vertices.foreach_get("co", points)
-        digest.update(points.tobytes())
-        digest.update(str(len(item.data.polygons)).encode())
-        for modifier in item.modifiers:
-            digest.update(repr(settings_of(modifier)).encode())
-    elif isinstance(item, bpy.types.Material) and item.node_tree is not None:
-        tree = item.node_tree
-        for node in sorted(tree.nodes, key=lambda entry: entry.name):
-            digest.update(repr(settings_of(node)).encode())
-            for socket in node.inputs:
-                if hasattr(socket, "default_value") and not socket.is_linked:
-                    digest.update(repr(plain(socket.default_value)).encode())
-            ramp = getattr(node, "color_ramp", None)
-            if ramp is not None:
-                digest.update(repr([(plain(e.position), plain(e.color)) for e in ramp.elements]).encode())
-        links = [
-            (k.from_node.name, k.from_socket.identifier, k.to_node.name, k.to_socket.identifier) for k in tree.links
-        ]
-        digest.update(repr(sorted(links)).encode())
-    return digest.hexdigest()[:12]
-
-
-def mark_owned(item, recipe, params):
-    item[OWNER] = {"recipe": recipe, "run": run_hash(params), "sig": edit_signature(item)}
-
-
-def earlier_output(recipe, found):
-    """Check that what holds the requested names is this recipe's own output and has not been edited since.
-
-    `found` lists (kind, datablock) pairs, kind being object, material or collection. Raises, changing nothing,
-    when one is someone else's or has been changed."""
-    for kind, item in found:
-        record = item.get(OWNER)
-        if record is None or record.get("recipe") != recipe:
-            raise ValueError(
-                f"The {kind} '{item.name}' was not made by {recipe}, so on_exists replace leaves it alone; "
-                "delete it yourself or choose another name"
-            )
-        if kind != "collection" and record.get("sig") != edit_signature(item):
-            raise ValueError(
-                f"The {kind} '{item.name}' was edited after {recipe} made it, so on_exists replace keeps it; "
-                "delete it yourself or choose another name"
-            )
-    return found
-
-
-def drop_object(obj):
-    data = obj.data
-    bpy.data.objects.remove(obj)
-    if isinstance(data, bpy.types.Mesh) and data.users == 0:
-        bpy.data.meshes.remove(data)
-
-
-def remove_earlier(found):
-    """Delete output that earlier_output approved. A collection loses only the objects its recipe placed (they carry
-    mcp_run) and stays, to be built into again, when someone put something else in it.
-
-    Returns what was removed, what was kept, and the collections to reuse by name."""
-    removed, kept, reuse = [], [], {}
-    for kind, item in found:
-        if kind == "collection":
-            made = [obj for obj in item.objects if obj.get("mcp_run") is not None or obj.get(OWNER) is not None]
-            for obj in made:
-                drop_object(obj)
-            removed.append(f"{len(made)} objects of collection '{item.name}'")
-            if item.objects or item.children:
-                kept.append(f"collection '{item.name}': it also holds {len(item.objects)} item(s) added later")
-                reuse[item.name] = item
-            else:
-                bpy.data.collections.remove(item)
-            continue
-        removed.append(f"{kind} '{item.name}'")
-        if kind == "object":
-            drop_object(item)
-        else:
-            bpy.data.materials.remove(item)
-    return removed, kept, reuse
-
-
-def replaced_report(outcome):
-    removed, kept, _ = outcome
-    return {"replaced": {"removed": removed, "kept": kept}} if removed or kept else {}
-
-
-def number(value, label, low, high):
-    if (
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
-        or not low <= value <= high
-    ):
-        raise ValueError(f"{label} must be a number from {low} to {high}")
-    return float(value)
 
 
 def rgb(value, label):
@@ -354,13 +208,7 @@ def build(params):
         if found is None or found.domain != "POINT" or found.data_type != "FLOAT":
             raise ValueError(f"'{obj.name}' needs the per-vertex float attribute '{attribute}'; make it with terrain")
     name = params.get("name") or f"{obj.name}_Terrain"
-    mode = read_on_exists(params)
-    taken = [("material", bpy.data.materials[name])] if name in bpy.data.materials else []
-    if taken and mode == "error":
-        raise ValueError(
-            f"A material named '{name}' already exists; choose another name, delete it or pass on_exists replace"
-        )
-    earlier = earlier_output("terrain-material", taken)
+    output = RecipeOutput("terrain-material", params, material_name=name)
     scale = number(params.get("texture_scale", 4.0), "texture_scale", 0.05, 1000)
     grass_slope = number(params.get("grass_max_slope", 28.0), "grass_max_slope", 1, 85)
     rock_slope = number(params.get("rock_min_slope", 40.0), "rock_min_slope", 1, 89)
@@ -377,14 +225,6 @@ def build(params):
     if not isinstance(assign, bool):
         raise ValueError("assign must be true or false")
 
-    # Whatever else wears the old material keeps wearing the new one.
-    users = [
-        (item, index)
-        for item in bpy.data.objects
-        for index, slot in enumerate(item.material_slots)
-        if any(slot.material == old for _, old in earlier)
-    ]
-    replaced = remove_earlier(earlier)
     material = bpy.data.materials.new(name)
     try:
         material.use_nodes = True
@@ -421,9 +261,9 @@ def build(params):
             color = g.mix("RGBA", g.math("MULTIPLY", soak, 0.85), color, (0.45, 0.45, 0.45, 1.0), blend="MULTIPLY")
             roughness = g.mix("FLOAT", g.math("MULTIPLY", soak, 0.9), roughness, 0.06)
 
-        output = g.node("ShaderNodeOutputMaterial")
+        surface_output = g.node("ShaderNodeOutputMaterial")
         shader = g.node("ShaderNodeBsdfPrincipled")
-        g.link(shader.outputs[0], output.inputs["Surface"])
+        g.link(shader.outputs[0], surface_output.inputs["Surface"])
         g.link(color, shader.inputs["Base Color"])
         g.link(roughness, shader.inputs["Roughness"])
         bump = g.node("ShaderNodeBump")
@@ -432,9 +272,6 @@ def build(params):
         g.link(height, bump.inputs["Height"])
         g.link(bump.outputs["Normal"], shader.inputs["Normal"])
         material.diffuse_color = (*settings["grass"]["color"], 1.0)
-        mark_owned(material, "terrain-material", params)
-        for item, index in users:
-            item.material_slots[index].material = material
         assigned = None
         if assign:
             if obj.material_slots:
@@ -442,6 +279,7 @@ def build(params):
             else:
                 obj.data.materials.append(material)
             assigned = obj.name
+        replaced = output.publish(material=material)
     except Exception:
         bpy.data.materials.remove(material)
         raise
@@ -458,7 +296,7 @@ def build(params):
         },
         "nodes": len(material.node_tree.nodes),
         "assigned": assigned,
-        **replaced_report(replaced),
+        **replaced,
         "engine_notes": [
             "Same look in Cycles and EEVEE; detail is bump only",
             "Bake base color, roughness and normal (bake-maps) before exporting to a game engine",

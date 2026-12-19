@@ -28,17 +28,34 @@ import math
 import os
 import re
 import stat
+from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from blender_mcp_server.shared import policy
+from blender_mcp_server.shared import policy, script_source
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable, Iterator
+
+    from blender_mcp_server.connection import BlenderConnection
 
 logger = logging.getLogger(__name__)
+
+# Failures after which the scene is as it was: the request never reached a script, or the script refused it.
+NOTHING_RAN = {
+    "invalid_arguments",
+    "resource_limit",
+    "permission_denied",
+    "not_found",
+    "queue_timeout",
+    "busy",
+    "tool_not_enabled",
+    "discovery_required",
+    "unsupported",
+}
 
 SUFFIX = ".mcp-journal.jsonl"
 KINDS = ("recipe_run", "script", "render", "save", "open")
@@ -166,12 +183,8 @@ def recipe_entry(
 
 def _read_hash(path: str) -> str | None:
     try:
-        digest = hashlib.sha256()
-        with open(path, "rb") as handle:
-            while chunk := handle.read(1 << 20):
-                digest.update(chunk)
-        return digest.hexdigest()
-    except OSError:
+        return sha256(script_source.read_script(path))
+    except (OSError, ValueError):
         return None
 
 
@@ -307,27 +320,42 @@ def _fit(entry: dict) -> str:
     return json.dumps({**stub, "error": "entry too large to record"}, separators=(",", ":"))
 
 
-def append(path: Path, entry: dict) -> dict:
-    """Add one entry. The number follows the last one in the file; a torn last line gets a newline before the next."""
-    if _regular(path) and os.path.getsize(path) > MAX_FILE_BYTES:
-        raise JournalFullError(f"The journal is over {MAX_FILE_BYTES // (1024 * 1024)} MiB")
-    number = last_number(path) + 1
-    if number > MAX_ENTRIES:
-        raise JournalFullError(f"The journal has {MAX_ENTRIES} entries")
-    full = {"n": number, **entry}
-    line = _fit(full)
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
+def _append_rows(path: Path, rows: Iterable[dict]) -> Iterator[dict]:
+    """Scan once for a batch. Yield each completed row so a failed flush can resume without duplicates."""
+    if path.exists() and not _regular(path):
+        raise OSError("A journal must be a regular file")
+    first = last_number(path) + 1
+    flags = os.O_RDWR | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0)
     descriptor = os.open(path, flags, 0o600)
     try:
+        size = os.fstat(descriptor).st_size
         prefix = b""
-        if os.fstat(descriptor).st_size:
-            with open(path, "rb") as probe:
-                probe.seek(-1, os.SEEK_END)
-                prefix = b"" if probe.read(1) == b"\n" else b"\n"
-        os.write(descriptor, prefix + line.encode() + b"\n")
+        if size:
+            os.lseek(descriptor, -1, os.SEEK_END)
+            if os.read(descriptor, 1) != b"\n":
+                prefix = b"\n"
+        for number, entry in enumerate(rows, start=first):
+            if number > MAX_ENTRIES:
+                raise JournalFullError(f"The journal has {MAX_ENTRIES} entries")
+            line = _fit({**entry, "n": number})
+            data = memoryview(prefix + line.encode() + b"\n")
+            if size + len(data) > MAX_FILE_BYTES:
+                raise JournalFullError(f"The journal would exceed {MAX_FILE_BYTES // (1024 * 1024)} MiB")
+            size += len(data)
+            while data:
+                count = os.write(descriptor, data)
+                if count <= 0:
+                    raise OSError("Journal write made no progress")
+                data = data[count:]
+            prefix = b""
+            yield json.loads(line)
     finally:
         os.close(descriptor)
-    written: dict = json.loads(line)
+
+
+def append(path: Path, entry: dict) -> dict:
+    """Append one numbered entry, preserving any torn final line for diagnostics."""
+    (written,) = _append_rows(path, [entry])
     return written
 
 
@@ -381,11 +409,27 @@ def location(info: dict | None, config: policy.Policy, port: int) -> tuple[Path 
     return path, None
 
 
+def _timestamped(entry: dict) -> dict:
+    return {"time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **entry}
+
+
+def record_headless(entry: dict, blend_file: str, config: policy.Policy) -> None:
+    """A headless render belongs only to its input project, independently of any live session."""
+    try:
+        project = policy.resolve_path(blend_file, "")
+        path, _ = location({"filepath": project}, config, 0)
+        if path and Path(project).is_file():
+            append(path, _timestamped(entry))
+    except Exception:
+        logger.debug("journal: could not record headless render", exc_info=True)
+
+
 @dataclass
 class Recorder:
-    """What the session remembers between calls: entries waiting for a first save, and why a journal was not written."""
+    """Pending entries and write status for a single live Blender connection."""
 
-    buffer: list[dict] = field(default_factory=list)
+    connection: BlenderConnection
+    buffer: deque[dict] = field(default_factory=deque)
     dropped: int = 0
     path: Path | None = None
     reason: str | None = None
@@ -401,53 +445,51 @@ class Recorder:
             "path": str(self.path) if self.path else None,
             "written": self.written,
             "waiting_for_a_save": len(self.buffer),
+            "dropped": self.dropped,
             "reason": self.reason,
         }
 
-
-RECORDER = Recorder()
-
-
-async def _project(connection: Any) -> dict | None:
-    try:
-        connection.policy.require_command("project.get_info")
-        info: dict | None = await connection.send_command("project.get_info", {})
-        return info
-    except Exception:  # a journal never fails the call it describes
-        logger.debug("journal: project info unavailable", exc_info=True)
-        return None
-
-
-async def record(connection: Any, entry: dict, *, forget_unsaved: bool = False) -> None:
-    """Add an entry to the current project's journal. It never raises, and writes nothing while the project is unsaved."""
-    try:
-        async with RECORDER.lock:
+    async def record(self, entry: dict, *, forget_unsaved: bool = False) -> None:
+        """Journal failures never turn a completed Blender command into a failed tool call."""
+        async with self.lock:
             if forget_unsaved:
-                RECORDER.forget_unsaved()
-            entry = {"time": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), **entry}
+                self.forget_unsaved()
+                self.path = None
             if os.environ.get("BLENDER_MCP_JOURNAL", "1").lower() in FALSE_WORDS:
-                RECORDER.reason = "turned off by BLENDER_MCP_JOURNAL"
+                self.reason = "turned off by BLENDER_MCP_JOURNAL"
                 return
-            if connection.host not in {"127.0.0.1", "localhost", "::1"}:
-                RECORDER.reason = "Blender is on another machine"
+            conn = self.connection
+            if conn.host not in {"127.0.0.1", "localhost", "::1"}:
+                self.reason = "Blender is on another machine"
                 return
-            path, reason = location(await _project(connection), connection.policy, connection.port)
-            RECORDER.reason = reason
-            if path is None:
-                if reason == "the project is not saved":
-                    RECORDER.buffer.append(entry)
-                    if len(RECORDER.buffer) > MAX_BUFFER:
-                        del RECORDER.buffer[0]
-                        RECORDER.dropped += 1
+            try:
+                conn.policy.require_command("project.get_info")
+                info = await conn.send_command("project.get_info", {})
+            except Exception:
+                # A disconnected or unauthorized session cannot tell us which project the entry belongs to.
+                self.reason = "project information unavailable"
+                logger.debug("journal: project info unavailable", exc_info=True)
                 return
-            RECORDER.path = path
-            for waiting in [*RECORDER.buffer, entry]:
-                append(path, waiting)
-                RECORDER.written += 1
-            RECORDER.buffer.clear()
-    except Exception as exc:
-        RECORDER.reason = f"could not write: {type(exc).__name__}"
-        logger.debug("journal: not written", exc_info=True)
+            try:
+                path, self.reason = location(info, conn.policy, conn.port)
+                entry = _timestamped(entry)
+                if self.path and path != self.path:
+                    self.forget_unsaved()  # A partially flushed batch belongs only to the original project.
+                self.path = path
+                if path is None:
+                    if self.reason == "the project is not saved":
+                        self.buffer.append(entry)
+                        if len(self.buffer) > MAX_BUFFER:
+                            self.buffer.popleft()
+                            self.dropped += 1
+                    return
+                for _ in _append_rows(path, chain(tuple(self.buffer), (entry,))):
+                    if self.buffer:
+                        self.buffer.popleft()
+                    self.written += 1
+            except Exception as exc:
+                self.reason = f"could not write: {type(exc).__name__}"
+                logger.debug("journal: not written", exc_info=True)
 
 
 # --- manifest and replay

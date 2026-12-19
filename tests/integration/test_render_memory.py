@@ -3,17 +3,18 @@
 import asyncio
 import json
 import time
-from unittest.mock import MagicMock
+from pathlib import Path
 
 import pytest
 
 from blender_mcp_server import server
-from blender_mcp_server.app import HEADLESS_JOB_MANAGER
+from blender_mcp_server.app import get_session
 from blender_mcp_server.connection import BlenderConnection
 from blender_mcp_server.shared import policy, protocol
 from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
 from tests.integration.test_mesh_recipes import _python
 from tests.integration.test_scene_query import _SCENE, _WIPE
+from tests.tool_context import tool_context
 
 # Workbench and EEVEE need a GPU, which a background Blender on a CI runner does not have: render on the CPU.
 _CPU = {"engine": "CYCLES", "samples": 1, "denoise": False, "device": "cpu"}
@@ -27,8 +28,7 @@ def both_transports(bridge, monkeypatch):
     monkeypatch.delenv("BLENDER_MCP_TOKEN", raising=False)
     monkeypatch.setenv("BLENDER_MCP_TOKEN_FILE", str(bridge["token_file"]))
     conn = BlenderConnection(port=bridge["port"], configured_policy=policy.Policy(transports=("bridge", "headless")))
-    ctx = MagicMock()
-    ctx.request_context.lifespan_context = conn
+    ctx = tool_context(conn)
     loop = asyncio.new_event_loop()
 
     def run(tool, **kwargs):
@@ -38,8 +38,7 @@ def both_transports(bridge, monkeypatch):
     run.connection = conn
     run.pause = lambda seconds: loop.run_until_complete(asyncio.sleep(seconds))  # lets background jobs make progress
     yield run
-    loop.run_until_complete(HEADLESS_JOB_MANAGER.close())
-    loop.run_until_complete(conn.disconnect())
+    loop.run_until_complete(get_session(ctx).close())
     loop.close()
 
 
@@ -141,6 +140,27 @@ bpy.data.images.new('Unused', 4096, 4096)  # nothing uses it: it costs nothing
     found = _estimate(call)
     expected = (1024 * 1024 * 4 + 512 * 512 * 4 * 4) / MB
     assert found["images"] == 2 and found["parts_mb"]["textures"] == round(expected)
+
+
+def test_different_material_trees_and_shared_volume_materials_are_counted(call, empty):
+    _build(
+        call,
+        """
+for index in range(2):
+    material = bpy.data.materials.new(f'Fog{index}')
+    material.use_nodes = True
+    tree = material.node_tree
+    image = tree.nodes.new('ShaderNodeTexImage')
+    image.image = bpy.data.images.new(f'Mask{index}', 512, 512)
+    volume = tree.nodes.new('ShaderNodeVolumePrincipled')
+    tree.links.new(volume.outputs['Volume'], tree.nodes['Material Output'].inputs['Volume'])
+    cube(f'Box{index}', (index * 5, 0, 0)).data.materials.append(material)
+cube('Extra', (10, 0, 0)).data.materials.append(material)
+""",
+    )
+    estimate = _estimate(call)
+    assert estimate["images"] == 2
+    assert estimate["volumes"] == 3
 
 
 def test_volumes_are_counted_nominally_and_buffers_follow_the_resolution(call, empty):
@@ -400,6 +420,74 @@ def test_running_it_again_skips_what_exists_and_renders_only_what_is_missing(cal
     assert forced["rendered"] == [1, 2]
 
 
+def test_resuming_leaves_unrelated_partial_files_alone(call, empty, tmp_path):
+    _frames_scene(call)
+    folder = tmp_path / "shots"
+    folder.mkdir()
+    keep = ["frame_notes.part", "frame_0002.png.part", "frame_0001.jpg.part"]
+    for name in keep:
+        (folder / name).write_bytes(b"keep")
+    _frames(call, tmp_path, frame_start=1, frame_end=1)
+    assert all((folder / name).read_bytes() == b"keep" for name in keep)
+
+
+def test_frame_estimate_applies_render_percentage_once_and_restores_image_settings(call, empty, tmp_path):
+    _frames_scene(call)
+    _python(
+        call,
+        """
+s = bpy.context.scene
+s.frame_set(2, subframe=0.25)
+r = s.render
+r.resolution_x = r.resolution_y = 2000
+r.resolution_percentage = 50
+r.image_settings.file_format = 'PNG'
+r.image_settings.color_mode = 'RGBA'
+r.image_settings.color_depth = '16'
+""",
+    )
+    expected = _estimate(call, resolution=[2000, 2000])["needed_mb"]
+    # The frames are already present, so the estimate can be checked without rendering a large image.
+    folder = tmp_path / "shots"
+    folder.mkdir()
+    (folder / "frame_0001.jpg").write_bytes(b"existing")
+    for override in ({}, {"resolution": [1000, 1000]}):
+        result = call(
+            "recipe_run",
+            recipe="render-frames",
+            arguments={"output_dir": str(folder), "frame_start": 1, "frame_end": 1, "file_format": "JPEG", **override},
+        )
+        assert result["estimate"]["needed_mb"] == expected
+        assert _python(
+            call,
+            """
+s = bpy.context.scene
+i = s.render.image_settings
+__result__ = [s.frame_current, s.frame_subframe, i.file_format, i.color_mode, i.color_depth, s.render.resolution_percentage]
+""",
+        ) == [2, 0.25, "PNG", "RGBA", "16", 50]
+
+
+def test_frame_recipe_honors_a_managed_output_folder_and_render_limits(tmp_path):
+    root = tmp_path / "allowed"
+    ctx = tool_context(
+        BlenderConnection(
+            configured_policy=policy.Policy(
+                transports=("headless",), output_roots=(str(root),), max_render_pixels=1024, max_render_frames=2
+            )
+        )
+    )
+    base = {"output_dir": str(root), "frame_end": 1, "resolution": [16, 16], "engine": "CYCLES", "samples": 1}
+    for change, message in (
+        ({"output_dir": str(tmp_path / "other")}, "output roots"),
+        ({"resolution": [32, 33]}, "pixel limit"),
+        ({"frame_end": 3}, "frame limit"),
+    ):
+        with pytest.raises(protocol.BridgeError, match=message):
+            asyncio.run(server.recipe_run(ctx, "render-frames", {**base, **change}, transport="headless"))
+        assert not root.exists() and not (tmp_path / "other").exists()
+
+
 def test_it_stops_cleanly_when_memory_is_over_the_limit_and_says_where_to_carry_on(call, empty, tmp_path):
     _frames_scene(call)
     result = _frames(call, tmp_path, frame_start=1, frame_end=6, stop_above_mb=64)  # any Blender holds more than 64 MB
@@ -538,3 +626,48 @@ def test_a_render_killed_mid_frame_resumes_at_the_first_frame_that_is_not_whole(
     )
     assert resumed["skipped"] == list(range(1, len(survivors) + 1)) and resumed["rendered"] == [last - 1, last]
     assert _files(tmp_path) == [f"frame_{n:04d}.png" for n in range(1, last + 1)]  # the half-written .part is gone
+
+
+def test_managed_run_rejects_external_sprite_and_sky_outputs_before_rendering(tmp_path):
+    allowed = tmp_path / "allowed"
+    outside = tmp_path / "outside"
+    ctx = tool_context(
+        BlenderConnection(configured_policy=policy.Policy(transports=("headless",), output_roots=(str(allowed),)))
+    )
+    for recipe, args in [
+        ("sprite-render", {"subject": "Cube", "output_dir": str(allowed), "preview": {"path": str(outside / "a.png")}}),
+        ("sky-bake", {"path": str(outside / "sky.exr"), "resolution": 256, "samples": 1}),
+        ("animation-clips", {"operation": "import", "path": str(outside / "walk.json"), "armature": "Rig"}),
+    ]:
+        with pytest.raises(protocol.BridgeError, match="output roots"):
+            asyncio.run(server.recipe_run(ctx, recipe, args, transport="headless"))
+        assert not allowed.exists() and not outside.exists()
+
+
+def test_custom_headless_job_progress_survives_temporary_file_cleanup(headless_policy):
+    ctx = tool_context(BlenderConnection(configured_policy=headless_policy))
+    code = """
+import json
+with open(args["_progress_file"], "a") as out:
+    for stage in ("built", "done"):
+        print(json.dumps({"stage": stage}), file=out)
+__result__ = {"progress_path": args["_progress_file"], "input": args["value"]}
+"""
+
+    async def run():
+        session = get_session(ctx)
+        try:
+            text = await server.python_exec_async(
+                ctx, code=code, args={"value": 7}, transport="headless", progress=True
+            )
+            job_id = json.loads(text)["job_id"]
+            await session.headless_jobs.wait(job_id)
+            return json.loads(await server.job_status(ctx, job_id))
+        finally:
+            await session.close()
+
+    status = asyncio.run(run())
+    assert status["status"] == "succeeded", status
+    assert status["progress"] == {"count": 2, "recent": [{"stage": "built"}, {"stage": "done"}]}
+    assert status["result"]["input"] == 7
+    assert not Path(status["result"]["progress_path"]).parent.exists()

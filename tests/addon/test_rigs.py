@@ -11,6 +11,11 @@ def rigs(addon_module):
     return addon_module.rigs
 
 
+@pytest.fixture
+def three_point(rigs):
+    return rigs._layout({"rig": "three_point"})
+
+
 def _box(center, half):
     return [tuple(center[i] + sign[i] * half[i] for i in range(3)) for sign in itertools.product((-1, 1), repeat=3)]
 
@@ -18,8 +23,9 @@ def _box(center, half):
 @pytest.mark.parametrize("rig", ["three_point", "studio_softbox", "turntable", "portrait", "low_key"])
 def test_every_rig_scales_exactly_with_the_subject(rigs, rig):
     """Distances and sizes scale with the radius and power with its square: the irradiance cannot change."""
-    small = rigs.plan(rig, (0, 0, 0), 0.05, -90, {})
-    large = rigs.plan(rig, (10, 20, 30), 50.0, -90, {})
+    layout = rigs._layout({"rig": rig})
+    small = rigs.plan(layout, (0, 0, 0), 0.05, -90, {})
+    large = rigs.plan(layout, (10, 20, 30), 50.0, -90, {})
     for a, b in zip(small, large, strict=True):
         assert b["distance"] / a["distance"] == pytest.approx(1000)
         assert b["size"] / a["size"] == pytest.approx(1000)
@@ -30,21 +36,21 @@ def test_every_rig_scales_exactly_with_the_subject(rigs, rig):
         assert offset_b == pytest.approx([value * 1000 for value in offset_a])
 
 
-def test_azimuths_are_relative_to_the_camera(rigs):
-    key = next(light for light in rigs.plan("three_point", (0, 0, 0), 1, -90, {}) if light["role"] == "key")
+def test_azimuths_are_relative_to_the_camera(rigs, three_point):
+    key = next(light for light in rigs.plan(three_point, (0, 0, 0), 1, -90, {}) if light["role"] == "key")
     assert key["location"][0] > 0 > key["location"][1] and key["location"][2] > 0  # camera's right, in front
-    turned = next(light for light in rigs.plan("three_point", (0, 0, 0), 1, 0, {}) if light["role"] == "key")
+    turned = next(light for light in rigs.plan(three_point, (0, 0, 0), 1, 0, {}) if light["role"] == "key")
     assert turned["location"][0] > 0 and turned["location"][1] > 0  # the rig turned with the camera
-    rotated = rigs.plan("three_point", (0, 0, 0), 1, -90, {"rotation": 90})[0]
+    rotated = rigs.plan(three_point, (0, 0, 0), 1, -90, {"rotation": 90})[0]
     assert rotated["location"] == pytest.approx(turned["location"])
 
 
-def test_options_change_only_what_they_say(rigs):
-    base = {light["role"]: light for light in rigs.plan("three_point", (0, 0, 0), 2, -90, {})}
+def test_options_change_only_what_they_say(rigs, three_point):
+    base = {light["role"]: light for light in rigs.plan(three_point, (0, 0, 0), 2, -90, {})}
     changed = {
         light["role"]: light
         for light in rigs.plan(
-            "three_point",
+            three_point,
             (0, 0, 0),
             2,
             -90,
@@ -62,7 +68,7 @@ def test_options_change_only_what_they_say(rigs):
     assert changed["key"]["size"] == pytest.approx(base["key"]["size"] * 3)
     assert changed["rim"]["color"] == [1, 0, 0] and changed["key"]["color"][2] < base["key"]["color"][2]
     assert changed["key"]["location"] == pytest.approx(base["key"]["location"])
-    far = rigs.plan("three_point", (0, 0, 0), 2, -90, {"distance_scale": 2})[0]
+    far = rigs.plan(three_point, (0, 0, 0), 2, -90, {"distance_scale": 2})[0]
     assert far["energy"] == pytest.approx(base["key"]["energy"] * 4)  # the same light at the subject
 
 
@@ -135,3 +141,25 @@ def test_invalid_rig_requests_create_nothing(handler, mock_bpy, params, message)
 
 def test_rig_and_framing_commands_are_undoable(handler):
     assert {"lighting.rig_apply", "lighting.rig_remove", "camera.frame"} <= handler.mutation_commands
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"rig": "portrait", "layout": {}},
+        {"layout": {}},
+        {"layout": {"": {"azimuth": 0, "elevation": 0}}},
+        {"layout": {"key": {"azimuth": 0}}},
+        {"layout": {"key": {"azimuth": 0, "elevation": -91}}},
+        {"layout": {"key": {"azimuth": 0, "elevation": 45, "size": 0}}},
+        {"layout": {"key": {"azimuth": 0, "elevation": 45, "ratio": 0}}},
+        {"layout": {"key": {"azimuth": 0, "elevation": 45, "distane": 3}}},
+        {"layout": {str(n): {"azimuth": 10 * n, "elevation": 30} for n in range(17)}},
+    ],
+)
+def test_invalid_layouts_fail_before_scene_changes(handler, mock_bpy, arguments):
+    with pytest.raises(ValueError):
+        handler.handle("lighting.rig_apply", {"object": "Cube", **arguments})
+    mock_bpy.data.scenes.new.assert_not_called()
+    mock_bpy.data.lights.new.assert_not_called()

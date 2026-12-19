@@ -161,7 +161,7 @@ GROUPS: dict[str, Group] = {
         {
             "blender_recipe_search": (),
             "blender_recipe_get": (),
-            "blender_recipe_run": ("python.execute",),
+            "blender_recipe_run": ("python.execute", "python.execute_async"),
             # Server-side: they read the journal file and start their own headless Blender, so no bridge command.
             "blender_journal_get": (),
             "blender_journal_replay": (),
@@ -191,7 +191,8 @@ GROUPS: dict[str, Group] = {
 # Task words that a tool's name and description may not contain.
 KEYWORDS: dict[str, str] = {
     "blender_workflow": "plan how to start approach steps stage guidance orc sword house character prop building "
-    "texture material lighting portrait product interior night environment scene city street landscape forest coast beach island",
+    "texture material lighting portrait product interior night environment scene city street landscape forest coast beach island "
+    "sprite sheet spritesheet pixel art atlas animation clip motion retarget walk cycle",
     "blender_guide_search": "how to technique learn tutorial help advice best practice environment landscape",
     "blender_guide_get": "read documentation tutorial technique",
     "blender_recipe_search": "ready-made template tree scatter glow emissive physics rigid camera",

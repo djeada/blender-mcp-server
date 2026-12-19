@@ -5,7 +5,6 @@ import base64
 import json
 import struct
 import zlib
-from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -16,6 +15,7 @@ from blender_mcp_server.shared import protocol
 from tests.integration.test_blender_bridge import bridge, call, pytestmark  # noqa: F401 - shared fixtures
 from tests.integration.test_mesh_recipes import _python
 from tests.integration.test_scene_query import _SCENE, _WIPE
+from tests.tool_context import tool_context
 
 # --- pictures written here, independent of Blender
 
@@ -96,8 +96,7 @@ def compare(bridge, monkeypatch):
     monkeypatch.delenv("BLENDER_MCP_TOKEN", raising=False)
     monkeypatch.setenv("BLENDER_MCP_TOKEN_FILE", str(bridge["token_file"]))
     connection = BlenderConnection(port=bridge["port"])
-    context = MagicMock()
-    context.request_context.lifespan_context = connection
+    context = tool_context(connection)
     loop = asyncio.new_event_loop()
 
     def run(**arguments):

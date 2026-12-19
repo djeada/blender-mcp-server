@@ -3,8 +3,8 @@
 The figures are rough by design: they are meant to tell a 2 GB render from a 40 GB one, not to predict a number.
 Geometry is counted from the evaluated scene with each subdivision modifier raised from its viewport level to its
 render level, because the render level is what overruns. Textures are counted as decoded pixels, volumes with a
-nominal figure, and the frame buffers from the resolution and the passes in use. The recipe render-frames carries an
-identical copy of the functions between the two marker lines below (a test keeps them the same).
+nominal figure, and the frame buffers from the resolution and the passes in use. The scene query and render-frames
+recipe both use this estimate.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ import bpy
 
 from .resources import available_memory_mb, process_memory
 
-# --- estimate: begin
 MB = 1024 * 1024
 BYTES_PER_TRIANGLE = {"CYCLES": 160, "EEVEE": 100, "WORKBENCH": 80}
 BYTES_PER_INSTANCE = {"CYCLES": 2048, "EEVEE": 512, "WORKBENCH": 256}
@@ -61,24 +60,24 @@ def evaluated_triangles(obj):
         obj.to_mesh_clear()
 
 
-def image_nodes(tree, seen):
-    """Every image in a node tree, groups included, and whether its output reaches a volume socket."""
-    images: list[Any] = []
-    volume = False
-    if tree is None or tree.name_full in seen:
-        return images, volume
-    seen.add(tree.name_full)
+def inspect_tree(tree, images, volumes):
+    """Count each image once and remember whether each material supplies a volume."""
+    if tree is None:
+        return False
+    # Embedded node trees on different materials often have exactly the same name.
+    if tree in volumes:
+        return volumes[tree]
+    volumes[tree] = False
     for node in tree.nodes:
         if node.type in {"TEX_IMAGE", "TEX_ENVIRONMENT"} and node.image is not None:
-            images.append(node.image)
+            images.add(node.image)
         elif node.type == "GROUP":
-            found, inner = image_nodes(node.node_tree, seen)
-            images += found
-            volume = volume or inner
+            inspect_tree(node.node_tree, images, volumes)
         elif node.type == "OUTPUT_MATERIAL":
             socket = node.inputs.get("Volume")
-            volume = volume or (socket is not None and socket.is_linked)
-    return images, volume
+            if socket is not None and socket.is_linked:
+                volumes[tree] = True
+    return volumes[tree]
 
 
 def image_bytes(image):
@@ -87,32 +86,37 @@ def image_bytes(image):
     return width * height * 4 * (4 if image.is_float else 1) * max(tiles, 1)
 
 
-def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
+def pixel_count(width: int, height: int, percentage: int) -> int:
+    return max(1, width * percentage // 100) * max(1, height * percentage // 100)
+
+
+def estimate_render(scene, depsgraph, width, height, engine, baseline_mb, *, percentage=None, denoise=None) -> dict:
     """What rendering needs on top of the memory the process already holds."""
     family = engine_family(engine)
-    seen, unique, copies = set(), {}, 0
-    strands, shader_volumes, volume_objects = 0, 0, 0
-    material_seen: set[Any] = set()
-    images, originals = {}, {}
+    unique, copies = {}, 0
+    strands, shader_volumes = 0, 0
+    volumes_by_tree: dict[Any, bool] = {}
+    images: set[Any] = set()
+    originals: set[Any] = set()
+    volume_objects: set[Any] = set()
     for instance in depsgraph.object_instances:
         obj = instance.object
         original = obj.original
         owner = instance.parent.original if instance.is_instance and instance.parent else original
         if owner.hide_render or (obj.type not in MESH_TYPES and obj.type != "VOLUME"):
             continue
-        originals[original.name_full] = original
+        originals.add(original)
         if obj.type == "VOLUME":
-            volume_objects += 1 if original.name_full not in seen else 0
-            seen.add(original.name_full)
+            volume_objects.add(original)
             continue
-        data = original.data.name_full if original.data is not None else original.name_full
-        key = original.name_full if any(item.show_render for item in original.modifiers) else data
+        # A modified object owns its evaluated geometry. Plain linked objects share their data.
+        key = original if any(item.show_render for item in original.modifiers) else original.data
         if key in unique:
             copies += 1
             continue
         factor = render_factor(original)
         unique[key] = (original.name_full, evaluated_triangles(obj) * factor, factor)
-    for original in originals.values():
+    for original in originals:
         for system in getattr(original, "particle_systems", ()):
             settings = system.settings
             if settings.type == "HAIR":
@@ -123,23 +127,20 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
             material = slot.material
             if material is None or not material.use_nodes:
                 continue
-            found, volume = image_nodes(material.node_tree, material_seen)
-            has_volume = has_volume or volume
-            images.update({image.name_full: image for image in found})
+            if inspect_tree(material.node_tree, images, volumes_by_tree):
+                has_volume = True
         shader_volumes += 1 if has_volume else 0
     world = scene.world
     if world is not None and world.use_nodes:
-        found, _ = image_nodes(world.node_tree, material_seen)
-        images.update({image.name_full: image for image in found})
+        inspect_tree(world.node_tree, images, volumes_by_tree)
 
     triangles = sum(item[1] for item in unique.values())
     geometry = (
         triangles * BYTES_PER_TRIANGLE[family] + copies * BYTES_PER_INSTANCE[family] + strands * STRAND_BYTES
     ) / MB
-    textures = sum(image_bytes(image) for image in images.values()) / MB
-    volumes = volume_objects * VOLUME_OBJECT_MB + shader_volumes * SHADER_VOLUME_MB
-    scale = scene.render.resolution_percentage / 100
-    pixels = max(1, int(width * scale)) * max(1, int(height * scale))
+    textures = sum(image_bytes(image) for image in images) / MB
+    volumes = len(volume_objects) * VOLUME_OBJECT_MB + shader_volumes * SHADER_VOLUME_MB
+    pixels = pixel_count(width, height, scene.render.resolution_percentage if percentage is None else percentage)
     layer = scene.view_layers[0]
     extra = sum(
         1
@@ -147,7 +148,7 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
         if name.startswith("use_pass_") and name not in FREE_PASSES and getattr(layer, name, False)
     )
     per_pixel = BYTES_PER_PIXEL[family] + PASS_PER_PIXEL * extra
-    if family == "CYCLES" and scene.cycles.use_denoising:
+    if family == "CYCLES" and (scene.cycles.use_denoising if denoise is None else denoise):
         per_pixel += DENOISE_PER_PIXEL
     buffers = pixels * per_pixel / MB
     needed = geometry + textures + volumes + buffers
@@ -159,7 +160,7 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
         "instances": copies,
         "strands": int(strands),
         "images": len(images),
-        "volumes": volume_objects + shader_volumes,
+        "volumes": len(volume_objects) + shader_volumes,
         "largest": [
             {"object": name, "triangles": int(count), **({"render_factor": factor} if factor != 1 else {})}
             for name, count, factor in largest
@@ -176,13 +177,11 @@ def estimate_render(scene, depsgraph, width, height, engine, baseline_mb):
     }
 
 
-# --- estimate: end
-
-
 def query(params: dict) -> dict:
     """The estimate for the current scene, with the process's own memory and what the system has free."""
     scene = bpy.context.scene
-    width, height = scene.render.resolution_x, scene.render.resolution_y
+    width = params.get("resolution_x", scene.render.resolution_x)
+    height = params.get("resolution_y", scene.render.resolution_y)
     if params.get("resolution") is not None:
         size = params["resolution"]
         if (
@@ -194,7 +193,13 @@ def query(params: dict) -> dict:
         width, height = size
     engine = (params.get("engine") or scene.render.engine).strip().upper().replace(" ", "_")
     report: dict[str, Any] = estimate_render(
-        scene, bpy.context.evaluated_depsgraph_get(), width, height, engine, process_memory()["rss_mb"]
+        scene,
+        bpy.context.evaluated_depsgraph_get(),
+        width,
+        height,
+        engine,
+        process_memory()["rss_mb"],
+        denoise=params.get("denoise"),
     )
     report["available_mb"] = available_memory_mb()
     report["notes"] = [

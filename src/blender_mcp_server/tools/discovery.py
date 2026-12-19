@@ -173,9 +173,9 @@ async def capability_describe(
     actions: Annotated[list[str], Field(min_length=1, max_length=MAX_DESCRIBED)],
     detail: Literal["summary", "example", "schema"] = "summary",
 ) -> dict[str, Any]:
-    found = [(action, *_tool(action)) for action in actions]  # all must be valid before any is recorded
     described = []
-    for action, tool, group in found:
+    for action in actions:
+        tool, group = _tool(action)
         entry: dict[str, Any] = {
             "action": action,
             "group": group,
@@ -190,6 +190,7 @@ async def capability_describe(
         if detail != "summary":
             entry["example"] = action_examples()[action]
         described.append(entry)
+    # Record the batch only after every requested action has been validated.
     _discovered.setdefault(ctx.session, set()).update(actions)
     return {"actions": described}
 

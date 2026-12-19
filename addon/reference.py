@@ -293,7 +293,7 @@ def _rendered(camera, longest: int, samples: int | None, policy: PathPolicy):
     render = scene.render
     scale = longest / max(render.resolution_x, render.resolution_y)
     width, height = max(1, round(render.resolution_x * scale)), max(1, round(render.resolution_y * scale))
-    rendering._check_pixels(scene, width, height, policy)
+    rendering.check_render_budget(width, height, 100, policy)
     previous_samples = None
     if samples is not None:
         previous_samples = render_settings._read(scene, "samples")

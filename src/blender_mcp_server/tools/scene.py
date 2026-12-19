@@ -53,8 +53,8 @@ async def scene_list_objects(
         "'surfaces': z, normal, slope_degrees, distance_to_water, attributes), project (points [[x,y,z]] and/or "
         "'objects' through a camera: x,y from the top left, depth, inside, bounds, occlusion), clearance (points = "
         "a path [[x,y,z]] against objects, surfaces, water_level or water: nearest offenders, 'margin' violations) "
-        "bounds (of 'objects' and collections) or render_memory (memory a render needs; 'resolution' [w,h] and "
-        "'engine' override the scene). Evaluated meshes, so modifiers count. Paged."
+        "bounds (of 'objects' and collections) or render_memory (memory estimate with 'resolution' [w,h], "
+        "'engine' and 'denoise' overrides). Uses evaluated meshes. Paged."
     ),
 )
 async def scene_query(
@@ -76,6 +76,7 @@ async def scene_query(
     engine: str | None = None,
     limit: int | None = None,
     offset: int | None = None,
+    denoise: bool | None = None,
 ) -> str:
     return await bridge(
         ctx,
@@ -95,6 +96,7 @@ async def scene_query(
         mesh=mesh or None,
         resolution=resolution,
         engine=engine,
+        denoise=denoise,
         limit=page_limit(limit),
         offset=offset,
     )

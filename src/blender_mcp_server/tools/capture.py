@@ -6,7 +6,7 @@ from mcp import types
 from mcp.server.fastmcp import Context
 from pydantic import BaseModel, ConfigDict, Field
 
-from blender_mcp_server.app import Transport, bridge_result, headless_executor, mcp
+from blender_mcp_server.app import Transport, command_result, mcp
 from blender_mcp_server.wire import dumps
 
 View = Literal["front", "back", "right", "left", "top", "bottom", "three_quarter"]
@@ -93,13 +93,9 @@ async def view_capture(
         params["focus"] = focus
     if reference:
         params["reference"] = reference
-    if transport == "headless":
-        executor = await headless_executor(ctx, "view.capture")
-        report = await executor.execute_command(
-            "view.capture", params, blend_file=blend_file, factory_startup=factory_startup
-        )
-    else:
-        report = await bridge_result(ctx, "view.capture", **params)
+    report = await command_result(
+        ctx, "view.capture", params, transport=transport, blend_file=blend_file, factory_startup=factory_startup
+    )
     return image_content(report)
 
 
@@ -131,11 +127,7 @@ async def material_preview(
         "include_images": include_images,
         "save_directory": save_directory,
     }
-    if transport == "headless":
-        executor = await headless_executor(ctx, "material.preview")
-        report = await executor.execute_command(
-            "material.preview", params, blend_file=blend_file, factory_startup=factory_startup
-        )
-    else:
-        report = await bridge_result(ctx, "material.preview", **params)
+    report = await command_result(
+        ctx, "material.preview", params, transport=transport, blend_file=blend_file, factory_startup=factory_startup
+    )
     return image_content(report)

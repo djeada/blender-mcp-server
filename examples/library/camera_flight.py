@@ -334,6 +334,8 @@ def read_preview(spec):
     if path is not None:
         if not isinstance(path, str) or not path.lower().endswith(".png"):
             raise ValueError("'preview.path' must be a .png file")
+        if "mcp_output_path" in globals():
+            path = mcp_output_path(os.path.abspath(path), create_dirs=False)
         folder = os.path.dirname(os.path.abspath(path))
         while not os.path.isdir(folder):
             folder = os.path.dirname(folder)
@@ -368,7 +370,7 @@ def contact_sheet(scene, camera, preview, frames, count):
     cycles = scene.cycles if cpu else None
     saved_cycles = (cycles.samples, cycles.device, cycles.use_denoising) if cycles else None
     folder = tempfile.mkdtemp(prefix="flight-preview-")
-    frame_before = scene.frame_current
+    frame_before, subframe = scene.frame_current, scene.frame_subframe
     picture = skipped = None
     try:
         if cycles:
@@ -380,7 +382,7 @@ def contact_sheet(scene, camera, preview, frames, count):
         scene.camera = camera
         for slot, pick in enumerate(picks):
             scene.frame_set(int(frames[pick]))
-            bpy.ops.render.render(write_still=False)
+            mcp_render_image()
             shot = os.path.join(folder, f"{slot}.png")
             bpy.data.images["Render Result"].save_render(shot, scene=scene)
             image = bpy.data.images.load(shot)
@@ -413,7 +415,7 @@ def contact_sheet(scene, camera, preview, frames, count):
         render.engine, render.resolution_x, render.resolution_y, render.resolution_percentage, scene.camera = saved
         if cycles and saved_cycles:
             cycles.samples, cycles.device, cycles.use_denoising = saved_cycles
-        scene.frame_set(frame_before)
+        scene.frame_set(frame_before, subframe=subframe)
         for leftover in os.listdir(folder):
             with contextlib.suppress(OSError):
                 os.remove(os.path.join(folder, leftover))
@@ -509,6 +511,10 @@ def fly(args):
                 f"{worst['frames'][0]} to {worst['frames'][-1]}, {worst['min_distance']} m at frame {worst['at_frame']}"
             )
     preview = read_preview(args["preview"]) if args.get("preview") is not None else None
+    if preview and "mcp_check_render" in globals():
+        _, _, shots, width = preview
+        height = max(1, round(width * scene.render.resolution_y / scene.render.resolution_x))
+        mcp_check_render(width, height, 100, frames=min(shots, count))
 
     created = camera is None
     if created:
@@ -579,5 +585,5 @@ def fly(args):
 
 try:
     __result__ = fly(globals().get("args", {}))
-except ValueError as error:
+except (ValueError, PermissionError) as error:
     __result__ = {"recipe_error": str(error)}

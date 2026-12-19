@@ -12,14 +12,13 @@ import pytest
 from blender_mcp_server import journal
 from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import policy
+from tests.tool_context import tool_context
 
 
 @pytest.fixture(autouse=True)
 def clean(monkeypatch):
     for name in ("BLENDER_MCP_JOURNAL", "BLENDER_MCP_JOURNAL_DIR", "BLENDER_MCP_JOURNAL_CODE"):
         monkeypatch.delenv(name, raising=False)
-    journal.RECORDER.forget_unsaved()
-    journal.RECORDER.path, journal.RECORDER.reason, journal.RECORDER.written = None, None, 0
 
 
 # --- what goes into an entry
@@ -283,6 +282,7 @@ class Connection(SimpleNamespace):
 
     def __init__(self, filepath=None, host="127.0.0.1", config=None, fail=False):
         super().__init__(host=host, port=4242, policy=config or policy.Policy(), filepath=filepath, fail=fail)
+        self.recorder = journal.Recorder(self)
 
     async def send_command(self, command, params=None):
         assert command == "project.get_info"
@@ -298,25 +298,25 @@ def run(coroutine):
 def test_nothing_is_written_while_unsaved_and_the_first_save_brings_the_waiting_entries_along(tmp_path):
     connection = Connection()
     for index in range(3):
-        run(journal.record(connection, {"kind": "save", "status": "ok", "path": f"early-{index}"}))
-    assert list(tmp_path.iterdir()) == [] and journal.RECORDER.status()["waiting_for_a_save"] == 3
-    assert journal.RECORDER.reason == "the project is not saved"
+        run(connection.recorder.record({"kind": "save", "status": "ok", "path": f"early-{index}"}))
+    assert list(tmp_path.iterdir()) == [] and connection.recorder.status()["waiting_for_a_save"] == 3
+    assert connection.recorder.reason == "the project is not saved"
 
     connection.filepath = str(tmp_path / "scene.blend")
-    run(journal.record(connection, journal.project_entry("save", connection.filepath)))
+    run(connection.recorder.record(journal.project_entry("save", connection.filepath)))
     path = tmp_path / "scene.mcp-journal.jsonl"
     entries = read_lines(path)
     assert [e["n"] for e in entries] == [1, 2, 3, 4]
     assert [e["path"] for e in entries] == ["early-0", "early-1", "early-2", connection.filepath]
-    assert all("time" in e for e in entries) and journal.RECORDER.status()["waiting_for_a_save"] == 0
-    assert journal.RECORDER.path == path and journal.RECORDER.written == 4 and journal.RECORDER.reason is None
+    assert all("time" in e for e in entries) and connection.recorder.status()["waiting_for_a_save"] == 0
+    assert connection.recorder.path == path and connection.recorder.written == 4 and connection.recorder.reason is None
 
 
 def test_opening_another_project_forgets_what_was_waiting_for_the_old_one(tmp_path):
     connection = Connection()
-    run(journal.record(connection, {"kind": "save", "status": "ok", "path": "old"}))
+    run(connection.recorder.record({"kind": "save", "status": "ok", "path": "old"}))
     connection.filepath = str(tmp_path / "other.blend")
-    run(journal.record(connection, journal.project_entry("open", connection.filepath), forget_unsaved=True))
+    run(connection.recorder.record(journal.project_entry("open", connection.filepath), forget_unsaved=True))
     assert [e["kind"] for e in read_lines(tmp_path / "other.mcp-journal.jsonl")] == ["open"]
 
 
@@ -324,28 +324,35 @@ def test_the_waiting_entries_are_bounded(monkeypatch):
     monkeypatch.setattr(journal, "MAX_BUFFER", 5)
     connection = Connection()
     for index in range(8):
-        run(journal.record(connection, {"kind": "save", "status": "ok", "path": str(index)}))
-    assert [e["path"] for e in journal.RECORDER.buffer] == ["3", "4", "5", "6", "7"] and journal.RECORDER.dropped == 3
+        run(connection.recorder.record({"kind": "save", "status": "ok", "path": str(index)}))
+    assert [e["path"] for e in connection.recorder.buffer] == [
+        "3",
+        "4",
+        "5",
+        "6",
+        "7",
+    ] and connection.recorder.dropped == 3
 
 
 def test_a_blender_on_another_machine_is_never_journaled_here(tmp_path):
     connection = Connection(filepath=str(tmp_path / "a.blend"), host="10.1.2.3")
-    run(journal.record(connection, {"kind": "save", "status": "ok", "path": None}))
-    assert list(tmp_path.iterdir()) == [] and journal.RECORDER.reason == "Blender is on another machine"
+    run(connection.recorder.record({"kind": "save", "status": "ok", "path": None}))
+    assert list(tmp_path.iterdir()) == [] and connection.recorder.reason == "Blender is on another machine"
 
 
 def test_a_journal_that_cannot_be_written_never_breaks_the_call(tmp_path):
     connection = Connection(filepath=str(tmp_path / "missing-folder" / "a.blend"))
-    run(journal.record(connection, {"kind": "save", "status": "ok", "path": None}))  # must not raise
-    assert journal.RECORDER.reason.startswith("could not write")
+    run(connection.recorder.record({"kind": "save", "status": "ok", "path": None}))  # must not raise
+    assert connection.recorder.reason.startswith("could not write")
     broken = Connection(fail=True)
-    run(journal.record(broken, {"kind": "save", "status": "ok", "path": None}))  # project info unavailable: waits
+    run(broken.recorder.record({"kind": "save", "status": "ok", "path": None}))
+    assert broken.recorder.reason == "project information unavailable" and not broken.recorder.buffer
 
 
 def test_the_command_allowlist_can_keep_the_journal_from_asking_for_the_project(tmp_path):
     only_status = replace(policy.Policy(), allowed_commands=("render.still",))
     connection = Connection(filepath=str(tmp_path / "a.blend"), config=only_status)
-    run(journal.record(connection, {"kind": "save", "status": "ok", "path": None}))
+    run(connection.recorder.record({"kind": "save", "status": "ok", "path": None}))
     assert list(tmp_path.iterdir()) == []
 
 
@@ -520,11 +527,6 @@ def test_entries_the_caller_names_are_skipped_so_a_read_only_inline_script_does_
 # --- the tools, with a stand-in for Blender
 
 
-def tool_ctx(connection):
-    ctx = SimpleNamespace(request_context=SimpleNamespace(lifespan_context=connection))
-    return ctx
-
-
 def test_journal_get_reads_the_journal_next_to_the_saved_project_in_pages(tmp_path):
     from blender_mcp_server.tools.journal import journal_get
 
@@ -532,7 +534,7 @@ def test_journal_get_reads_the_journal_next_to_the_saved_project_in_pages(tmp_pa
     path = tmp_path / "island.mcp-journal.jsonl"
     for index in range(5):
         journal.append(path, {"kind": "save", "status": "ok", "path": str(index), "seconds": 1.5, "time": "t"})
-    ctx = tool_ctx(Connection(filepath=str(blend)))
+    ctx = tool_context(Connection(filepath=str(blend)))
     page = run(journal_get(ctx, offset=1, limit=2, kind=None, format="entries", path=None))
     assert page["journal"] == str(path) and page["total"] == 5 and [e["path"] for e in page["entries"]] == ["1", "2"]
     assert page["next_offset"] == 3 and page["recorder"]["written"] == 0
@@ -543,18 +545,18 @@ def test_journal_get_reads_the_journal_next_to_the_saved_project_in_pages(tmp_pa
 def test_journal_get_says_why_there_is_no_journal_instead_of_failing(tmp_path):
     from blender_mcp_server.tools.journal import journal_get
 
-    unsaved = run(journal_get(tool_ctx(Connection()), offset=0, limit=10, kind=None, format="entries", path=None))
+    unsaved = run(journal_get(tool_context(Connection()), offset=0, limit=10, kind=None, format="entries", path=None))
     assert unsaved["journal"] is None and unsaved["reason"] == "the project is not saved" and unsaved["entries"] == []
     restricted = replace(policy.Policy(), output_roots=(str(tmp_path / "work"),))
     outside = Connection(filepath=str(tmp_path / "elsewhere" / "a.blend"), config=restricted)
-    blocked = run(journal_get(tool_ctx(outside), offset=0, limit=10, kind=None, format="entries", path=None))
+    blocked = run(journal_get(tool_context(outside), offset=0, limit=10, kind=None, format="entries", path=None))
     assert blocked["journal"] is None and "output_roots" in blocked["reason"] and blocked["total"] == 0
 
 
 def test_a_journal_the_caller_names_must_be_absolute_a_jsonl_file_and_inside_the_output_roots(tmp_path):
     from blender_mcp_server.tools.journal import journal_get
 
-    ctx = tool_ctx(Connection(filepath=str(tmp_path / "a.blend")))
+    ctx = tool_context(Connection(filepath=str(tmp_path / "a.blend")))
     for bad, message in (("rel/j.jsonl", "absolute"), (str(tmp_path / "j.txt"), ".jsonl")):
         with pytest.raises(ValueError, match=message):
             run(journal_get(ctx, offset=0, limit=10, kind=None, format="entries", path=bad))
@@ -565,14 +567,14 @@ def test_a_journal_the_caller_names_must_be_absolute_a_jsonl_file_and_inside_the
         filepath=str(tmp_path / "a.blend"), config=replace(policy.Policy(), output_roots=(str(tmp_path / "w"),))
     )
     with pytest.raises(PermissionError, match="output_roots"):
-        run(journal_get(tool_ctx(restricted), offset=0, limit=10, kind=None, format="entries", path=str(named)))
+        run(journal_get(tool_context(restricted), offset=0, limit=10, kind=None, format="entries", path=str(named)))
 
 
 def test_the_command_allowlist_governs_reading_and_replaying(tmp_path):
     from blender_mcp_server.tools.journal import journal_get, journal_replay
 
     only_render = replace(policy.Policy(), allowed_commands=("render.still",))
-    ctx = tool_ctx(Connection(filepath=str(tmp_path / "a.blend"), config=only_render))
+    ctx = tool_context(Connection(filepath=str(tmp_path / "a.blend"), config=only_render))
     with pytest.raises(PermissionError, match="journal.read"):
         run(journal_get(ctx, offset=0, limit=10, kind=None, format="entries", path=None))
     with pytest.raises(PermissionError, match="journal.replay"):
@@ -590,7 +592,7 @@ def test_a_dry_run_plans_without_the_headless_transport_but_a_real_run_needs_it(
     journal.append(path, {"kind": "save", "status": "ok", "path": "a.blend"})
 
     def replay(config, dry_run):
-        ctx = tool_ctx(Connection(filepath=str(tmp_path / "a.blend"), config=config))
+        ctx = tool_context(Connection(filepath=str(tmp_path / "a.blend"), config=config))
         return run(
             journal_replay(
                 ctx, until=None, skip=None, base=None, save_to=None, dry_run=dry_run, path=None, timeout_seconds=None
@@ -616,3 +618,67 @@ def test_a_page_stops_early_rather_than_return_more_than_a_page_of_text(tmp_path
     assert 1 <= len(page["entries"]) < 6 and page["next_offset"] == len(page["entries"]) and page["total"] == 6
     rest = tools._page(path, page["next_offset"], 50, None)
     assert rest["entries"][0]["n"] == page["entries"][-1]["n"] + 1
+
+
+def test_script_fingerprint_covers_its_shared_helper(tmp_path):
+    entry = tmp_path / "main.py"
+    helper = tmp_path / "_shared" / "util.py"
+    helper.parent.mkdir()
+    entry.write_text("# mcp:include _shared/util.py\n__result__ = answer\n")
+    helper.write_text("answer = 42\n")
+    initial = journal.script_entry(code=None, script_path=str(entry), arguments={})
+    helper.write_text("answer = 43\n")
+    assert journal.script_entry(code=None, script_path=str(entry), arguments={})["sha256"] != initial["sha256"]
+
+
+def test_separate_recorders_do_not_mix_unsaved_projects(tmp_path):
+    a, b = Connection(), Connection()
+    run(a.recorder.record(journal.project_entry("save", "a pending")))
+    run(b.recorder.record(journal.project_entry("save", "b pending")))
+    for name, conn in [("b", b), ("a", a)]:
+        conn.filepath = str(tmp_path / f"{name}.blend")
+        run(conn.recorder.record(journal.project_entry("save", conn.filepath)))
+        rows = read_lines(tmp_path / f"{name}.mcp-journal.jsonl")
+        assert [row["path"] for row in rows] == [f"{name} pending", conn.filepath]
+        assert conn.recorder.written == 2
+
+
+def test_a_partial_flush_never_replays_a_successful_row(tmp_path, monkeypatch):
+    conn = Connection()
+    for label in ("one", "two", "three"):
+        run(conn.recorder.record(journal.project_entry("save", label)))
+    conn.filepath = str(tmp_path / "model.blend")
+    real_write = os.write
+
+    def stop_after_one(fd, data):
+        if conn.recorder.written == 1:
+            raise OSError("disk full")
+        return real_write(fd, data)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "write", stop_after_one)
+        run(conn.recorder.record(journal.project_entry("save", conn.filepath)))
+    assert conn.recorder.written == 1 and len(conn.recorder.buffer) == 2
+    run(conn.recorder.record(journal.project_entry("save", "retry")))
+    rows = read_lines(tmp_path / "model.mcp-journal.jsonl")
+    assert [row["path"] for row in rows] == ["one", "two", "three", "retry"]
+    assert conn.recorder.written == 4 and not conn.recorder.buffer
+
+
+def test_journal_retries_short_writes(tmp_path, monkeypatch):
+    path = tmp_path / "model.mcp-journal.jsonl"
+    real_write = os.write
+    monkeypatch.setattr(os, "write", lambda fd, data: real_write(fd, data[:7]))
+    row = journal.append(path, {"kind": "save", "path": "model.blend"})
+    assert read_lines(path) == [row]
+
+
+def test_headless_render_never_flushes_a_live_unsaved_project(tmp_path):
+    live = Connection()
+    run(live.recorder.record(journal.project_entry("save", "pending")))
+    source = tmp_path / "other.blend"
+    source.touch()
+    entry = journal.render_entry("render_still", "/tmp/render.png", {}, "headless", 0.1)
+    journal.record_headless(entry, str(source), live.policy)
+    assert [row["kind"] for row in read_lines(tmp_path / "other.mcp-journal.jsonl")] == ["render"]
+    assert live.recorder.status()["waiting_for_a_save"] == 1

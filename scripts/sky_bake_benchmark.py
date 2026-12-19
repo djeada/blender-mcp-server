@@ -27,6 +27,8 @@ import bpy
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIBRARY = os.path.join(ROOT, "examples", "library")
+sys.path.insert(0, ROOT)
+from addon.script_source import read_script
 
 
 def arguments():
@@ -44,8 +46,8 @@ def arguments():
 def run(recipe, **params):
     """Run a library recipe the way the add-on does: exec the script with `args` set, read `__result__`."""
     namespace = {"args": params, "__name__": "recipe"}
-    with open(os.path.join(LIBRARY, recipe), encoding="utf-8") as handle:
-        exec(compile(handle.read(), recipe, "exec"), namespace)  # noqa: S102
+    source = read_script(os.path.join(LIBRARY, recipe))
+    exec(compile(source, recipe, "exec"), namespace)  # noqa: S102
     result = namespace.get("__result__")
     if isinstance(result, dict) and "recipe_error" in result:
         raise SystemExit(f"{recipe} refused: {result['recipe_error']}")

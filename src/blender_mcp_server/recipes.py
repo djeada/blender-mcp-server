@@ -16,7 +16,7 @@ from typing import Any
 
 from jsonschema import Draft202012Validator
 
-from blender_mcp_server.shared import protocol
+from blender_mcp_server.shared import protocol, script_source
 
 _PACKAGED = Path(__file__).with_name("_recipes")
 # Editable installs read the scripts from the checkout, so there is one copy of each.
@@ -40,6 +40,7 @@ class Recipe:
     side_effects: tuple[str, ...]
     prerequisites: tuple[str, ...]
     examples: tuple[dict[str, Any], ...]
+    reports_progress: bool = False
     # Assets are recipes with fixed arguments and provenance: see assets.json.
     fixed: dict[str, Any] | None = None
     asset: dict[str, Any] | None = None
@@ -49,12 +50,7 @@ class Recipe:
         return RECIPE_PATH / self.file
 
     def source(self) -> str:
-        return self.path.read_text(encoding="utf-8")
-
-    @property
-    def reports_progress(self) -> bool:
-        """Whether the script reads _progress_file, the name a background job uses for per-step reports."""
-        return "_progress_file" in self.source()
+        return script_source.read_script(self.path).replace("\r\n", "\n")
 
     def arguments(self, supplied: dict[str, Any]) -> dict[str, Any]:
         """Validate arguments and fill in the manifest's defaults."""
@@ -120,6 +116,7 @@ def _asset(entry: dict[str, Any], defaults: dict[str, Any], base: Recipe) -> Rec
         side_effects=base.side_effects,
         prerequisites=base.prerequisites,
         examples=(example,),
+        reports_progress=base.reports_progress,
         fixed=fixed,
         asset=metadata,
     )

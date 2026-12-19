@@ -9,7 +9,7 @@ from mcp.server.fastmcp import Context
 from pydantic import Field
 
 from blender_mcp_server import journal
-from blender_mcp_server.app import get_connection, headless_executor, mcp
+from blender_mcp_server.app import get_connection, get_session, headless_executor, mcp
 from blender_mcp_server.headless import PIPELINE_STEP
 from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import policy, protocol
@@ -71,7 +71,7 @@ async def journal_get(
 ) -> dict[str, Any]:
     get_connection(ctx).policy.require_command("journal.read")
     where, reason = await _journal_file(ctx, path)
-    answer: dict[str, Any] = {"journal": str(where) if where else None, "recorder": journal.RECORDER.status()}
+    answer: dict[str, Any] = {"journal": str(where) if where else None, "recorder": get_session(ctx).recorder.status()}
     if where is None:
         return {**answer, "reason": reason, "total": 0, "entries": []}
     page = _page(where, offset, limit, kind)

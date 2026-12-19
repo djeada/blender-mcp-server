@@ -205,10 +205,10 @@ class TestBridgeRobustness:
         manager = runtime.handler.jobs
         job_id = handler.handle("python.execute_async", {"code": "__result__ = 1"})["job_id"]
         manager._execute_job(job_id)
-        assert manager._jobs[job_id]["code"] is None
-        for _ in range(addon_module.jobs.MAX_FINISHED_JOBS + 20):
+        assert manager._jobs[job_id].inputs is None
+        for _ in range(addon_module.job_state.MAX_FINISHED_JOBS + 20):
             manager._execute_job(handler.handle("python.execute_async", {"code": "pass"})["job_id"])
-        assert len(manager._jobs) <= addon_module.jobs.MAX_FINISHED_JOBS
+        assert len(manager._jobs) <= addon_module.job_state.MAX_FINISHED_JOBS
 
     def test_port_change_marks_server_unhealthy(self, runtime):
         server = runtime.create_server()

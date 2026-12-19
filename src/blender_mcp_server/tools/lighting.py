@@ -222,21 +222,17 @@ async def world_set(
     }
 
 
-RigName = Literal["three_point", "studio_softbox", "turntable", "portrait", "low_key"]
-
-
 @mcp.tool(
     name="blender_lighting_rig_apply",
     description=(
-        "Light a subject with a rig fitted to its size and arranged around the camera: three_point, studio_softbox, "
-        "turntable (even, for inspection), portrait or low_key. Give 'object' or 'collection'. ratios sets each "
-        "role's strength relative to the key; exposure_stops brightens or darkens the whole rig. Creates lights only "
-        "in its own collection; existing lights and cameras are untouched."
+        "Fit area lights to an object or collection. Pass a rig from blender_workflow or a layout mapping each "
+        "role to azimuth and elevation in degrees, optional distance and size in subject radii, ratio and kelvin. "
+        "Use rotation or exposure_stops to adjust the whole rig."
     ),
 )
 async def lighting_rig_apply(
     ctx: Context,
-    rig: RigName,
+    rig: str | None = None,
     object: str | None = None,
     collection: str | None = None,
     include_children: bool = True,
@@ -250,12 +246,14 @@ async def lighting_rig_apply(
     temperatures: dict[str, float] | None = None,
     colors: dict[str, list[float]] | None = None,
     on_existing: Literal["error", "replace"] = "error",
+    layout: dict[str, dict[str, float]] | None = None,
 ) -> dict:
     return {
         "result": await bridge_result(
             ctx,
             "lighting.rig_apply",
             rig=rig,
+            layout=layout,
             object=object,
             collection=collection,
             include_children=include_children,

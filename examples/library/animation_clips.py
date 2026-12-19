@@ -51,7 +51,7 @@ import tempfile
 import bpy
 
 FORMAT = "blender-mcp-clip/1"
-OWNER, VERSION = "animation-clips", 1
+OWNER, VERSION = "animation-clips", 2
 OPERATIONS = ("list", "set", "apply", "export", "import")
 KNOWN = {
     "operation",
@@ -115,7 +115,7 @@ def text(value, label, limit=64):
 def absolute_json(value, label):
     if not isinstance(value, str) or not os.path.isabs(value) or not value.lower().endswith(".json"):
         raise ValueError(f"'{label}' must be an absolute .json file path")
-    return os.path.normpath(value)
+    return mcp_output_path(value, create_dirs=False) if "mcp_output_path" in globals() else os.path.normpath(value)
 
 
 def read_arguments(args):
@@ -647,5 +647,5 @@ def animation_clips(args):
 
 try:
     __result__ = animation_clips(args)
-except ValueError as error:
+except (ValueError, PermissionError) as error:
     __result__ = {"recipe_error": str(error)}

@@ -32,7 +32,7 @@ class PathPolicy:
             require_within(filepath, local_roots, "File access denied: path is outside Safe Mode roots")
         return filepath
 
-    def prepare_output_path(self, filepath: str, extensions: tuple[str, ...] = ()) -> str:
+    def prepare_output_path(self, filepath: str, extensions: tuple[str, ...] = (), *, create_dirs: bool = True) -> str:
         """Resolve a render/export target, validate it, and create its parent directory."""
         if extensions and not filepath.lower().endswith(extensions):
             filepath += extensions[0]
@@ -40,7 +40,8 @@ class PathPolicy:
         if filepath.endswith(("/", os.sep)) and not absolute.endswith(os.sep):
             absolute += os.sep
         self.validate_filepath(absolute)
-        os.makedirs(os.path.dirname(absolute), exist_ok=True)
+        if create_dirs:
+            os.makedirs(os.path.dirname(absolute), exist_ok=True)
         return absolute
 
     def validate_script_path(self, script_path: str) -> str:
