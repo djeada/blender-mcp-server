@@ -612,6 +612,12 @@ def test_a_dressed_humanoid_walks_with_planted_feet_and_blinks(call):
     for garment in ("trousers", "tshirt", "shoes"):
         made[garment] = _run(call, "humanoid-clothing", fit_to="WK", garment=garment)
         assert made[garment]["faces"] > 200 and made[garment]["hidden_vertices"] > 0, garment
+    assert _python(
+        call,
+        "__result__ = all(bpy.data.objects[name].modifiers['Armature'].use_deform_preserve_volume "
+        "for name in args['names'])",
+        names=["WK", *(item["object"] for item in made.values())],
+    )
     _rejected(call, "humanoid-clothing", "already exists", fit_to="WK", garment="shoes")
     hair = _run(call, "humanoid-hair", fit_to="WK", strands=4000)
     assert (hair["strands"], hair["points"], hair["attached_to"]) == (4000, 24000, "WK_Rig:head")
