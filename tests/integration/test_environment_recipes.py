@@ -1526,3 +1526,15 @@ __result__ = True
     before = _python(call, _INVENTORY)
     _rejected(call, "terrain", "not made by terrain", name="MyCopy", on_exists="replace")
     assert _python(call, _INVENTORY) == before
+
+
+def test_saving_an_ocean_can_relativize_its_cache_path_without_editing_it(call, empty, bridge):
+    _run(call, "ocean-surface", resolution=16)
+    project = str(bridge["tmp"] / "ocean.blend")
+    call("project_save", filepath=project)
+    call("project_open", filepath=project, discard_changes=True)
+    rebuilt = _run(call, "ocean-surface", resolution=16, on_exists="replace")
+    assert "object 'Ocean'" in rebuilt["replaced"]["removed"]
+
+    _python(call, "bpy.data.objects['Ocean'].modifiers['Ocean'].filepath = '//another-cache'\n__result__ = True")
+    _rejected(call, "ocean-surface", "edited after ocean-surface made it", resolution=16, on_exists="replace")

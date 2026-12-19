@@ -7,6 +7,7 @@ import array
 import hashlib
 import json
 import math
+import os
 from typing import Any
 
 import bpy
@@ -35,14 +36,18 @@ def plain(value):
 
 
 def settings_of(struct):
-    """The plain settings of a modifier or node: numbers, flags, names and vectors, not links to other data."""
-    return [
-        (prop.identifier, plain(getattr(struct, prop.identifier)))
-        for prop in struct.bl_rna.properties
-        if prop.identifier != "rna_type"
-        and prop.identifier not in UNSTABLE
-        and prop.type not in ("POINTER", "COLLECTION")
-    ]
+    """Collect stable modifier and node settings in Blender's property order."""
+    settings = []
+    for prop in struct.bl_rna.properties:
+        key = prop.identifier
+        if key == "rna_type" or key in UNSTABLE or prop.type in ("POINTER", "COLLECTION"):
+            continue
+        value = getattr(struct, key)
+        if key == "filepath" and value:
+            # Saving a blend can rewrite the Ocean cache path to //... without changing its location.
+            value = os.path.normpath(bpy.path.abspath(value))
+        settings.append((key, plain(value)))
+    return settings
 
 
 def mesh_digest(mesh, legacy):
