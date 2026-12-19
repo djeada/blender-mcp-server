@@ -120,6 +120,28 @@ def execute_recipe(filename, args):
     return runpy.run_path(str(LIBRARY / filename), init_globals={"args": args})["__result__"]
 
 
+@pytest.mark.parametrize(
+    ("bones", "radii"),
+    [
+        (("upper_arm.L", "forearm.L"), (0.058, 0.04, 0.03)),
+        (("forearm.R", "hand.R"), (0.04, 0.03, 0.04)),
+        (("thigh.R", "shin.R"), (0.085, 0.052, 0.037)),
+    ],
+)
+def test_limb_weights_blend_at_the_joint_even_when_the_limb_tapers(example_bpy, monkeypatch, bones, radii):
+    import numpy as np
+
+    monkeypatch.setitem(sys.modules, "mathutils", SimpleNamespace(Vector=tuple))
+    recipe = runpy.run_path(str(LIBRARY / "humanoid_rig.py"), init_globals={"args": {"object": "Missing"}})
+    table = [(bones[0], "a", "joint", None), (bones[1], "joint", "b", bones[0])]
+    marks = {"a": [-0.29, 0, 0], "joint": [0, 0, 0], "b": [0.26, 0, 0]}
+    # Probe the surface on either side of the bend and exactly over its pivot.
+    points = np.array([[x, radii[1], 0] for x in (-0.04, -0.01, 0, 0.01, 0.04)])
+    scores = recipe["bone_scores"](points, table, marks, dict(zip(marks, radii, strict=True)))
+    assert scores[2] == pytest.approx([1.0, 1.0])
+    assert np.all(np.diff(scores[:, 0] - scores[:, 1]) > 0)
+
+
 class TestScatterExample:
     def test_scatter_stays_in_disk_and_shares_mesh(self, example_bpy):
         result = execute_recipe("scatter_objects.py", {"source": "Cube", "count": 5, "radius": 2.0, "seed": 1})

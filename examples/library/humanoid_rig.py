@@ -19,12 +19,11 @@ Bones (Z up, figure facing -Y): root at the soles (not deforming), then hips, sp
 head, and per side shoulder, upper_arm, forearm, hand, thumb, thigh, shin, foot, toe with .L/.R
 suffixes. Every bone's Z axis points forward (-Y), or up for the feet and toes, so mirrored bones
 rotate symmetrically. The rest pose is the mesh's own pose. The mesh is parented to the armature
-with an Armature modifier first in its stack; vertex groups are named after the bones.
+with a volume-preserving Armature modifier first in its stack. Vertex groups are named after the bones.
 
 Distance weights follow the surface, so a hand resting beside a thigh stays with the arm, and a vertex
-only blends bones at most two joints apart. They are deterministic but not production quality: armpits,
-groin, the neck and the thumb usually need manual cleanup, and nothing prevents candy-wrapper twisting at
-the wrist.
+only blends bones at most two joints apart. Adjacent limb bones use the same radius at the joint.
+Armpits, groin, neck and thumbs usually need manual cleanup.
 Refused when the mesh already has an Armature modifier, a parent, or shape keys.
 Invalid input returns {"recipe_error": reason} and changes nothing.
 """
@@ -95,26 +94,34 @@ def bone_table(marks, radii, fingers=False):
     return table
 
 
-def segment_distances(points, a, b):
-    """Distance from every row of points to the segment from a to b."""
+def segment_scores(points, a, b, start_radius, end_radius):
+    """Distance to the nearest point of the bone, divided by its radius there."""
     a, b = np.array(a, dtype=float), np.array(b, dtype=float)
     ab = b - a
     length = float(ab @ ab)
     t = np.clip((points - a) @ ab / length, 0.0, 1.0) if length else np.zeros(len(points))
-    return np.linalg.norm(points - a - t[:, None] * ab, axis=1)
+    distance = np.linalg.norm(points - a - t[:, None] * ab, axis=1)
+    if start_radius == end_radius:
+        return distance / max(1e-4, start_radius)
+    # Ease the taper to zero slope at both pivots so it cannot pull the blend off the joint.
+    radius = start_radius + (end_radius - start_radius) * t * t * (3 - 2 * t)
+    return distance / np.maximum(1e-4, radius)
 
 
 def bone_scores(points, table, marks, radii):
     """Distance over thickness from every vertex (row) to every bone (column)."""
     columns = []
     for bone, head, tail, _parent in table:
-        score = segment_distances(points, marks[head], marks[tail]) / max(1e-4, (radii[head] + radii[tail]) / 2)
+        r0, r1 = radii[head], radii[tail]
+        if "." not in bone:  # The spine, neck and head use the mean width of each region.
+            r0 = r1 = (r0 + r1) / 2
+        score = segment_scores(points, marks[head], marks[tail], r0, r1)
         if bone == "head":  # face, jaw and skull lie far from the bone, near the neck
             for start, end, radius in (("jaw", "chin", "jaw"), ("brow", "chin", "head"), ("head", "crown", "head")):
                 if start in marks and end in marks and radius in radii:
                     # The skull itself reaches further from its axis than the face from the chin.
-                    reach = max(1e-4, radii[radius] * (1.2 if end == "crown" else 0.95))
-                    np.minimum(score, segment_distances(points, marks[start], marks[end]) / reach, out=score)
+                    reach = radii[radius] * (1.2 if end == "crown" else 0.95)
+                    np.minimum(score, segment_scores(points, marks[start], marks[end], reach, reach), out=score)
         columns.append(score)
     return np.stack(columns, axis=1)
 
@@ -345,6 +352,7 @@ def humanoid_rig(params):
     modifier.object = rig
     modifier.use_vertex_groups = True
     modifier.use_bone_envelopes = False
+    modifier.use_deform_preserve_volume = True
     notes = ["Distance weights are a starting point; check armpits, groin, neck and thumbs"]
     if weights_mode == "none":
         notes = ["Vertex groups are empty; paint weights before posing"]

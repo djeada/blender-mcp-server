@@ -279,6 +279,7 @@ def clothing(params):
             group.add(np.flatnonzero(values == value).tolist(), value, "REPLACE")
     armature = made.modifiers.new("Armature", "ARMATURE")
     armature.object = rig
+    armature.use_deform_preserve_volume = modifier.use_deform_preserve_volume
     thick = made.modifiers.new("Thickness", "SOLIDIFY")
     thick.thickness, thick.offset = 0.006 if garment == "shoes" else 0.0025, 1.0
 
