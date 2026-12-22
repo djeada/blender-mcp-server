@@ -50,6 +50,18 @@ For a standalone invocation of a script with a helper, see [the atlas example](.
 | `animation_clips.py` | List, set, play, export and import named animation clips with range, loop, rate, root-motion bone and events |
 | `sprite_render.py` | Render a character or prop into transparent frames from 1, 4 or 8 directions with a fixed scale and ground anchor |
 | `sprite_atlas.py` | Pack sprite frames into a pixel-art atlas with a shared palette, dithering, outline, trim and JSON metadata |
+| `icon_render.py` | Render items into inventory icons and characters into portraits, in several sizes with one palette |
+| `vfx_flipbook.py` | Render an animated effect, or a built-in explosion, fire, magic or smoke, into a flipbook atlas |
+| `review_sheet.py` | Contact sheets from fixed views in four modes, with measured findings |
+| `asset_summary.py` | Describe a scene as comparable data with a hash of each part |
+| `style_measure.py` | Measure proportions, bevels, materials, palette and texel density of assets |
+| `semantic_regions.py` | Name the parts of an asset, find them by label and edit one without touching the others |
+| `node_generator.py` | Run a Geometry Nodes group with checked parameters, or build a modular house |
+| `gameplay_motion.py` | Measure a clip's reach, travel, sliding and clipping, author typed events and check it against requirements |
+| `game_weapon.py` | Fantasy swords, axes, maces, spears, staffs and shields as closed, UV-mapped meshes with the origin at the grip |
+| `modular_kit.py` | Modular dungeon or village pieces on a grid |
+| `tileset_render.py` | Render modular pieces into a tileset with neighbour rules |
+| `level_layout.py` | Seeded dungeon or village layouts from a modular kit, with checks |
 | `voxel_remesh.py` | Voxel remesh a closed mesh within a face budget |
 | `surface_displace.py` | Seeded, masked noise displacement and smoothing |
 | `shrinkwrap_fit.py` | Fit a template mesh onto a dense surface |
@@ -63,7 +75,7 @@ For a standalone invocation of a script with a helper, see [the atlas example](.
 | `humanoid_rig.py` | Armature and deterministic weights from humanoid landmarks |
 | `rig_inspect.py` | Check an armature binding and its weights |
 | `rig_pose_test.py` | Measure deformation in test poses |
-| `armor_piece.py` | Helmets, pauldrons, bracers, greaves and belts fitted to a figure |
+| `armor_piece.py` | Helmets, cuirasses, pauldrons, bracers, greaves and belts fitted to a figure |
 | `uv_inspect.py` | UV coverage, overlaps, flips, distortion and texel density |
 | `uv_unwrap.py` | Unwrap and pack UVs, restoring selection and mode |
 | `bake_maps.py` | Bake normal, AO, base color and roughness maps with Cycles |

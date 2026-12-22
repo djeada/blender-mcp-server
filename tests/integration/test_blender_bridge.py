@@ -96,7 +96,10 @@ def call(bridge, monkeypatch):
 
     def run(tool, **kwargs):
         result = loop.run_until_complete(getattr(server, tool)(ctx, **kwargs))
-        return json.loads(result) if isinstance(result, str) else result.get("result", result)
+        if isinstance(result, str):
+            return json.loads(result)
+        # A script's result comes with its output, error and duration; other tools return only the result.
+        return result if tool.startswith("python_exec") else result.get("result", result)
 
     yield run
     loop.run_until_complete(conn.disconnect())
@@ -403,6 +406,7 @@ _RECIPE_RUN_ORDER = (
     # (recipe, arguments); later steps use objects the earlier ones create.
     ("create-mesh", {"mesh_type": "sphere", "name": "RecipeOrb", "location": [0, 0, 5]}),
     ("create-mesh", {"mesh_type": "plane", "name": "RecipeGround"}),
+    ("game-weapon", {"kind": "shield", "name": "RecipeShield", "emblem": "cross", "location": [0, 30, 0]}),
     ("create-tree", {"name": "RecipeOak", "height": 2.5, "seed": 7}),
     ("scatter-objects", {"source": "RecipeOak", "count": 3, "seed": 1}),
     ("emissive-material", {"name": "RecipeGlow", "emission_color": [0, 1, 1]}),
@@ -432,6 +436,7 @@ _RECIPE_RUN_ORDER = (
     ("game-readiness", get_recipe("game-readiness").examples[0]),
     ("animation-clips", get_recipe("animation-clips").examples[0]),
     ("animation-check", get_recipe("animation-check").examples[0]),  # the walk humanoid-motion keyed on Orc_Rig
+    ("gameplay-motion", get_recipe("gameplay-motion").examples[0]),
     ("humanoid-sockets", get_recipe("humanoid-sockets").examples[0]),
     ("humanoid-base-mesh", {"name": "Twin", "preset": "brute", "location": [4, 0, 0]}),
     ("humanoid-rig", {"object": "Twin", "ik": True}),
@@ -450,7 +455,25 @@ _RECIPE_RUN_ORDER = (
         (name, get_recipe(name).examples[0])
         for name in ("sculpt-analyze", "sculpt-refine", "sculpt-stroke", "sculpt-layer")
     ),
+    ("semantic-regions", get_recipe("semantic-regions").examples[0]),
+    *(("emissive-material", {"name": name}) for name in ("Plaster", "Clay", "Oak", "Pane")),
+    ("node-generator", get_recipe("node-generator").examples[0]),
     ("generate-lods", get_recipe("generate-lods").examples[0]),
+    # Delivery: these two write files, the run below gives them folders.
+    ("create-mesh", {"mesh_type": "cube", "name": "ExportBox", "location": [0, 30, 0]}),
+    ("collision-proxy", {"objects": ["ExportBox"], "shape": "box"}),
+    ("game-export", {"objects": ["ExportBox"], "output_dir": ""}),
+    (
+        "texture-atlas",
+        {
+            "objects": ["ExportBox"],
+            "output_dir": "",
+            "name": "BoxAtlas",
+            "resolution": 64,
+            "maps": ["base_color"],
+            "unwrap": "smart",  # create-mesh gives a cube's faces overlapping UVs
+        },
+    ),
     # City scenes and rigs for models other than humanoids.
     *(
         (name, get_recipe(name).examples[0])
@@ -493,8 +516,22 @@ _RECIPE_RUN_ORDER = (
         {"subject": "Crate", "output_dir": "", "directions": 4, "size": [48, 48], "samples": 2, "frames": [1]},
     ),
     ("sprite-atlas", {"manifests": [], "output_dir": "", "downscale": 2, "palette": {"size": 8}}),
+    # Pictures and measurements of assets; the run below gives them folders.
+    ("icon-render", {"objects": ["Crate"], "output_dir": "", "sizes": [32], "samples": 2}),
+    ("vfx-flipbook", {"preset": "smoke", "output_dir": "", "frames": 2, "size": [32, 32], "samples": 1}),
+    ("review-sheet", {"objects": ["Crate"], "output_dir": "", "size": 64, "samples": 1}),
+    ("asset-summary", {"objects": ["Crate"]}),
+    ("style-measure", {"objects": ["Crate", "Barrel"]}),
     # Assets build the same way as their recipes.
     *((recipe.id, recipe.examples[0]) for recipe in catalog().values() if recipe.category == "asset"),
+    ("modular-kit", {"name": "RecipeKit", "style": "dungeon"}),
+    (
+        "tileset-render",
+        {"base": {"object": "RecipeKit_floor"}, "over": {"object": "RecipeKit_floor_b"}, "tile_px": 16, "samples": 1},
+    ),
+    ("level-layout", {"operation": "generate", "name": "RecipeLevel", "kit": "RecipeKit"}),
+    ("level-layout", {"operation": "build", "name": "RecipeLevel"}),
+    ("level-layout", {"operation": "validate", "name": "RecipeLevel"}),
 )
 
 
@@ -514,12 +551,16 @@ def test_every_recipe_runs_through_the_bridge_and_matches_its_contract(call, bri
     for recipe, arguments in _RECIPE_RUN_ORDER:
         if recipe == "bake-maps":
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "bakes")}
+        if recipe in ("game-export", "texture-atlas", "tileset-render"):
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / recipe)}
         if recipe == "render-frames":
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "frames")}
         if recipe == "sky-bake":
             arguments = {**arguments, "path": str(bridge["tmp"] / "bakes" / "sky.exr")}
         if recipe == "sprite-render":
             arguments = {**arguments, "output_dir": str(bridge["tmp"] / "sprites")}
+        if recipe in ("icon-render", "vfx-flipbook", "review-sheet"):
+            arguments = {**arguments, "output_dir": str(bridge["tmp"] / recipe)}
         if recipe == "sprite-atlas":
             arguments = {
                 **arguments,

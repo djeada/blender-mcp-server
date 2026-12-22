@@ -7,6 +7,7 @@ Recipes that turn a mesh into a textured, game-ready asset: inspect and unwrap U
 | `uv-inspect` | Missing maps, coverage, islands, overlaps, flips, distortion, texel density | Nothing |
 | `uv-unwrap` | Smart project, seams (existing or from sharp edges) or cube projection, then pack | One UV map; seams with `seams="sharp"` |
 | `bake-maps` | Normal, AO, base color and roughness, high to low or onto itself, with Cycles | PNG files only |
+| `texture-atlas` | One shared atlas and material for several objects, on copies | New copies, collection, material; PNG and JSON files |
 | `layered-material` | Seeded procedural material from a base and masked layers | New material |
 | `mesh-curvature-mask` | Convexity and concavity as a color attribute | One attribute |
 | `paint-mask` | Stroke-painted mask in an attribute or a UV-space image | One attribute or image, optional PNG |
@@ -43,6 +44,23 @@ Recipes that turn a mesh into a textured, game-ready asset: inspect and unwrap U
 - **Time.** A 2048 px AO bake can take minutes on a CPU. Run it with `blender_recipe_run(..., background=true)` and poll `blender_job_status`. Bridge jobs still use Blender's main thread; `transport="headless"` bakes in a separate process.
 
 Blender 3.6 to 5.x bake with the same settings. EEVEE cannot bake.
+
+## One atlas for several objects
+
+`texture-atlas` gives a family of props one material: it packs all their UV islands into one square, bakes their materials into it and puts the result on copies.
+
+```json
+{"objects": ["Crate", "Barrel", "Post"], "output_dir": "/project/atlas", "name": "Props", "resolution": 2048,
+ "maps": ["base_color", "normal", "ao", "roughness", "metallic"], "packing": "orm"}
+```
+
+- **Originals stay.** Copies named `<object>_Atlas` stand at the same place in a collection named after the atlas, with modifiers applied and Armature kept. Hide one set. The originals keep their materials, so a pinned [pipeline](pipelines.md) material stays bound to them.
+- **Layout.** Every island gets the same pixels per meter, measured in world space, and `padding` pixels to its neighbours. Placement follows a fixed rule: the same meshes give the same `layout_hash`. `texel_density` asks for a density and is refused, with the highest that fits, when there is no room. Mirrored, stacked and folded parts are separated; an island that still overlaps itself, such as a flat projection of a spiral, is refused (`unwrap="smart"` makes a new unwrap).
+- **Maps.** Base color, roughness and metallic are read from the shader's inputs, not from its light, so a metal keeps its color. Principled, Diffuse, Glossy and Emission shaders and mixes of them work; others are refused. AO is each object's own. Transparency and emission are not baked. `packing="orm"` puts AO, roughness and metallic in red, green and blue, the order glTF and Unreal use.
+- **Checks.** Overlapping texels, the number of mip levels before two islands share a texel (`mip_levels` sets how many you need; texture filtering can bleed one level earlier), and texture memory against `budget_mb`, counted uncompressed with mips. `before` and `after` compare materials and draws, one draw per object and material: a count, not a frame rate.
+- **Provenance.** `<name>.atlas.json` (format `blender-mcp-texture-atlas/1`) lists every island's rectangle and where it was in the source UV map, each source material with its number, faces and pinned resource, and the files' sha256. Faces of the copies keep the material's number in the attribute `mcp_source_material`.
+
+It bakes low-poly surfaces and their own materials. For detail from a sculpt, bake each object with `bake-maps` first and use the result as its material.
 
 ## Layered materials
 

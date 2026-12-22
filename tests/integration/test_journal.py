@@ -114,7 +114,7 @@ def test_recipe_runs_and_scripts_are_recorded_with_what_is_needed_to_repeat_them
     script = session.tmp / "mark.py"
     script.write_text(MARK)
     terrain = session.run("recipe_run", recipe="terrain", arguments=TERRAIN)
-    marked = session.run("python_exec", script_path=str(script), args={"name": "Pin", "x": 2})["result"]
+    marked = session.run("python_exec", script_path=str(script), args={"name": "Pin", "x": 2})
 
     save, recipe, run = session.entries()
     assert [e["n"] for e in (save, recipe, run)] == [1, 2, 3] and save["kind"] == "save"
@@ -189,7 +189,7 @@ def test_replaying_three_recipe_runs_and_a_script_on_an_empty_file_gives_the_sam
     terrain = session.run("recipe_run", recipe="terrain", arguments=TERRAIN)
     session.run("recipe_run", recipe="rock-variants", arguments=ROCKS)
     scatter = session.run("recipe_run", recipe="scatter-on-surface", arguments=SCATTER)
-    marked = session.run("python_exec", script_path=str(script), args={"name": "Pin", "x": 2})["result"]
+    marked = session.run("python_exec", script_path=str(script), args={"name": "Pin", "x": 2})
     assert scatter["placed"] > 0
 
     rebuilt = session.tmp / "rebuilt.blend"

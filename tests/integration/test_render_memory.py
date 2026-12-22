@@ -657,10 +657,10 @@ __result__ = {"progress_path": args["_progress_file"], "input": args["value"]}
     async def run():
         session = get_session(ctx)
         try:
-            text = await server.python_exec_async(
+            started = await server.python_exec_async(
                 ctx, code=code, args={"value": 7}, transport="headless", progress=True
             )
-            job_id = json.loads(text)["job_id"]
+            job_id = started["job_id"]
             await session.headless_jobs.wait(job_id)
             return json.loads(await server.job_status(ctx, job_id))
         finally:

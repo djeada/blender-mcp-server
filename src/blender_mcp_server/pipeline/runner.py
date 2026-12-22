@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from blender_mcp_server.headless import PIPELINE_STEP
-from blender_mcp_server.pipeline import compiler, resources
+from blender_mcp_server.pipeline import compiler, representations, resources
 from blender_mcp_server.pipeline.store import OPEN_RUNS, canonical, conflict, digest, file_digest
 from blender_mcp_server.recipes import get_recipe
 from blender_mcp_server.shared import policy, protocol
@@ -40,25 +40,27 @@ MAX_RESULT_BYTES = 16 * 1024
 MAX_EVIDENCE_FILES = 8
 BUSY_RETRIES = 60
 RESUMABLE = ("failed", "cancelled", "interrupted")
-SCENE_STEPS = ("recipe", "command", "material")
+SCENE_STEPS = ("recipe", "command", "material", "append")
 DELIVERY_STEPS = ("export", "render", "save")
 
 
-def _used_slots(step: dict) -> set[str]:
-    found: set[str] = {step["slot"]} if step["type"] == "material" else set()
-
-    def walk(value: Any) -> None:
-        if isinstance(value, dict):
-            if "$resource" in value:
-                found.add(value["$resource"])
-            for item in value.values():
-                walk(item)
-        elif isinstance(value, list):
-            for item in value:
-                walk(item)
-
-    walk(step)
-    return found
+def _material_spec(pinned: dict, root: Path, name: str, objects: list[str]) -> dict[str, Any]:
+    """What the add-on needs to build a pinned material: an appended datablock, or maps and a colour."""
+    spec: dict[str, Any] = {
+        "tag": f"{pinned['id']}@{pinned['version']}",
+        "objects": objects,
+        "name": name[:63],
+    }
+    paths = {role: str(root / path) for role, path in pinned["files"].items()}
+    if "datablock" in pinned and paths.get("file", "").lower().endswith(".blend"):
+        spec.update(blend=paths["file"], datablock=pinned["datablock"])
+    else:
+        spec["maps"] = {("base_color" if role == "file" else role): path for role, path in paths.items()}
+        spec["options"] = pinned.get("data", {}).get("maps", {})
+        if "color" in pinned:
+            spec["color"] = pinned["color"]
+        spec["surface"] = {key: value for key, value in pinned.get("data", {}).items() if key in resources.SURFACE}
+    return spec
 
 
 def _binding(plan: dict, step: dict, results: dict[str, Any]) -> dict:
@@ -138,7 +140,12 @@ class Step:
         if kind == "recipe":
             recipe = get_recipe(step["recipe"])
             inline = executor.policy.allow_inline_code
+            # A generator's materials exist, exactly as pinned, before it assigns them to faces.
             self.operations: list[dict] = [
+                {"apply_material": _material_spec(plan["resources"][slot], root, plan["resources"][slot]["id"], [])}
+                for slot in dict.fromkeys(step.get("materials", {}).values())
+            ]
+            self.operations.append(
                 {
                     "recipe": {
                         "id": recipe.id,
@@ -147,24 +154,27 @@ class Step:
                         "args": recipe.arguments(fill(step["arguments"])),
                     }
                 }
-            ]
+            )
         elif kind == "command":
             self.operations = [{"command": step["command"], "params": fill(step["params"])}]
         elif kind == "material":
             pinned = plan["resources"][step["slot"]]
-            spec: dict[str, Any] = {
-                **_binding(plan, step, results),
-                "name": str(fill(step["name"]) or pinned["id"])[:63],
-            }
-            paths = {role: str(root / path) for role, path in pinned["files"].items()}
-            if "datablock" in pinned and paths.get("file", "").lower().endswith(".blend"):
-                spec.update(blend=paths["file"], datablock=pinned["datablock"])
-            else:
-                spec["maps"] = {("base_color" if role == "file" else role): path for role, path in paths.items()}
-                spec["options"] = pinned.get("data", {}).get("maps", {})
-                if "color" in pinned:
-                    spec["color"] = pinned["color"]
-            self.operations = [{"apply_material": spec}]
+            name = str(fill(step["name"]) or pinned["id"])
+            objects = _binding(plan, step, results)["objects"]
+            self.operations = [{"apply_material": _material_spec(pinned, root, name, objects)}]
+        elif kind == "append":
+            pinned = plan["resources"][step["slot"]]
+            self.operations = [
+                {
+                    "append_resource": {
+                        "tag": f"{pinned['id']}@{pinned['version']}",
+                        "path": str(root / pinned["files"]["file"]),
+                        "names": pinned.get("names", []),
+                        "bind": _binding(plan, step, results)["objects"],
+                        "weights": step["weights"],
+                    }
+                }
+            ]
         else:
             output = directory / step["file"]
             self.primary = output
@@ -225,6 +235,7 @@ class RunManager:
                 recipe = get_recipe(step["recipe"])
                 inline = executor.policy.allow_inline_code
                 operations.append({"recipe": {"code": recipe.source() if inline else None}})
+                operations += [{"apply_material": {}}] if step.get("materials") else []
                 if not inline:
                     policy.require_within(
                         str(recipe.path),
@@ -235,6 +246,8 @@ class RunManager:
                 operations.append({"command": step["command"]})
             elif step["type"] == "material":
                 operations.append({"apply_material": {}})
+            elif step["type"] == "append":
+                operations.append({"append_resource": {}})
             elif step["type"] == "export":
                 command = "gltf" if step["format"] in ("glb", "gltf") else step["format"]
                 operations.append({"command": f"export.{command}"})
@@ -428,12 +441,14 @@ class RunManager:
         results: dict[str, Any] = {}
         bindings: list[dict] = []
         records = self._steps(registry, run_id)
+        reached: dict[str, dict] = {}
         for position, step in enumerate(plan["steps"]):
             record = records[step["id"]]
             kind = step["type"]
-            used = {slot: plan["resources"][slot] for slot in _used_slots(step)}
+            used = {slot: plan["resources"][slot] for slot in compiler.used_slots(step)}
+            reached.update(used)
             if kind in DELIVERY_STEPS:
-                used = plan["resources"]
+                used = dict(reached)  # what the scene holds by now
             inputs = {
                 "previous": chain,
                 "step": {key: value for key, value in step.items() if key not in ("id", "needs")},
@@ -463,6 +478,10 @@ class RunManager:
                 chain = input_hash if step["cacheable"] else digest([input_hash, run_id])
                 if kind == "material":
                     bindings.append(_binding(plan, step, results))
+                for slot in dict.fromkeys(step.get("materials", {}).values()):
+                    pinned = plan["resources"][slot]
+                    optional = slot not in step.get("mandatory", [])
+                    bindings.append({"tag": f"{pinned['id']}@{pinned['version']}", "objects": [], "optional": optional})
         self._publish(registry, run_id, row["asset_id"], plan, version)
         self._update_run(registry, run_id, "succeeded")
 
@@ -650,6 +669,10 @@ class RunManager:
                 for slot, item in plan["resources"].items()
             },
             "recipes": plan["recipes"],
+            "generators": {step["id"]: step["generator"] for step in plan["steps"] if "generator" in step},
+            "representations": {
+                f"{item['role']}:{item['variant']}": item["file"] for item in plan["outputs"].values() if "role" in item
+            },
             "parameters": plan["parameters"],
             "overrides": plan["overrides"],
             "override_reason": plan["override_reason"],
@@ -667,6 +690,15 @@ class RunManager:
                     "UPDATE artifacts SET path = ?, published = 1 WHERE run_id = ? AND name = ?",
                     (registry.relative(target / item["name"]), run_id, item["name"]),
                 )
+            files = {
+                item["name"]: {
+                    "path": registry.relative(target / item["name"]),
+                    "sha256": item["sha256"],
+                    "size": item["size"],
+                }
+                for item in artifacts
+            }
+            representations.record_run(registry, db, asset_id, run_id, plan, files)
             registry.event(db, "published", run_id=run_id, data={"directory": registry.relative(target)})
 
     # -- actions -------------------------------------------------------------------------
@@ -882,7 +914,18 @@ class RunManager:
             return {**report, "state": "never_built"}
         built = json.loads(run["plan"])
         reasons = []
-        if plan["hash"] != run["plan_hash"]:
+        if "partial_of" in built:
+            # Only some representations were rebuilt last, so each one is judged by its own inputs.
+            listed = representations.status(registry, asset_id)["representations"]
+            damaged = [item["representation"] for item in listed if item["state"] == "damaged"]
+            reasons = [
+                f"{item['representation']} is {item['state']}"
+                for item in listed
+                if item["state"] in ("stale", "missing")
+            ]
+            if damaged:
+                return {**report, "state": "damaged", "reasons": [f"{name} is missing or modified" for name in damaged]}
+        elif plan["hash"] != run["plan_hash"]:
             before = {(d["kind"], d["id"]): d["version"] for d in built["dependencies"]}
             for item in plan["dependencies"]:
                 old = before.get((item["kind"], item["id"]))

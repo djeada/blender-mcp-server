@@ -4444,7 +4444,7 @@
       "file": "armor_piece.py",
       "category": "characters",
       "title": "Modular armor piece",
-      "description": "Make a helmet, pauldron, bracer, greave or belt shell fitted to a humanoid's landmarks and parented to its rig bone, or standalone.",
+      "description": "Make a helmet, cuirass, pauldron, bracer, greave or belt shell fitted to a humanoid's landmarks and parented to its rig bone, or standalone.",
       "tags": [
         "armor",
         "helmet",
@@ -4454,7 +4454,9 @@
         "belt",
         "modular",
         "character",
-        "equipment"
+        "equipment",
+        "cuirass",
+        "breastplate"
       ],
       "input_schema": {
         "type": "object",
@@ -4463,6 +4465,7 @@
             "type": "string",
             "enum": [
               "helmet",
+              "cuirass",
               "pauldron",
               "bracer",
               "greave",
@@ -4597,7 +4600,7 @@
           "name": "OrcPauldron"
         }
       ],
-      "version": 4,
+      "version": 5,
       "blender_min": "3.6"
     },
     {
@@ -5043,6 +5046,18 @@
             "type": "boolean",
             "default": false,
             "description": "Replace existing animation of the rig and its eyes"
+          },
+          "grip": {
+            "type": "array",
+            "description": "Hands that close around what they hold; needs finger bones",
+            "items": {
+              "type": "string",
+              "enum": [
+                "L",
+                "R"
+              ]
+            },
+            "maxItems": 2
           }
         },
         "required": [
@@ -5091,7 +5106,7 @@
           "cycles": 2
         }
       ],
-      "version": 1,
+      "version": 2,
       "blender_min": "3.6"
     },
     {
@@ -10786,6 +10801,3429 @@
           "notes": {}
         }
       },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "collision-proxy",
+      "file": "collision_proxy.py",
+      "category": "optimization",
+      "title": "Collision proxies for engines",
+      "description": "Box, sphere, capsule, convex or simplified collision meshes from objects, named for Godot, Unreal or Unity, with measured coverage and overshoot. Not a physics simulation.",
+      "tags": [
+        "collision",
+        "collider",
+        "proxy",
+        "convex",
+        "hull",
+        "ucx",
+        "godot",
+        "unreal",
+        "unity",
+        "game",
+        "engine",
+        "export"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "description": "Mesh objects to make proxies for",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 32
+          },
+          "shape": {
+            "type": "string",
+            "description": "Proxy shape",
+            "enum": [
+              "box",
+              "sphere",
+              "capsule",
+              "convex",
+              "simplified"
+            ],
+            "default": "convex"
+          },
+          "engine": {
+            "type": "string",
+            "description": "Naming preset",
+            "enum": [
+              "godot",
+              "unreal",
+              "unity",
+              "plain"
+            ],
+            "default": "godot"
+          },
+          "max_triangles": {
+            "type": "integer",
+            "description": "Limit per convex (default 128) or simplified (500) proxy",
+            "minimum": 4,
+            "maximum": 5000
+          },
+          "per_part": {
+            "type": "boolean",
+            "description": "One proxy per loose part",
+            "default": false
+          },
+          "tolerance": {
+            "type": "number",
+            "description": "Allowed gap outside the proxy, fraction of the size",
+            "minimum": 0,
+            "maximum": 0.5,
+            "default": 0.02
+          },
+          "max_overshoot": {
+            "type": "number",
+            "description": "Warn when it reaches further past the surface, fraction of the size",
+            "minimum": 0,
+            "maximum": 10,
+            "default": 0.25
+          },
+          "collection": {
+            "type": "string",
+            "description": "Collection for the proxies",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "Refuse, or rebuild this recipe's earlier output",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          }
+        },
+        "required": [
+          "objects"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "engine",
+          "shape",
+          "proxies",
+          "status",
+          "replaced",
+          "notes"
+        ],
+        "properties": {
+          "engine": {},
+          "shape": {},
+          "proxies": {},
+          "status": {},
+          "replaced": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds mesh objects; replace removes its own earlier ones"
+      ],
+      "prerequisites": [
+        "Mesh objects with faces"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Barrel"
+          ],
+          "shape": "convex",
+          "engine": "godot"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "game-export",
+      "file": "game_export.py",
+      "category": "optimization",
+      "title": "Export a game model",
+      "description": "Export only the named objects or collection as glb, gltf or fbx with a Godot, Unity or Unreal preset, chosen clips, LODs and colliders. Refuses failed checks without a stated exception and writes a manifest.",
+      "tags": [
+        "export",
+        "game",
+        "godot",
+        "unity",
+        "unreal",
+        "glb",
+        "gltf",
+        "fbx",
+        "engine",
+        "delivery",
+        "manifest",
+        "clips",
+        "lod"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "description": "Objects to export (or give collection)",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "collection": {
+            "type": "string",
+            "description": "Collection to export instead",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Folder for the files",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name without extension",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "engine": {
+            "type": "string",
+            "description": "Preset",
+            "enum": [
+              "godot",
+              "unity",
+              "unreal",
+              "generic"
+            ],
+            "default": "godot"
+          },
+          "format": {
+            "type": "string",
+            "description": "Default glb; fbx for unity and unreal",
+            "enum": [
+              "glb",
+              "gltf",
+              "fbx"
+            ]
+          },
+          "clips": {
+            "type": "array",
+            "description": "Actions to export; none by default",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "maxItems": 64
+          },
+          "armature": {
+            "type": "boolean",
+            "description": "Include bound armatures",
+            "default": true
+          },
+          "lods": {
+            "type": "boolean",
+            "description": "Include <name>_LOD1...",
+            "default": true
+          },
+          "collisions": {
+            "type": "boolean",
+            "description": "Include collision-proxy meshes",
+            "default": true
+          },
+          "apply_modifiers": {
+            "type": "boolean",
+            "description": "Apply modifiers in the file",
+            "default": true
+          },
+          "textures": {
+            "type": "string",
+            "description": "Default embed; separate for gltf",
+            "enum": [
+              "embed",
+              "separate",
+              "none"
+            ]
+          },
+          "center_on": {
+            "type": "string",
+            "description": "Exported object placed at the file's origin",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "axes": {
+            "type": "object",
+            "description": "fbx only: {forward, up}, such as -Z and Y"
+          },
+          "scale": {
+            "type": "number",
+            "description": "fbx only: extra scale",
+            "minimum": 0.0001,
+            "maximum": 10000
+          },
+          "limits": {
+            "type": "object",
+            "description": "max_triangles, max_materials, max_influences, max_texture_size, max_collision_triangles"
+          },
+          "exceptions": {
+            "type": "array",
+            "description": "Accepted failures: {check, reason, object}",
+            "items": {
+              "type": "object"
+            },
+            "maxItems": 64
+          },
+          "dry_run": {
+            "type": "boolean",
+            "description": "Only check",
+            "default": false
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "Refuse, or rebuild this recipe's earlier output",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          }
+        },
+        "required": [
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "status",
+          "exported",
+          "left_out",
+          "files",
+          "manifest",
+          "path",
+          "clips",
+          "checks",
+          "counts",
+          "verified",
+          "notes"
+        ],
+        "properties": {
+          "status": {},
+          "exported": {},
+          "left_out": {},
+          "files": {},
+          "manifest": {},
+          "path": {},
+          "clips": {},
+          "checks": {},
+          "counts": {},
+          "verified": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Writes the model, its textures and a JSON manifest; the scene is put back"
+      ],
+      "prerequisites": [
+        "Bake procedural materials first"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Crate"
+          ],
+          "output_dir": "/project/export",
+          "engine": "godot"
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "texture-atlas",
+      "file": "texture_atlas.py",
+      "category": "texturing",
+      "title": "Shared texture atlas",
+      "description": "Pack several meshes into one UV layout with equal texel density and bake base color, normal, AO, roughness and metallic into one shared material, on copies.",
+      "tags": [
+        "atlas",
+        "texture",
+        "bake",
+        "uv",
+        "pack",
+        "orm",
+        "texel",
+        "density",
+        "draw call",
+        "material",
+        "merge",
+        "game"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "description": "Meshes that share the atlas",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Folder for the maps and JSON",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "Atlas, material, collection and file name",
+            "minLength": 1,
+            "maxLength": 40,
+            "default": "Atlas"
+          },
+          "resolution": {
+            "type": "integer",
+            "description": "Square size in pixels, a power of two",
+            "minimum": 64,
+            "maximum": 4096,
+            "default": 1024
+          },
+          "padding": {
+            "type": "integer",
+            "description": "Pixels between islands",
+            "minimum": 0,
+            "maximum": 64,
+            "default": 8
+          },
+          "texel_density": {
+            "type": "number",
+            "description": "Pixels per meter; default the most that fits",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "maps": {
+            "type": "array",
+            "description": "Default base_color, normal, roughness",
+            "items": {
+              "type": "string",
+              "enum": [
+                "base_color",
+                "normal",
+                "ao",
+                "roughness",
+                "metallic"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "packing": {
+            "type": "string",
+            "description": "orm packs AO, roughness and metallic in one picture",
+            "enum": [
+              "none",
+              "orm"
+            ],
+            "default": "none"
+          },
+          "unwrap": {
+            "type": "string",
+            "description": "Keep UV islands, or unwrap all again",
+            "enum": [
+              "existing",
+              "smart"
+            ],
+            "default": "existing"
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Cycles samples for ao",
+            "minimum": 1,
+            "maximum": 1024,
+            "default": 32
+          },
+          "mip_levels": {
+            "type": "integer",
+            "description": "Warn when islands mix before this many",
+            "minimum": 0,
+            "maximum": 8,
+            "default": 2
+          },
+          "budget_mb": {
+            "type": "number",
+            "description": "Texture memory limit, uncompressed with mips",
+            "minimum": 0.01,
+            "maximum": 100000
+          },
+          "suffix": {
+            "type": "string",
+            "description": "Name ending of the copies",
+            "minLength": 1,
+            "maxLength": 20,
+            "default": "_Atlas"
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "Refuse, or rebuild this recipe's earlier output",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          }
+        },
+        "required": [
+          "objects",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "status",
+          "material",
+          "collection",
+          "copies",
+          "texel_density",
+          "coverage",
+          "layout_hash",
+          "files",
+          "manifest",
+          "checks",
+          "before",
+          "after",
+          "memory_mb",
+          "notes"
+        ],
+        "properties": {
+          "status": {},
+          "material": {},
+          "collection": {},
+          "copies": {},
+          "texel_density": {},
+          "coverage": {},
+          "layout_hash": {},
+          "files": {},
+          "manifest": {},
+          "checks": {},
+          "before": {},
+          "after": {},
+          "memory_mb": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds copies, a collection, a material and images; writes PNG and JSON files"
+      ],
+      "prerequisites": [
+        "Principled, Diffuse, Glossy or Emission materials"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Crate",
+            "Barrel"
+          ],
+          "output_dir": "/project/atlas",
+          "resolution": 512,
+          "maps": [
+            "base_color",
+            "normal"
+          ]
+        }
+      ],
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "icon-render",
+      "file": "icon_render.py",
+      "category": "sprites",
+      "title": "Render inventory icons and portraits",
+      "description": "Turn 3D items into inventory icons, or characters into portraits: fixed framing, several sizes, studio light, rarity background and frame, one shared palette, a manifest and checks.",
+      "tags": [
+        "icon",
+        "inventory",
+        "portrait",
+        "ui",
+        "2d",
+        "item",
+        "rarity",
+        "thumbnail",
+        "avatar",
+        "palette"
+      ],
+      "side_effects": [
+        "Writes <object>_<size>.png and icons.json in output_dir",
+        "Renders with Cycles on the CPU; the scene is put back as it was"
+      ],
+      "prerequisites": [
+        "Objects with a mesh"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Sword"
+          ],
+          "output_dir": "/tmp/icons",
+          "sizes": [
+            64,
+            128
+          ],
+          "roll": 45,
+          "background": "rarity",
+          "rarity": "rare",
+          "frame": true
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Each object (with children) or collection becomes one icon"
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder; created if missing",
+            "minLength": 1
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "icon",
+              "portrait"
+            ],
+            "description": "portrait frames head and shoulders",
+            "default": "icon"
+          },
+          "name": {
+            "type": "string",
+            "description": "File name prefix",
+            "maxLength": 32
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 1024
+            },
+            "minItems": 1,
+            "maxItems": 6,
+            "description": "Square sizes in pixels",
+            "default": [
+              128
+            ]
+          },
+          "margin": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.4,
+            "description": "Free border, share of the side",
+            "default": 0.08
+          },
+          "framing": {
+            "type": "string",
+            "enum": [
+              "fit",
+              "shared"
+            ],
+            "description": "fit fills each icon; shared keeps one scale",
+            "default": "fit"
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "Degrees; 0 sees the front (-Y). Default: 30, portraits 20"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -89,
+            "maximum": 89,
+            "description": "Degrees. Default: 20, portraits 5"
+          },
+          "roll": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180,
+            "description": "Tilt in degrees; 45 for swords"
+          },
+          "bone": {
+            "type": "string",
+            "description": "Portrait: head bone. Default: found by name",
+            "maxLength": 63
+          },
+          "lighting": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "dramatic",
+              "flat"
+            ],
+            "description": "Lights fixed to the view",
+            "default": "studio"
+          },
+          "background": {
+            "type": "string",
+            "description": "transparent, rarity or #rrggbb",
+            "default": "transparent"
+          },
+          "rarity": {
+            "type": "string",
+            "enum": [
+              "common",
+              "uncommon",
+              "rare",
+              "epic",
+              "legendary"
+            ],
+            "description": "Colours the background and frame"
+          },
+          "frame": {
+            "type": "boolean",
+            "description": "Draw a border"
+          },
+          "palette": {
+            "type": "object",
+            "properties": {
+              "size": {
+                "type": "integer",
+                "minimum": 2,
+                "maximum": 256
+              },
+              "colors": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "maxItems": 256
+              }
+            },
+            "additionalProperties": false,
+            "description": "{size} finds one palette for all icons; {colors} gives it"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Cycles samples",
+            "default": 48
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "When a file is already there"
+          }
+        },
+        "required": [
+          "objects",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "output_dir",
+          "manifest",
+          "icons",
+          "palette",
+          "checks"
+        ],
+        "properties": {
+          "output_dir": {
+            "description": "Where the files are"
+          },
+          "manifest": {
+            "description": "icons.json"
+          },
+          "icons": {
+            "description": "[{object, file, size, bbox, clipped, pixels_per_unit, sha256, source_digest}]"
+          },
+          "palette": {
+            "description": "Hex colours, or null"
+          },
+          "checks": {
+            "description": "{ok, empty, clipped}"
+          },
+          "notes": {
+            "description": "What to know about the result"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "vfx-flipbook",
+      "file": "vfx_flipbook.py",
+      "category": "sprites",
+      "title": "Render an effect flipbook",
+      "description": "Render an animated effect, or a built-in explosion, fire, magic or smoke preset, into a flipbook atlas with a fixed camera, straight or premultiplied alpha, engine JSON, a moving preview and a loop seam check.",
+      "tags": [
+        "vfx",
+        "flipbook",
+        "effect",
+        "explosion",
+        "fire",
+        "smoke",
+        "magic",
+        "particles",
+        "atlas",
+        "animation",
+        "2d"
+      ],
+      "side_effects": [
+        "Writes <name>.png, <name>.json and <name>_preview.png in output_dir",
+        "Renders with Cycles on the CPU; the scene is put back as it was"
+      ],
+      "prerequisites": [
+        "Objects: something that is animated in the frame range"
+      ],
+      "examples": [
+        {
+          "preset": "explosion",
+          "output_dir": "/tmp/vfx",
+          "frames": 16,
+          "size": [
+            128,
+            128
+          ]
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder; created if missing",
+            "minLength": 1
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Animated objects or collections; or give preset"
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "explosion",
+              "fire",
+              "magic",
+              "smoke"
+            ],
+            "description": "Generated effect; or give objects"
+          },
+          "color": {
+            "type": "string",
+            "description": "#rrggbb of magic"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "Variation of a preset"
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start. Default: the preset",
+            "maxLength": 48
+          },
+          "frames": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 256,
+            "description": "Pictures in the flipbook",
+            "default": 16
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -99999,
+            "maximum": 999999,
+            "description": "Objects: first scene frame"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -99999,
+            "maximum": 999999,
+            "description": "Objects: last scene frame"
+          },
+          "loop": {
+            "type": "boolean",
+            "description": "Repeats. Default: true for fire and magic"
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 16,
+              "maximum": 1024
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[width, height] of one picture",
+            "default": [
+              128,
+              128
+            ]
+          },
+          "columns": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 256,
+            "description": "Pictures per row. Default: about square"
+          },
+          "margin": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 0.4,
+            "description": "Free border, share of the picture",
+            "default": 0.06
+          },
+          "azimuth": {
+            "type": "number",
+            "minimum": -360,
+            "maximum": 360,
+            "description": "Degrees; 0 sees the front (-Y)"
+          },
+          "elevation": {
+            "type": "number",
+            "minimum": -89,
+            "maximum": 89,
+            "description": "Degrees"
+          },
+          "lighting": {
+            "type": "string",
+            "enum": [
+              "studio",
+              "dramatic",
+              "flat",
+              "scene"
+            ],
+            "description": "Light on objects",
+            "default": "studio"
+          },
+          "alpha": {
+            "type": "string",
+            "enum": [
+              "straight",
+              "premultiplied"
+            ],
+            "description": "premultiplied keeps glow that covers nothing",
+            "default": "straight"
+          },
+          "fps": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 120,
+            "description": "Playback rate. Default: 24, or the scene's"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1024,
+            "description": "Cycles samples",
+            "default": 16
+          },
+          "max_size": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 8192,
+            "description": "Largest atlas side",
+            "default": 4096
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "When a file is already there"
+          }
+        },
+        "required": [
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "image",
+          "metadata",
+          "preview",
+          "size",
+          "cell",
+          "grid",
+          "frames",
+          "loop",
+          "alpha",
+          "source_digest",
+          "checks"
+        ],
+        "properties": {
+          "image": {
+            "description": "Atlas PNG"
+          },
+          "metadata": {
+            "description": "JSON for the engine"
+          },
+          "preview": {
+            "description": "Animated PNG"
+          },
+          "size": {
+            "description": "[width, height] of the atlas"
+          },
+          "cell": {
+            "description": "[width, height] of a picture"
+          },
+          "grid": {
+            "description": "[columns, rows]"
+          },
+          "frames": {
+            "description": "Number of pictures"
+          },
+          "loop": {
+            "description": "Whether it repeats"
+          },
+          "alpha": {
+            "description": "straight or premultiplied"
+          },
+          "source_digest": {
+            "description": "Identifies what was rendered"
+          },
+          "checks": {
+            "description": "{ok, empty, clipped, seam}"
+          },
+          "notes": {
+            "description": "What to know about the result"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "review-sheet",
+      "file": "review_sheet.py",
+      "category": "optimization",
+      "title": "Review sheets and findings",
+      "description": "Contact sheets of an asset from fixed front, side, top and perspective views as clay, material, silhouette and wireframe, with measured mesh, UV, rig and material findings and the camera to repeat them.",
+      "tags": [
+        "review",
+        "contact",
+        "sheet",
+        "turnaround",
+        "silhouette",
+        "wireframe",
+        "visual",
+        "compare",
+        "inspect",
+        "findings",
+        "quality"
+      ],
+      "side_effects": [
+        "Writes <name>_<mode>.png and <name>.json in output_dir",
+        "Renders with Cycles on the CPU; the scene is put back as it was"
+      ],
+      "prerequisites": [
+        "Objects with a mesh"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Crate"
+          ],
+          "output_dir": "/tmp/review"
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Objects (with children) or collections to show"
+          },
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder; created if missing",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "description": "File name start. Default: review",
+            "maxLength": 48
+          },
+          "views": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "front",
+                "back",
+                "left",
+                "right",
+                "side",
+                "top",
+                "perspective"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 7,
+            "description": "Default: front, side, top, perspective"
+          },
+          "modes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "shaded",
+                "material",
+                "silhouette",
+                "wireframe"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 4,
+            "description": "One sheet each. Default: all"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 1024,
+            "description": "Side of one picture",
+            "default": 320
+          },
+          "camera": {
+            "type": "object",
+            "properties": {
+              "center": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "radius": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            },
+            "required": [
+              "center",
+              "radius"
+            ],
+            "description": "Camera of an earlier sheet, to compare versions"
+          },
+          "path": {
+            "type": "string",
+            "description": "Reference picture shown beside the views"
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "description": "Cycles samples",
+            "default": 24
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "When a file is already there"
+          }
+        },
+        "required": [
+          "objects",
+          "output_dir"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "format",
+          "metadata",
+          "source_digest",
+          "camera",
+          "sheets",
+          "findings",
+          "counts",
+          "status",
+          "checks"
+        ],
+        "properties": {
+          "format": {
+            "description": "blender-mcp-review/1"
+          },
+          "metadata": {
+            "description": "JSON with everything below"
+          },
+          "source_digest": {
+            "description": "Identifies the version shown"
+          },
+          "camera": {
+            "description": "{center, radius}, to pass to a later call"
+          },
+          "sheets": {
+            "description": "[{mode, path, size, sha256, cells: [{view, rect}]}]"
+          },
+          "findings": {
+            "description": "[{check, severity, object, evidence, objective}]"
+          },
+          "counts": {
+            "description": "Findings by severity"
+          },
+          "status": {
+            "description": "pass, warn or fail"
+          },
+          "checks": {
+            "description": "{ok, empty, clipped} of the pictures"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "asset-summary",
+      "file": "asset_summary.py",
+      "category": "optimization",
+      "title": "Summarize a scene for comparison",
+      "description": "Read-only description of objects, meshes, UVs, materials, images, rigs and actions with a hash of each, stable across saving and processes, to see what changed between two versions.",
+      "tags": [
+        "summary",
+        "diff",
+        "hash",
+        "compare",
+        "revision",
+        "version",
+        "changes",
+        "inspect",
+        "fingerprint"
+      ],
+      "side_effects": [
+        "None; read-only"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "objects": [
+            "Crate"
+          ]
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 256,
+            "description": "Objects (with children) or collections. Default: the whole scene"
+          },
+          "max_objects": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000,
+            "description": "Refuse a larger scene",
+            "default": 500
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "format",
+          "objects",
+          "materials",
+          "images",
+          "armatures",
+          "actions",
+          "totals"
+        ],
+        "properties": {
+          "format": {
+            "description": "blender-mcp-summary/1"
+          },
+          "objects": {
+            "description": "By name: type, parent, transform, dimensions, counts, hashes, materials, modifiers, regions"
+          },
+          "materials": {
+            "description": "By name: hash, color, images"
+          },
+          "images": {
+            "description": "By name: size and hash"
+          },
+          "armatures": {
+            "description": "By name: bones and hash"
+          },
+          "actions": {
+            "description": "By name: range, channels, keys, hash"
+          },
+          "totals": {
+            "description": "Sums over the objects"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "style-measure",
+      "file": "style_measure.py",
+      "category": "optimization",
+      "title": "Measure the style of assets",
+      "description": "Measure existing assets: proportions, triangle density, bevels against sharp corners, materials, palette, texel density, names and rigs, with what could not be measured; optional contact sheet.",
+      "tags": [
+        "style",
+        "art",
+        "direction",
+        "palette",
+        "proportions",
+        "bevel",
+        "texel",
+        "density",
+        "profile",
+        "consistency",
+        "measure"
+      ],
+      "side_effects": [
+        "Writes the contact sheet when path is given",
+        "Renders with Cycles on the CPU; the scene is put back as it was"
+      ],
+      "prerequisites": [
+        "Objects with a mesh"
+      ],
+      "examples": [
+        {
+          "objects": [
+            "Crate",
+            "Barrel"
+          ]
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 63
+            },
+            "minItems": 1,
+            "maxItems": 64,
+            "description": "Each object (with children) or collection is one asset"
+          },
+          "path": {
+            "type": "string",
+            "description": "Also write a contact sheet, an absolute .png"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 64,
+            "maximum": 512,
+            "description": "Side of one picture on the sheet",
+            "default": 192
+          },
+          "samples": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "description": "Cycles samples",
+            "default": 16
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "When a file is already there"
+          }
+        },
+        "required": [
+          "objects"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "format",
+          "assets"
+        ],
+        "properties": {
+          "format": {
+            "description": "blender-mcp-style/1"
+          },
+          "assets": {
+            "description": "[{name, dimensions, proportions, triangles, bevel, materials, palette, texel_density, naming, rig, missing}]"
+          },
+          "sheet": {
+            "description": "{path, size, sha256, cells} with path"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "semantic-regions",
+      "file": "semantic_regions.py",
+      "category": "modeling",
+      "title": "Name asset parts and edit one at a time",
+      "description": "Label the parts of an asset (blade, roof, hands) as objects, faces, vertex groups, materials, bones or landmarks; find them by name, assign a material or move, scale or inset one part without touching the others. Labels are saved in the file and refuse use after a topology change until remapped.",
+      "tags": [
+        "region",
+        "part",
+        "semantic",
+        "label",
+        "face",
+        "selection",
+        "landmark",
+        "edit",
+        "material",
+        "topology"
+      ],
+      "side_effects": [
+        "Stores labels on objects and marks faces in mesh attributes",
+        "assign_material and transform change one part of one mesh"
+      ],
+      "prerequisites": [
+        "Objects that exist; not in Edit Mode"
+      ],
+      "examples": [
+        {
+          "operation": "define",
+          "regions": [
+            {
+              "id": "crate",
+              "binding": {
+                "type": "object",
+                "object": "Crate"
+              }
+            },
+            {
+              "id": "lid",
+              "label": "Lid",
+              "parent": "crate",
+              "aliases": [
+                "top"
+              ],
+              "binding": {
+                "type": "faces",
+                "object": "Crate"
+              },
+              "select": {
+                "normal": [
+                  0,
+                  0,
+                  1
+                ],
+                "angle": 30
+              }
+            }
+          ]
+        },
+        {
+          "operation": "resolve",
+          "names": [
+            "top"
+          ]
+        },
+        {
+          "operation": "transform",
+          "region": "lid",
+          "inset": 0.05,
+          "depth": -0.05
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "define",
+              "list",
+              "resolve",
+              "remove",
+              "export",
+              "import",
+              "assign_material",
+              "transform",
+              "remap"
+            ],
+            "description": "Default: list"
+          },
+          "objects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 1,
+            "maxItems": 500,
+            "description": "Only regions on these objects"
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "define: {id, label, aliases, parent, symmetry, attach_to, binding: {type: object|faces|vertex_group|material|bone|landmark, object, name}, select (faces only): {indices, box [[x,y,z],[x,y,z]], normal, angle, material, vertex_group}}"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "define, import. Default: error"
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "resolve: IDs, labels or aliases. remove, remap: IDs"
+          },
+          "select": {
+            "type": "boolean",
+            "description": "resolve: also select them in the mesh"
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "assign_material, transform: region ID"
+          },
+          "material": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "assign_material: existing material"
+          },
+          "move": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "transform: object-space offset"
+          },
+          "scale": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "transform: 0.1 to 10 about the region's centre"
+          },
+          "inset": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "transform: rim width"
+          },
+          "depth": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000,
+            "description": "transform: push along normals, with inset"
+          },
+          "confirm": {
+            "type": "boolean",
+            "description": "remap: accept changed size or place. assign_material: recolour shared faces"
+          },
+          "document": {
+            "type": "object",
+            "description": "import: a blender-mcp-regions/1 document"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "export, import: absolute .json path"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "regions",
+          "count"
+        ],
+        "properties": {
+          "operation": {},
+          "regions": {},
+          "count": {},
+          "matches": {},
+          "unresolved": {},
+          "ambiguous": {},
+          "ok": {},
+          "document": {},
+          "path": {},
+          "bytes": {},
+          "sha256": {},
+          "created": {},
+          "replaced": {},
+          "removed": {},
+          "material": {},
+          "faces": {},
+          "shared_with": {},
+          "moved_vertices": {},
+          "held_vertices": {},
+          "carried": {},
+          "others_unchanged": {},
+          "added_faces": {},
+          "remapped": {},
+          "unchanged": {},
+          "invalid": {},
+          "needs_confirmation": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "node-generator",
+      "file": "node_generator.py",
+      "category": "modeling",
+      "title": "Run a Geometry Nodes generator or build a house",
+      "description": "Inspect a Geometry Nodes group's parameters, build an object from it with checked values, seed and materials, or build a detailed modular house (floors, size, gable, hip or flat roof, windows, required material slots). Reports a geometry digest and what is not deterministic.",
+      "tags": [
+        "geometry nodes",
+        "generator",
+        "parametric",
+        "procedural",
+        "house",
+        "building",
+        "modular",
+        "roof",
+        "seed",
+        "variation"
+      ],
+      "side_effects": [
+        "Creates a collection with one object; instantiate may append a node group from a file"
+      ],
+      "prerequisites": [
+        "house: existing materials for each slot"
+      ],
+      "examples": [
+        {
+          "operation": "house",
+          "name": "Cottage",
+          "floors": 2,
+          "roof": "gable",
+          "materials": {
+            "walls": "Plaster",
+            "roof": "Clay",
+            "trim": "Oak",
+            "glass": "Pane"
+          },
+          "location": [
+            40,
+            0,
+            0
+          ]
+        },
+        {
+          "operation": "instantiate",
+          "path": "/project/generators/fence.blend",
+          "group": "Fence",
+          "values": {
+            "Socket_2": 4.5
+          },
+          "seed": 7
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "inspect",
+              "instantiate",
+              "house"
+            ],
+            "description": "Default: inspect"
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Geometry Nodes group. inspect without it lists groups"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute .blend path to append the group from"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "New object and collection"
+          },
+          "values": {
+            "type": "object",
+            "description": "instantiate: {parameter ID or name: value}"
+          },
+          "seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2147483647,
+            "description": "instantiate: for the Seed parameter. house: small variations"
+          },
+          "materials": {
+            "type": "object",
+            "description": "instantiate: {material parameter: material}. house: walls, roof, trim, glass (required), door"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Where the object stands"
+          },
+          "apply": {
+            "type": "boolean",
+            "description": "instantiate: keep a mesh, not the modifier"
+          },
+          "on_exists": {
+            "type": "string",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "description": "Default: error"
+          },
+          "floors": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6,
+            "description": "house. Default: 2"
+          },
+          "width": {
+            "type": "number",
+            "minimum": 3,
+            "maximum": 30,
+            "description": "house: metres along X. Default: 8"
+          },
+          "depth": {
+            "type": "number",
+            "minimum": 3,
+            "maximum": 20,
+            "description": "house: metres along Y. Default: 6"
+          },
+          "floor_height": {
+            "type": "number",
+            "minimum": 2.2,
+            "maximum": 5,
+            "description": "house: metres. Default: 2.8"
+          },
+          "roof": {
+            "type": "string",
+            "enum": [
+              "gable",
+              "hip",
+              "flat"
+            ],
+            "description": "house. Default: gable"
+          },
+          "pitch": {
+            "type": "number",
+            "minimum": 15,
+            "maximum": 60,
+            "description": "house: roof degrees. Default: 42"
+          },
+          "windows": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 12,
+            "description": "house: per floor on the front. Default: one per 2 m"
+          },
+          "timber": {
+            "type": "boolean",
+            "description": "house: half-timbered upper walls. Default: true"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation"
+        ],
+        "properties": {
+          "operation": {},
+          "groups": {},
+          "group": {},
+          "parameters": {},
+          "outputs": {},
+          "unsupported": {},
+          "nondeterministic": {},
+          "blocked": {},
+          "seed_parameter": {},
+          "source_sha256": {},
+          "objects": {},
+          "collection": {},
+          "digest": {},
+          "deterministic": {},
+          "vertices": {},
+          "faces": {},
+          "instances": {},
+          "size": {},
+          "values": {},
+          "materials": {},
+          "open_materials": {},
+          "seed": {},
+          "notes": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "gameplay-motion",
+      "file": "gameplay_motion.py",
+      "category": "characters",
+      "title": "Measure a clip for gameplay and author its events",
+      "description": "Sample a clip: duration, loop seam, travel and turn, foot sliding, ground penetration, reach of a hand, socket or blade, and equipment inside the body. Write typed events (hit, footstep, projectile_release, recovery) with sockets and hit volumes, and validate the clip against gameplay requirements with per-frame evidence.",
+      "tags": [
+        "animation",
+        "gameplay",
+        "attack",
+        "reach",
+        "hit",
+        "event",
+        "root motion",
+        "validate",
+        "footstep",
+        "combat"
+      ],
+      "side_effects": [
+        "events writes the action's markers and mcp_clip property",
+        "measure and validate put the rig and frame back; path writes a .png"
+      ],
+      "prerequisites": [
+        "An armature with an action"
+      ],
+      "examples": [
+        {
+          "armature": "Orc_Rig",
+          "points": [
+            "hand.R"
+          ]
+        },
+        {
+          "operation": "events",
+          "armature": "Orc_Rig",
+          "events": [
+            {
+              "type": "hit",
+              "time": 0.4,
+              "end_time": 0.5,
+              "socket": "hand.R",
+              "volume": {
+                "shape": "sphere",
+                "radius": 0.3
+              }
+            }
+          ]
+        },
+        {
+          "operation": "validate",
+          "armature": "Orc_Rig",
+          "points": [
+            "hand.R"
+          ],
+          "requirements": {
+            "duration": {
+              "max": 1.5
+            },
+            "events": [
+              {
+                "type": "hit",
+                "window": [
+                  0.3,
+                  0.6
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "measure",
+              "events",
+              "validate"
+            ],
+            "description": "Default: measure"
+          },
+          "armature": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Armature object"
+          },
+          "clip": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Action. Default: the one it plays"
+          },
+          "rate": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 480,
+            "description": "Samples per second. Default: the clip's fps"
+          },
+          "frame_start": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: clip start"
+          },
+          "frame_end": {
+            "type": "integer",
+            "minimum": -100000,
+            "maximum": 1000000,
+            "description": "Default: clip end"
+          },
+          "root_motion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63,
+            "description": "Bone that carries the figure. Default: the clip's"
+          },
+          "feet": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 0,
+            "maxItems": 8,
+            "description": "Foot bones. Default: foot.L, foot.R"
+          },
+          "forward": {
+            "type": "string",
+            "enum": [
+              "+X",
+              "-X",
+              "+Y",
+              "-Y"
+            ],
+            "description": "Front in the rig's axes. Default: -Y"
+          },
+          "travel_speed": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000,
+            "description": "Game speed of an in-place clip"
+          },
+          "ground": {
+            "type": "number",
+            "minimum": -1000000,
+            "maximum": 1000000,
+            "description": "World floor height. Default: rig origin"
+          },
+          "contact_height": {
+            "type": "number",
+            "minimum": 0.001,
+            "maximum": 0.2,
+            "description": "Fraction of height. Default: 0.03"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 1,
+            "maxItems": 16,
+            "description": "Reach of these bones, sockets (hand.R) or meshes"
+          },
+          "equipment": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 1,
+            "maxItems": 8,
+            "description": "Meshes tested against the body"
+          },
+          "ignore_bones": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            },
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Bones not tested"
+          },
+          "depth_limit": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Fraction of height. Default: 0.01"
+          },
+          "events": {
+            "type": "array",
+            "maxItems": 200,
+            "items": {
+              "type": "object"
+            },
+            "description": "{type: hit|footstep|projectile_release|recovery|custom, frame or time, end_frame or end_time, name, socket, volume: {shape: sphere|capsule|box, radius, size, offset}}"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "add",
+              "replace"
+            ],
+            "description": "events. Default: add"
+          },
+          "requirements": {
+            "type": "object",
+            "description": "validate: duration, speed {min, max}; slide, penetration, intersection, turn {max}; loop; reach {point: {min, max}}; events [{type, name, window [s, s], count, reach {point, min}}]"
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Absolute .png for a picture strip"
+          },
+          "preview_frames": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 12,
+            "description": "Default: 6"
+          }
+        },
+        "required": [
+          "armature"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "armature",
+          "clip",
+          "fps",
+          "frame_range",
+          "events",
+          "notes"
+        ],
+        "properties": {
+          "operation": {},
+          "armature": {},
+          "clip": {},
+          "fps": {},
+          "frame_range": {},
+          "events": {},
+          "notes": {},
+          "rate": {},
+          "samples": {},
+          "duration": {},
+          "height": {},
+          "seam": {},
+          "root": {},
+          "feet": {},
+          "ground": {},
+          "reach": {},
+          "intersections": {},
+          "preview": {},
+          "ok": {},
+          "checks": {},
+          "failed": {}
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "modular-kit",
+      "file": "modular_kit.py",
+      "category": "levels",
+      "title": "Modular building kit on a grid",
+      "description": "Build a matching set of grid-snapped level pieces (dungeon stone or village timber): floors, walls, corners, doors, windows, stairs, pillars, roofs, props, with sockets, shared materials and measured seams.",
+      "tags": [
+        "modular",
+        "kit",
+        "level",
+        "dungeon",
+        "village",
+        "game",
+        "tileset",
+        "wall",
+        "grid",
+        "socket"
+      ],
+      "side_effects": [
+        "Creates a collection of mesh objects and any missing materials; replace updates placed copies too"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "name": "Kit",
+          "style": "dungeon",
+          "grid": 2,
+          "seed": 1
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Collection and name prefix",
+            "maxLength": 40,
+            "default": "Kit"
+          },
+          "style": {
+            "type": "string",
+            "description": "Look and set of pieces",
+            "enum": [
+              "dungeon",
+              "village"
+            ],
+            "default": "dungeon"
+          },
+          "grid": {
+            "type": "number",
+            "description": "Cell size",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 2
+          },
+          "wall_height": {
+            "type": "number",
+            "description": "Default: 3 dungeon, 2.6 village",
+            "minimum": 1.5,
+            "maximum": 8
+          },
+          "thickness": {
+            "type": "number",
+            "description": "Wall thickness, up to a quarter of grid. Default: 0.4 dungeon, 0.24 village",
+            "minimum": 0.1,
+            "maximum": 2
+          },
+          "stair_rise": {
+            "type": "number",
+            "description": "Height one stairs piece climbs. Default: half of grid",
+            "minimum": 0.2,
+            "maximum": 8
+          },
+          "roof_pitch": {
+            "type": "number",
+            "description": "Rise over run of roofs",
+            "minimum": 0.4,
+            "maximum": 1.6,
+            "default": 1
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "floor",
+                "wall",
+                "corner",
+                "door",
+                "window",
+                "stairs",
+                "pillar",
+                "torch",
+                "roof",
+                "gable",
+                "foundation",
+                "well",
+                "lamp",
+                "barrel",
+                "crate"
+              ]
+            },
+            "description": "Only these pieces. Default: all of the style",
+            "minItems": 1
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Versions of floor and wall",
+            "minimum": 1,
+            "maximum": 4,
+            "default": 3
+          },
+          "materials": {
+            "type": "object",
+            "properties": {
+              "wall": {
+                "type": "string"
+              },
+              "trim": {
+                "type": "string"
+              },
+              "floor": {
+                "type": "string"
+              },
+              "wood": {
+                "type": "string"
+              },
+              "roof": {
+                "type": "string"
+              },
+              "metal": {
+                "type": "string"
+              },
+              "glow": {
+                "type": "string"
+              },
+              "glass": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Role to material name; a missing material is created"
+          },
+          "location": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where the kit stands",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Stone and timber layout",
+            "default": 0
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "What to do with an earlier result",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          },
+          "discard_edits": {
+            "type": "boolean",
+            "description": "Replace pieces whose mesh was edited by hand",
+            "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "kit",
+          "collection",
+          "style",
+          "grid",
+          "pieces",
+          "materials",
+          "triangles",
+          "validation"
+        ],
+        "properties": {
+          "kit": {
+            "type": "string",
+            "description": "Collection name"
+          },
+          "collection": {
+            "type": "string",
+            "description": "The same, for other tools"
+          },
+          "style": {
+            "type": "string",
+            "description": "dungeon or village"
+          },
+          "grid": {
+            "type": "number",
+            "description": "Cell size"
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "name, piece, triangles, size, pivot and sockets of each"
+          },
+          "materials": {
+            "type": "object",
+            "description": "Role to material name"
+          },
+          "created_materials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Materials that were missing"
+          },
+          "triangles": {
+            "type": "integer",
+            "description": "All pieces together"
+          },
+          "validation": {
+            "type": "object",
+            "description": "ok, dimensions, seams, materials and problems",
+            "required": [
+              "ok"
+            ]
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "How to use it"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "tileset-render",
+      "file": "tileset_render.py",
+      "category": "levels",
+      "title": "Autotile set from two materials",
+      "description": "Render two materials or floor pieces into a pixel tileset: 47-tile blob or 16-tile edge autotiles, top-down or isometric, with neighbour bitmasks, standing pieces, atlas PNG, JSON, seam checks and a map preview.",
+      "tags": [
+        "tileset",
+        "autotile",
+        "tile",
+        "tilemap",
+        "isometric",
+        "topdown",
+        "terrain",
+        "godot",
+        "pixel",
+        "2d"
+      ],
+      "side_effects": [
+        "Writes <name>.png, <name>.json and an optional preview; the scene is put back"
+      ],
+      "prerequisites": [
+        "Two materials, or floor pieces such as modular-kit's"
+      ],
+      "examples": [
+        {
+          "base": {
+            "material": "Dirt"
+          },
+          "over": {
+            "material": "Grass"
+          },
+          "output_dir": "/tmp/tiles",
+          "tile_px": 32,
+          "colors": 32
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "output_dir": {
+            "type": "string",
+            "description": "Absolute folder; created if missing",
+            "minLength": 1
+          },
+          "base": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "object": {
+                "type": "string",
+                "description": "Floor piece one tile wide"
+              },
+              "id": {
+                "type": "string",
+                "description": "Terrain id in the JSON"
+              }
+            },
+            "additionalProperties": false,
+            "description": "The ground around: material or object"
+          },
+          "over": {
+            "type": "object",
+            "properties": {
+              "material": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "object": {
+                "type": "string",
+                "description": "Floor piece one tile wide"
+              },
+              "id": {
+                "type": "string",
+                "description": "Terrain id in the JSON"
+              }
+            },
+            "additionalProperties": false,
+            "description": "The terrain drawn on it: material or object"
+          },
+          "name": {
+            "type": "string",
+            "description": "File name",
+            "maxLength": 64,
+            "default": "tiles"
+          },
+          "projection": {
+            "type": "string",
+            "description": "Square tiles or 2:1 diamonds",
+            "enum": [
+              "topdown",
+              "isometric"
+            ],
+            "default": "topdown"
+          },
+          "tile_px": {
+            "type": "integer",
+            "description": "Tile width in pixels, a multiple of 4",
+            "minimum": 16,
+            "maximum": 256,
+            "default": 32
+          },
+          "tile_size": {
+            "type": "number",
+            "description": "World width of a tile",
+            "minimum": 0.01,
+            "maximum": 1000,
+            "default": 2
+          },
+          "set": {
+            "type": "string",
+            "description": "blob47: edges and corners; edges16: no inner corners",
+            "enum": [
+              "blob47",
+              "edges16"
+            ],
+            "default": "blob47"
+          },
+          "edge": {
+            "type": "object",
+            "properties": {
+              "inset": {
+                "type": "number",
+                "description": "Part of a tile",
+                "minimum": 0.05,
+                "maximum": 0.35
+              },
+              "wobble": {
+                "type": "number",
+                "description": "Part of a tile",
+                "minimum": 0,
+                "maximum": 0.08
+              },
+              "rim": {
+                "type": "number",
+                "description": "Pixels",
+                "minimum": 0
+              },
+              "shadow": {
+                "type": "number",
+                "description": "Pixels",
+                "minimum": 0
+              },
+              "rim_color": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "description": "RGB 0 to 1",
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "additionalProperties": false,
+            "description": "Where over meets base"
+          },
+          "variants": {
+            "type": "integer",
+            "description": "Extra full tiles of each terrain",
+            "minimum": 0,
+            "maximum": 4,
+            "default": 2
+          },
+          "colors": {
+            "type": "integer",
+            "description": "One palette of this size. Default: all colours",
+            "minimum": 2,
+            "maximum": 64
+          },
+          "pieces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Objects rendered as standing pieces",
+            "minItems": 1,
+            "maxItems": 24
+          },
+          "piece_turns": {
+            "type": "integer",
+            "description": "Quarter turns of each piece",
+            "enum": [
+              1,
+              2,
+              4
+            ],
+            "default": 1
+          },
+          "padding": {
+            "type": "integer",
+            "description": "Pixels of repeated border",
+            "minimum": 0,
+            "maximum": 8,
+            "default": 2
+          },
+          "samples": {
+            "type": "integer",
+            "description": "Cycles samples",
+            "minimum": 1,
+            "maximum": 1024,
+            "default": 16
+          },
+          "supersample": {
+            "type": "integer",
+            "description": "Render larger, then average",
+            "minimum": 1,
+            "maximum": 4,
+            "default": 2
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Edge wobble and variants",
+            "default": 0
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png path"
+              },
+              "inline": {
+                "type": "boolean",
+                "description": "Return the picture"
+              },
+              "map": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Rows of # (over) and . (base)",
+                "minItems": 1,
+                "maxItems": 40
+              }
+            },
+            "additionalProperties": false,
+            "description": "A map put together from the tiles"
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "What to do with an earlier result",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "output_dir",
+          "base",
+          "over"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "image",
+          "data",
+          "tile",
+          "projection",
+          "set",
+          "tiles",
+          "pieces",
+          "columns",
+          "pixels_per_unit",
+          "checks"
+        ],
+        "properties": {
+          "image": {
+            "type": "string",
+            "description": "Atlas PNG"
+          },
+          "data": {
+            "type": "string",
+            "description": "JSON, format blender-mcp-tileset/1"
+          },
+          "tile": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Width and height in pixels"
+          },
+          "projection": {
+            "type": "string",
+            "description": "topdown or isometric"
+          },
+          "set": {
+            "type": "string",
+            "description": "blob47 or edges16"
+          },
+          "tiles": {
+            "type": "integer",
+            "description": "Terrain tiles"
+          },
+          "pieces": {
+            "type": "integer",
+            "description": "Standing pieces"
+          },
+          "columns": {
+            "type": "integer",
+            "description": "Tiles per row"
+          },
+          "pixels_per_unit": {
+            "type": "number",
+            "description": "Fixed density"
+          },
+          "checks": {
+            "type": "object",
+            "description": "ok, measured seams, wrap and coverage",
+            "required": [
+              "ok",
+              "seams"
+            ]
+          },
+          "preview": {
+            "type": "object",
+            "description": "path, size, map and png_base64"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "level-layout",
+      "file": "level_layout.py",
+      "category": "levels",
+      "title": "Plan, build and check a dungeon or village",
+      "description": "Generate a seeded dungeon or village layout as JSON, build it from modular-kit pieces on flat ground or terrain, and check walkability, entrances and collisions. Unmet rules are listed; locked placements survive rebuilds.",
+      "tags": [
+        "level",
+        "dungeon",
+        "village",
+        "layout",
+        "procedural",
+        "generator",
+        "rooms",
+        "roads",
+        "walkability",
+        "map"
+      ],
+      "side_effects": [
+        "generate stores a text datablock; build makes a collection, lights and materials and hides the kit; optional files"
+      ],
+      "prerequisites": [
+        "A modular-kit collection of the same style and grid, to build"
+      ],
+      "examples": [
+        {
+          "operation": "generate",
+          "type": "dungeon",
+          "name": "Crypt",
+          "seed": 3
+        },
+        {
+          "operation": "build",
+          "name": "Crypt"
+        },
+        {
+          "operation": "validate",
+          "name": "Crypt",
+          "agent": {
+            "radius": 0.35,
+            "height": 1.8
+          }
+        }
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {
+            "type": "string",
+            "description": "Plan, place or check",
+            "enum": [
+              "generate",
+              "build",
+              "validate"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "description": "The level's collection and text",
+            "maxLength": 32,
+            "default": "Level"
+          },
+          "type": {
+            "type": "string",
+            "description": "Kind of level",
+            "enum": [
+              "dungeon",
+              "village"
+            ],
+            "default": "dungeon"
+          },
+          "seed": {
+            "type": "integer",
+            "description": "Same seed, same plan",
+            "default": 0
+          },
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "Columns and rows of cells",
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "grid": {
+            "type": "number",
+            "description": "Default: the kit's",
+            "minimum": 1,
+            "maximum": 8
+          },
+          "origin": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Dungeon corner or village centre",
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "kit": {
+            "type": "string",
+            "description": "modular-kit collection. Default: the layout's, or Kit"
+          },
+          "dungeon": {
+            "type": "object",
+            "properties": {
+              "rooms": {
+                "type": "integer"
+              },
+              "room_size": {
+                "type": "array",
+                "items": {
+                  "type": "integer"
+                },
+                "description": "Min and max cells",
+                "minItems": 2,
+                "maxItems": 2
+              },
+              "loops": {
+                "type": "number",
+                "description": "Extra connections",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "props": {
+                "type": "number",
+                "description": "Barrels, crates",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false,
+            "description": "Dungeon settings"
+          },
+          "village": {
+            "type": "object",
+            "properties": {
+              "houses": {
+                "type": "integer"
+              },
+              "road_width": {
+                "type": "number"
+              },
+              "storeys": {
+                "type": "integer"
+              },
+              "max_rise": {
+                "type": "number",
+                "description": "Ground rise under a house"
+              },
+              "lamps": {
+                "type": "boolean"
+              },
+              "props": {
+                "type": "number",
+                "description": "Barrels, crates",
+                "minimum": 0,
+                "maximum": 1
+              }
+            },
+            "additionalProperties": false,
+            "description": "Village settings"
+          },
+          "terrain": {
+            "type": "string",
+            "description": "Mesh a village stands on"
+          },
+          "biomes": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Scatter rules: asset, count, max_slope, min_height, max_height, clearance, scale, id",
+            "maxItems": 16
+          },
+          "assets": {
+            "type": "object",
+            "description": "Name in the plan to object or collection, such as treasure or landmark"
+          },
+          "placements": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "Your own locked pieces: asset with position, rotation_z, scale, id, or attach {to, socket, with}"
+          },
+          "layout": {
+            "type": "object",
+            "description": "Use this layout, not the stored one"
+          },
+          "path": {
+            "type": "string",
+            "description": "Read the layout from this .json"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Also write the layout to this .json"
+          },
+          "materials": {
+            "type": "object",
+            "properties": {
+              "ground": {
+                "type": "string"
+              },
+              "road": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Existing materials"
+          },
+          "lights": {
+            "type": "boolean",
+            "description": "Light at torches and lamps, 40 at most",
+            "default": true
+          },
+          "hide_kit": {
+            "type": "boolean",
+            "description": "Hide the master pieces",
+            "default": true
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "What to do with an earlier result",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          },
+          "discard_edits": {
+            "type": "boolean",
+            "description": "Rebuild over objects moved by hand",
+            "default": false
+          },
+          "agent": {
+            "type": "object",
+            "properties": {
+              "radius": {
+                "type": "number"
+              },
+              "height": {
+                "type": "number"
+              },
+              "step": {
+                "type": "number"
+              },
+              "max_slope": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Who has to fit"
+          },
+          "resolution": {
+            "type": "number",
+            "description": "Sample spacing",
+            "minimum": 0.02,
+            "maximum": 5
+          },
+          "preview": {
+            "type": "object",
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "Absolute .png"
+              },
+              "inline": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false,
+            "description": "Picture of where the agent can walk"
+          },
+          "include_layout": {
+            "type": "boolean",
+            "description": "Return the whole layout",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "operation"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "operation",
+          "name",
+          "type",
+          "ok",
+          "unsatisfied"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "description": "What ran"
+          },
+          "name": {
+            "type": "string",
+            "description": "The level"
+          },
+          "type": {
+            "type": "string",
+            "description": "dungeon or village"
+          },
+          "ok": {
+            "type": "boolean",
+            "description": "Every rule was met"
+          },
+          "unsatisfied": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "rule, reason and details of what was not met"
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What to know"
+          },
+          "layout_text": {
+            "type": "string",
+            "description": "Text datablock"
+          },
+          "output_path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Written JSON"
+          },
+          "summary": {
+            "type": "object",
+            "description": "Counts, bounds, landmarks"
+          },
+          "layout": {
+            "type": "object",
+            "description": "With include_layout"
+          },
+          "collection": {
+            "type": "string",
+            "description": "Built level"
+          },
+          "placed": {
+            "type": "object",
+            "description": "Count by asset"
+          },
+          "objects": {
+            "type": "integer",
+            "description": "In the collection"
+          },
+          "kept_locked": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Left where they were"
+          },
+          "sockets": {
+            "type": "object",
+            "description": "joined, mismatched, open_wall_ends"
+          },
+          "agent": {
+            "type": "object",
+            "description": "Size used"
+          },
+          "walkability": {
+            "type": "object",
+            "description": "Reached places and areas"
+          },
+          "entrances": {
+            "type": "object",
+            "description": "Clear widths and failures"
+          },
+          "collisions": {
+            "type": "object",
+            "description": "Overlapping footprints"
+          },
+          "method": {
+            "type": "string",
+            "description": "How it was checked"
+          },
+          "preview": {
+            "type": "object",
+            "description": "path, legend, png_base64"
+          }
+        }
+      },
+      "version": 1,
+      "blender_min": "3.6"
+    },
+    {
+      "id": "game-weapon",
+      "file": "game_weapon.py",
+      "category": "modeling",
+      "title": "Game weapons and shields",
+      "description": "Stylized fantasy sword, sabre, dagger, axe, mace, spear, staff or shield in many styles as one closed, UV-mapped mesh with a material per part. The origin is the grip, ready for a hand socket.",
+      "tags": [
+        "weapon",
+        "sword",
+        "axe",
+        "mace",
+        "shield",
+        "staff",
+        "spear",
+        "dagger",
+        "equipment",
+        "loot",
+        "rpg",
+        "fantasy",
+        "game",
+        "prop"
+      ],
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "What to build",
+            "enum": [
+              "sword",
+              "sabre",
+              "dagger",
+              "axe",
+              "mace",
+              "spear",
+              "staff",
+              "shield"
+            ],
+            "default": "sword"
+          },
+          "name": {
+            "type": "string",
+            "description": "Object name; default is the kind",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "length": {
+            "type": "number",
+            "description": "Overall length (shield: height) in metres",
+            "minimum": 0.2,
+            "maximum": 3
+          },
+          "width": {
+            "type": "number",
+            "description": "Factor on the width of the blade, head or shield",
+            "minimum": 0.5,
+            "maximum": 2,
+            "default": 1
+          },
+          "style": {
+            "type": "string",
+            "description": "sword, dagger: straight, leaf, flame; axe: single, double, bearded; mace: flanged, spiked; spear: leaf, straight; staff: crystal, crescent; shield: round, heater, kite, tower",
+            "enum": [
+              "straight",
+              "leaf",
+              "flame",
+              "curved",
+              "single",
+              "double",
+              "bearded",
+              "flanged",
+              "spiked",
+              "crystal",
+              "crescent",
+              "round",
+              "heater",
+              "kite",
+              "tower"
+            ]
+          },
+          "guard": {
+            "type": "string",
+            "description": "Sword, sabre or dagger guard",
+            "enum": [
+              "cross",
+              "swept",
+              "disc",
+              "none"
+            ]
+          },
+          "pommel": {
+            "type": "string",
+            "description": "Sword, sabre or dagger pommel",
+            "enum": [
+              "ball",
+              "disc",
+              "gem",
+              "spike"
+            ]
+          },
+          "field": {
+            "type": "string",
+            "description": "Shield face pattern",
+            "enum": [
+              "plain",
+              "halved",
+              "quartered",
+              "gyronny"
+            ]
+          },
+          "emblem": {
+            "type": "string",
+            "description": "Raised shield emblem",
+            "enum": [
+              "none",
+              "cross",
+              "chevron",
+              "star"
+            ]
+          },
+          "colors": {
+            "type": "object",
+            "description": "Base colour per part, for new materials",
+            "properties": {
+              "blade": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "trim": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "grip": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "wood": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "field": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "field2": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "gem": {
+                "type": "array",
+                "description": "Linear RGB",
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "minItems": 3,
+                "maxItems": 3
+              }
+            },
+            "additionalProperties": false
+          },
+          "materials": {
+            "type": "object",
+            "description": "Existing material per part",
+            "properties": {
+              "blade": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "trim": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "grip": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "wood": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "field": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "field2": {
+                "type": "string",
+                "description": "Material name"
+              },
+              "gem": {
+                "type": "string",
+                "description": "Material name"
+              }
+            },
+            "additionalProperties": false
+          },
+          "glow": {
+            "type": "number",
+            "description": "Emission strength of the gem",
+            "minimum": 0,
+            "maximum": 50,
+            "default": 0
+          },
+          "detail": {
+            "type": "string",
+            "description": "Mesh density",
+            "enum": [
+              "low",
+              "high"
+            ],
+            "default": "high"
+          },
+          "location": {
+            "type": "array",
+            "description": "World position of the grip",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "on_exists": {
+            "type": "string",
+            "description": "Refuse, or rebuild this recipe's unedited object",
+            "enum": [
+              "error",
+              "replace"
+            ],
+            "default": "error"
+          }
+        },
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "name",
+          "kind",
+          "style",
+          "dimensions",
+          "triangles",
+          "parts",
+          "materials",
+          "tip",
+          "reach",
+          "notes"
+        ],
+        "properties": {
+          "name": {},
+          "kind": {},
+          "style": {},
+          "dimensions": {},
+          "triangles": {},
+          "parts": {},
+          "materials": {},
+          "tip": {},
+          "reach": {},
+          "notes": {}
+        }
+      },
+      "side_effects": [
+        "Adds one mesh object and its materials; replace removes its own earlier ones"
+      ],
+      "prerequisites": [],
+      "examples": [
+        {
+          "kind": "shield",
+          "name": "RecipeShield",
+          "style": "heater",
+          "field": "quartered",
+          "emblem": "cross",
+          "location": [
+            0,
+            30,
+            0
+          ]
+        }
+      ],
       "version": 1,
       "blender_min": "3.6"
     }

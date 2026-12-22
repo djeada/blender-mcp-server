@@ -79,7 +79,7 @@ lighting_rig_apply lighting_rig_remove world_get world_set lighting_inspect colo
 camera_update camera_frame view_capture reference_set reference_compare timeline_get timeline_set keyframe_add keyframe_list keyframe_remove
 render_still render_animation export_gltf import_file export_obj export_fbx workflow guide_search guide_get recipe_search
 recipe_get recipe_run python_exec python_exec_async job_status job_cancel job_list project_save journal_get journal_replay project_get_info
-project_open project_revert pipeline_project pipeline_library pipeline_run
+project_open project_revert pipeline_project pipeline_library pipeline_run pipeline_asset
 """.split()  # noqa: SIM905 - a list literal would be one name per line
 
 

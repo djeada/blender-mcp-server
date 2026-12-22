@@ -18,7 +18,7 @@ Recipes for humanoid characters: a procedural base mesh with landmarks, proporti
 | `animation-check` | Measure a clip's loop seam, planted-foot sliding at a travel speed, and root drift | Nothing |
 | `humanoid-retarget` | Compare two skeletons and retarget a clip from one onto the other | An action on the target; nothing for compare |
 | `humanoid-sockets` | Hand, head and back socket bones, and equipment that follows them | Non-deforming bones on the rig; an object parented to a bone |
-| `armor-piece` | Helmet, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
+| `armor-piece` | Helmet, cuirass, pauldron, bracer, greave or belt fitted to the figure | New objects, parented to bones, or to an unrigged figure |
 
 The `asset-*` entries in `blender_recipe_search(category="asset")` are ready-made starting points built by these recipes; see [game readiness](game-readiness.md#asset-catalog).
 
@@ -92,9 +92,9 @@ The thresholds flag likely problems. They do not judge the look, so render the p
 
 ## Armor
 
-`armor-piece` makes closed shells with thickness: `helmet`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
+`armor-piece` makes closed shells with thickness: `helmet`, `cuirass`, `pauldron`, `bracer`, `greave` and `belt`. With `fit_to`, it sizes and places them from the figure's landmarks and parents them to the matching bone (`head`, `upper_arm`, `forearm`, `shin`, `hips`) when the figure is rigged, so they follow poses rigidly. An unrigged figure becomes the piece's parent instead, so the piece follows moves but not poses; `attach=false` leaves it free. The object origin stays at the figure's origin, as modular game parts expect; `centers` reports where each piece sits. Without `fit_to` they are sized for a 1.8 m neutral figure. They are separate objects: tusks, horns, eyes and armor are intentional components, not part of the base mesh.
 
-On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. For a belt, `level` sets where its middle sits (0 at the pelvis, 1 at the spine landmark) and `width` multiplies the band's height. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
+On an anatomical body, `belt`, `bracer` and `greave` wrap the measured surface instead of the joint radii. `span` sets where a bracer or greave starts and ends along its limb, `trim` adds a fur roll as `<name>_Trim`, and `buckle` adds `<name>_Buckle` to a belt. For a belt, `level` sets where its middle sits (0 at the pelvis, 1 at the spine landmark) and `width` multiplies the band's height. A `cuirass` worn over clothing needs a `clearance` near 1. `helmet` and `pauldron` still follow the joint radii, so check them for muscle showing through.
 
 ## Face parts
 
@@ -178,6 +178,27 @@ blender_recipe_run animation-check {"armature": "Hero_Rig", "clip": "walk", "che
 - **Feet.** Each foot bone is judged at three contact points on the sole: the heel, the ball (the bone's far end) and the toe tip (the end of its first child), placed on the plane of the lowest bone end in the rest pose. A point is planted while it is within `contact_height` of the lowest point reached, is not moving up or down faster than a tenth of the figure's height a second, and is not swinging forward on the figure (a foot skimming the floor on its way forward is not standing). A planted stretch must last 0.15 s, and its first and last frame are left out because the foot rolls there. Over each stance the point's movement over the ground is added to the figure's movement at `travel_speed` along its front, and the remainder is the slide. Without a `travel_speed`, the median speed at which planted points move back on the figure is used and returned as `suggested_travel_speed`: how fast the game should move this clip. For an in-place `humanoid-motion` walk it comes within 3% of the speed that recipe built the walk for. A clip that carries the figure with root motion is judged as it is (`in_place` is false), and the figure's own travel is taken out before stances are found, so a root that runs ahead of the feet shows up as sliding instead of hiding it.
 - **Root.** The root-motion bone's net travel is split into forward, sideways and vertical parts; sideways drift and rise are warnings above 5% of the way travelled or the figure's height.
 - Limits are fractions of the rig's height, so one setting works for a child and a giant. A status is `ok` or `warning`; the recipe measures, it does not judge whether the motion looks good (render it, and see [pose tests](#rig-and-weights)).
+
+### Gameplay motion
+
+`gameplay-motion` answers what a designer asks of a clip: how long is it, how far does the blade reach and when, does the figure travel, does the sword pass through the leg. It also writes the events a game reacts to.
+
+```text
+blender_recipe_run gameplay-motion {"armature": "Hero_Rig", "clip": "attack", "points": ["hand.R", "Sword"], "equipment": ["Sword"]}
+blender_recipe_run gameplay-motion {"operation": "events", "armature": "Hero_Rig", "clip": "attack", "events": [
+  {"type": "hit", "time": 0.5, "end_time": 0.6, "socket": "hand.R",
+   "volume": {"shape": "capsule", "radius": 0.15, "size": [0.1, 0.1, 0.9], "offset": [0, 0, 0.5]}},
+  {"type": "recovery", "time": 0.8}]}
+blender_recipe_run gameplay-motion {"operation": "validate", "armature": "Hero_Rig", "clip": "attack", "points": ["Sword"],
+  "requirements": {"duration": {"max": 1.3}, "reach": {"Sword": {"min": 1.0}},
+                   "events": [{"type": "hit", "window": [0.4, 0.7], "reach": {"point": "Sword", "min": 0.9}}]},
+  "path": "/work/attack.png"}
+```
+
+- **Conventions.** Times are seconds from the first frame and lengths are scene units. Forward is the figure's front (-Y unless `forward` says otherwise) and left its left, both on the first frame. The body's position is the root-motion bone, or the armature object without one. `reach.forward` is how far a point gets in front of the body, so a dash adds speed and not reach. `rate` sets the samples per second; the last frame is always sampled.
+- **Events** are `hit`, `footstep`, `projectile_release`, `recovery` or `custom`, with an optional end, socket bone and hit volume (sphere, capsule or box, in metres in the socket's axes). A time is rounded to the nearest frame. They are the action's markers plus details in its `mcp_clip` property, and an exported [clip file](#clips) carries both. If you drag a marker, its socket and volume no longer apply to it: write the event again. The markers `humanoid-motion` makes, such as `impact`, read as `custom` until you type them.
+- **Validation** returns one check per requirement with the expected and measured values, and for a failure up to 12 frames that show it. An event rule also fails if a matching event lies outside its `window`. `path` draws the clip as a strip of pictures, with a red bar near failures and a yellow one near events.
+- **Approximations.** The body tested against `equipment` is one capsule per bone, with the median radius of the vertices that bone leads; the bone that holds the item and its neighbours are left out. Between samples nothing is seen, and clothes are not tested. Treat an intersection as a place to look, not as what your engine's collision will report. Foot sliding uses the rules of `animation-check` above, without its wrap-around stances.
 
 ## Sockets and equipment
 

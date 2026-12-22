@@ -148,3 +148,39 @@ Pick the animation from the character's heading: with 8 directions, round the an
 - `sprite-atlas`: 16 manifests, 4096 frames, 300 million source pixels (the frames are held in memory together), atlas side up to `max_size` (2048 by default, 8192 at most).
 - Cycles on the CPU is the default and the reproducible choice; `device: "gpu"` is faster, but its output is not promised to repeat across machines.
 - Direct light only, so there is no bounce light or soft contact shadow. Add a baked shadow blob under the character in the game, or set `shadows: true` for self-shadowing.
+
+## Icons and portraits: `icon-render`
+
+`icon-render` turns 3D items into inventory icons and characters into portraits. Each entry of `objects` (an object with its children, or a collection) becomes one square picture per entry of `sizes`, written as `<object>_<size>.png` beside an `icons.json` manifest.
+
+```text
+blender_recipe_run icon-render {"objects": ["Sword", "Shield", "Potion"], "output_dir": "/work/icons",
+                                "sizes": [64, 128], "roll": 45, "background": "rarity", "rarity": "epic",
+                                "frame": true, "palette": {"size": 32}}
+blender_recipe_run icon-render {"objects": ["Hero_Rig"], "kind": "portrait", "output_dir": "/work/portraits",
+                                "name": "hero", "sizes": [256]}
+```
+
+- **Framing.** `fit` fills each picture up to `margin`, whatever the item's size. `shared` gives all icons of the call one scale, so a dagger stays smaller than a greatsword.
+- **View.** `azimuth` 0 looks at the front (-Y), `elevation` looks down, and `roll` tilts the picture: 45 suits swords and staffs.
+- **Portraits** frame a square 1.6 heads high round the bone named `head` (or `bone`). Without one the top of the subject is used, and a note says so. Shoulders are meant to leave the picture, so only the top edge is checked.
+- **Look.** Three `lighting` presets are fixed to the view, so every item is lit the same. `background` is transparent, a colour, or a glow in the `rarity` colour (common grey, uncommon green, rare blue, epic purple, legendary gold); `frame` adds a border. One `palette` covers every icon of the call.
+- **Regenerating.** Each record carries a `source_digest` of the shape, pose and materials. When it differs from the digest of a new call, the icon is out of date. In a [pipeline](pipelines.md) a changed resource already marks the asset stale, and `rebuild` renders it again.
+
+## Effect flipbooks: `vfx-flipbook`
+
+`vfx-flipbook` renders an animated effect into one grid of pictures, the format particle systems in game engines read. It writes `<name>.png`, `<name>.json` and `<name>_preview.png`, an animated PNG to look at.
+
+```text
+blender_recipe_run vfx-flipbook {"preset": "explosion", "output_dir": "/work/vfx", "frames": 16, "size": [128, 128]}
+blender_recipe_run vfx-flipbook {"objects": ["Portal"], "output_dir": "/work/vfx", "name": "portal", "frames": 24,
+                                 "frame_start": 1, "frame_end": 49, "loop": true, "alpha": "premultiplied"}
+```
+
+- **Source.** `objects` renders what is animated in the scene, sampled evenly over the range. `preset` generates an `explosion`, `fire`, `magic` (with `color`) or `smoke` effect from textured cards that face the camera, and removes it again. `seed` varies it. Presets are stylized cards, not fluid simulations.
+- **One camera** covers everything the effect reaches in any sampled frame, so nothing is reframed or cut while it plays.
+- **Loops.** With `loop` the sampling stops one step short of `frame_end`, which shows the same as the first frame. `checks.seam` compares the step from the last picture to the first with the usual step, both in changed pixels and in how far the effect jumps; `checks.ok` needs a ratio of at most 2.
+- **Alpha.** `straight` is what most sprite shaders expect; light that covers nothing, such as a glow, becomes opacity. `premultiplied` keeps such light with little or no alpha, for a blend of One, OneMinusSrcAlpha. In Godot set the material's blend mode to *Premult Alpha*.
+- **Playing it in Godot:** give a `Sprite2D` the PNG, set `hframes` and `vframes` to the JSON's `grid`, and step `frame` at its `fps`; or use a `CanvasItemMaterial` with `particles_animation` for particles.
+
+Icons and flipbooks are rendered with Cycles on the CPU with a fixed seed: the same scene and Blender build give the same bytes, and another build can differ slightly.

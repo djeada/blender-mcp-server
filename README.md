@@ -1,6 +1,6 @@
 # Blender MCP Server
 
-An MCP server that lets an AI assistant work in your own Blender. It models, sculpts, textures, rigs, animates, lights and renders through typed tools, 59 reviewed recipes for the hard parts, and offline guides that plan the work.
+An MCP server that lets an AI assistant work in your own Blender. It models, sculpts, textures, rigs, animates, lights and renders through typed tools, 83 reviewed recipes for the hard parts, and offline guides that plan the work.
 
 <img src="docs/showcase/walk.gif" alt="A person in a red jumper walks along a wet pavement at night toward the camera, past lit shopfronts reflected in the road, glancing to the side" width="100%">
 
@@ -75,7 +75,7 @@ For anything larger, the assistant starts with `blender_workflow`, which returns
 
 ## Small-context clients
 
-By default the server advertises every tool: 88.8 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
+By default the server advertises every tool: 90.5 KB of schemas, more than 20,000 tokens. With `--profile compact` it advertises 15 tools (5.9 KB), pages listings and bounds long responses, and the model finds and runs the other actions on demand, at the cost of extra calls. See [tool profiles](docs/profiles.md).
 
 ## Security
 

@@ -89,5 +89,6 @@
   "blender_job_list": {"limit": 10},
   "blender_pipeline_project": {"project": "/path/to/game-assets", "action": "init", "name": "Village"},
   "blender_pipeline_library": {"project": "/path/to/game-assets", "action": "create", "kind": "resource", "id": "oak-wood", "data": {"kind": "material", "color": [0.35, 0.2, 0.09]}},
-  "blender_pipeline_run": {"project": "/path/to/game-assets", "action": "list"}
+  "blender_pipeline_run": {"project": "/path/to/game-assets", "action": "list"},
+  "blender_pipeline_asset": {"project": "/path/to/game-assets", "action": "usage"}
 }

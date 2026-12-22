@@ -7,6 +7,7 @@ Reusable algorithms for the shapes that stacked primitives cannot make well. The
 | `indexed-mesh` | Mesh from your own vertices and faces, with topology checks | New object |
 | `extrude-profile` | Extrude an outline, with taper, rim, pocket or raised panel | New object |
 | `sweep-profile` | Sweep a circle or outline along a path: horns, tusks, tails, pipes, rings | New object |
+| `game-weapon` | Sword, sabre, dagger, axe, mace, spear, staff or shield as one closed, UV-mapped mesh | New object |
 | `loft-loops` | Resample, align and bridge loops: limbs, torsos, vessels, sheets | New object |
 | `deform-region` | Soft move, scale or inflate near a point, with symmetry, through space or along the surface | Shape key, or vertices |
 | `symmetrize-mesh` | Copy one side over the other and weld | Rewrites the mesh |
@@ -19,6 +20,8 @@ Reusable algorithms for the shapes that stacked primitives cannot make well. The
 The last two are [sculpting through data](sculpting.md), with a capability matrix of what scripted sculpting can and cannot do.
 
 For modifier stacks without these checks, use `blender_object_add_modifier`.
+
+Two more modeling recipes have a page of their own, [Regions and generators](regions-and-generators.md): `semantic-regions` names the parts of a mesh and edits one at a time, and `node-generator` runs Geometry Nodes groups and builds modular houses.
 
 ## Shared rules
 
@@ -114,6 +117,17 @@ Use `recipe="loft-loops"` when the section changes shape. Loops may have differe
   [[0.11, 0, 1.2], [0, 0.08, 1.2], [-0.11, 0, 1.2], [0, -0.08, 1.2]]
 ]}
 ```
+
+### Weapons and shields
+
+`recipe="game-weapon"` builds stylized fantasy gear with its origin at the grip, ready for a [hand socket](character-recipes.md):
+
+```json
+{"kind": "sword", "name": "Runeblade", "style": "leaf", "guard": "swept", "pommel": "gem",
+ "colors": {"gem": [0.1, 0.5, 1.0]}, "glow": 6}
+```
+
+`style` depends on `kind`, and shields take a `field` pattern and an `emblem`. Each part (`blade`, `trim`, `grip`, `wood`, `field`, `field2`, `gem`) has its own material: set `colors`, or name existing ones in `materials`. `detail="low"` lowers the triangle count.
 
 ### Beveled hard-surface prop
 

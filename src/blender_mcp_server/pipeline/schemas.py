@@ -29,9 +29,30 @@ _LOCKED = {
     "items": {"type": "string", "pattern": r"^(settings|resources|parameters)\.[A-Za-z0-9_.-]+$"},
     "maxItems": 64,
 }
-RESOURCE_KINDS = ("texture", "material", "mesh", "skeleton", "clip", "reference")
+RESOURCE_KINDS = ("texture", "material", "mesh", "skeleton", "clip", "nodes", "layout", "reference")
 CLIP_FORMAT = "blender-mcp-clip/1"  # what the animation-clips recipe exports
+LAYOUT_FORMAT = "blender-mcp-layout/1"  # what the level-layout recipe exports
+# What a file is for. An output with a role becomes a tracked representation of its asset.
+ROLES = (
+    "source",
+    "high_poly",
+    "game_mesh",
+    "lod",
+    "collider",
+    "texture_set",
+    "sprite_atlas",
+    "tileset",
+    "icon",
+    "portrait",
+    "flipbook",
+    "animation",
+    "layout",
+    "preview",
+    "damaged",
+    "export",
+)
 FILE_NAME = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}$"
+OUTPUT_FILE = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,79}(/[A-Za-z0-9][A-Za-z0-9_.-]{0,79}){0,3}$"
 
 
 def _named(value: dict) -> dict:
@@ -48,6 +69,11 @@ _STEP = {
         "command": {"type": "string"},
         "params": _OBJECT,
         "material": _NAME,
+        "generate": _REF,
+        "values": _OBJECT,
+        "materials": _named(_NAME),
+        "append": _NAME,
+        "weights": {"enum": ["auto", "keep"]},
         "objects": {"type": "array", "minItems": 1, "maxItems": 64},
         "name": {},
         "export": {"enum": ["glb", "gltf", "obj", "fbx"]},
@@ -114,8 +140,10 @@ SCHEMAS: dict[str, dict[str, Any]] = {
                 {
                     "type": "object",
                     "properties": {
-                        "file": {"type": "string", "pattern": FILE_NAME},
+                        "file": {"type": "string", "pattern": OUTPUT_FILE},
                         "required": {"type": "boolean"},
+                        "role": {"enum": list(ROLES)},
+                        "variant": _NAME,
                     },
                     "required": ["file"],
                     "additionalProperties": False,
@@ -123,6 +151,55 @@ SCHEMAS: dict[str, dict[str, Any]] = {
             ),
             "locked": _LOCKED,
         },
+        "additionalProperties": False,
+    },
+    # Produces geometry from parameters. A template decides which values are allowed for its assets.
+    "generator": {
+        "type": "object",
+        "properties": {
+            "title": _TEXT,
+            "description": _TEXT,
+            "source": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "type": {"const": "recipe"},
+                            "recipe": {"type": "string"},
+                            "arguments": _OBJECT,
+                        },
+                        "required": ["type", "recipe"],
+                        "additionalProperties": False,
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "type": {"const": "nodes"},
+                            "resource": _REF,
+                            "group": {"type": "string", "minLength": 1, "maxLength": 63},
+                            "name": {"type": "string", "minLength": 1, "maxLength": 63},
+                        },
+                        "required": ["type", "resource", "group"],
+                        "additionalProperties": False,
+                    },
+                ]
+            },
+            # A JSON Schema per name, plus 'argument': the recipe argument or node group input it sets.
+            "parameters": _named(_OBJECT),
+            "seed": _NAME,
+            "materials": _named(
+                {
+                    "type": "object",
+                    "properties": {"required": {"type": "boolean"}},
+                    "additionalProperties": False,
+                }
+            ),
+            "output": _OBJECT,
+            "deterministic": {"type": "boolean"},
+            "license": _TEXT,
+            "origin": _TEXT,
+        },
+        "required": ["source"],
         "additionalProperties": False,
     },
     "asset": {

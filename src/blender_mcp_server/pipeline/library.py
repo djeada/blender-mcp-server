@@ -37,9 +37,12 @@ def _definition(
     if kind == "profile":
         compiler.compile_profile(registry, entity_id, data)
         return data, []
+    if kind == "generator":
+        compiler.compile_generator(registry, entity_id, data)
+        return data, []
     if kind == "template":
         plan = compiler.compile_plan(registry, template=(entity_id, data))
-        used = {step["slot"] for step in plan["steps"] if step["type"] == "material"}
+        used = set().union(*map(compiler.used_slots, plan["steps"]))
         return data, sorted(used - set(plan["resources"]))
     compiler.compile_plan(registry, asset=(entity_id, data))
     return data, []
@@ -137,6 +140,7 @@ def sheet_cells(registry: Registry, ids: list[str]) -> list[dict]:
                 spec.update(maps=files, options=data.get("data", {}).get("maps", {}))
                 if "color" in data:
                     spec["color"] = data["color"]
+                spec["surface"] = {k: v for k, v in data.get("data", {}).items() if k in resources.SURFACE}
             cells.append({"label": label, "material": spec})
             continue
         for role, path in files.items():

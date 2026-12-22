@@ -18,7 +18,16 @@ if TYPE_CHECKING:
 POLICY_ENV = "BLENDER_MCP_POLICY_FILE"
 NETWORK_ENV = "BLENDER_MCP_ALLOW_NETWORK"  # opts in to asset downloads when there is no policy file
 _HOST = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$")
-_LIST_SETTINGS = {"transports", "allowed_commands", "script_roots", "output_roots", "network_hosts", "allowed_licenses"}
+_LIST_SETTINGS = {
+    "transports",
+    "allowed_commands",
+    "script_roots",
+    "output_roots",
+    "network_hosts",
+    "allowed_licenses",
+    "engine_binaries",
+}
+ENGINES_ENV = "BLENDER_MCP_ENGINES"  # used without a policy file: paths separated like PATH
 
 
 def env_seconds(name: str, default: float) -> float:
@@ -51,12 +60,19 @@ class Policy:
     allowed_licenses: tuple[str, ...] = ("CC0-1.0",)
     max_download_bytes: int = 256 * 1024 * 1024
     download_timeout: float = 60
+    # Game engines the server may start to check an export. Off until a person names the programs.
+    engine_binaries: tuple[str, ...] = ()
 
     @classmethod
     def load(cls) -> Policy:
         filename = os.environ.get(POLICY_ENV)
         if not filename:
-            return cls(allow_network=os.environ.get(NETWORK_ENV, "").lower() in {"1", "true", "yes", "on"})
+            return cls(
+                allow_network=os.environ.get(NETWORK_ENV, "").lower() in {"1", "true", "yes", "on"},
+                engine_binaries=tuple(
+                    path for path in os.environ.get(ENGINES_ENV, "").split(os.pathsep) if os.path.isabs(path)
+                ),
+            )
         try:
             with open(filename, encoding="utf-8-sig") as file:
                 config = json.load(file)
@@ -76,6 +92,8 @@ class Policy:
                     value = [item.strip().lower() for item in value]
                     if any(not _HOST.match(item) or ".." in item for item in value):
                         raise ValueError("Policy setting network_hosts takes bare host names such as cdn.example.com")
+                if name == "engine_binaries" and any(not os.path.isabs(item) for item in value):
+                    raise ValueError("Policy setting engine_binaries requires absolute paths of programs")
                 if name.endswith("_roots"):
                     if any(
                         not os.path.isabs(root) or root.startswith("//") or not Path(root).drive and os.name == "nt"
@@ -133,6 +151,7 @@ class Policy:
                 "extra_hosts": list(self.network_hosts),
                 "licenses": list(self.allowed_licenses),
             },
+            "engines": [os.path.basename(path) for path in self.engine_binaries],
             "limits": {
                 name: getattr(self, name)
                 for name in (

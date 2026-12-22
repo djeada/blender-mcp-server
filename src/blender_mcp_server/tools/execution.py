@@ -3,7 +3,7 @@
 import json
 import logging
 import time
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server.fastmcp import Context
 from pydantic import Field
@@ -36,7 +36,7 @@ async def _python(
     *,
     background: bool,
     progress: bool = False,
-) -> str:
+) -> dict[str, Any]:
     began = time.monotonic()
     outcome: dict | None = None
     try:
@@ -70,7 +70,7 @@ async def _python(
                 job_id=outcome.get("job_id"),
             )
             await get_session(ctx).recorder.record(entry)
-    return json.dumps(outcome, indent=2)
+    return outcome
 
 
 @mcp.tool(
@@ -91,7 +91,7 @@ async def python_exec(
     blend_file: str | None = None,
     factory_startup: bool | None = None,
     max_memory_mb: int | None = None,
-) -> str:
+) -> dict[str, Any]:
     return await _python(
         ctx,
         code,
@@ -125,7 +125,7 @@ async def python_exec_async(
     factory_startup: bool | None = None,
     max_memory_mb: int | None = None,
     progress: bool = False,
-) -> str:
+) -> dict[str, Any]:
     return await _python(
         ctx,
         code,

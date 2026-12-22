@@ -71,13 +71,17 @@ PATH_KEYS = frozenset(
     {"filepath", "path", "output_path", "output_dir", "save_path", "save_directory", "orm", "script_path"}
 )
 # These recipes can write files beside the scene, which a reused result would not reproduce.
-UNCACHEABLE_RECIPES = frozenset({"bake-maps", "paint-mask"})
+UNCACHEABLE_RECIPES = frozenset({"bake-maps", "paint-mask", "texture-atlas"})
+# Runs a registered Geometry Nodes group.
+NODES_RECIPE = "node-generator"
 RESERVED_FILES = ("manifest.json", "scene.blend")
-STEP_TYPES = ("recipe", "command", "material", "export", "render", "save", "checkpoint")
+STEP_TYPES = ("recipe", "command", "material", "generate", "append", "export", "render", "save", "checkpoint")
 _STEP_KEYS = {
     "recipe": {"arguments", "expect"},
     "command": {"params", "expect"},
     "material": {"objects", "name", "expect"},
+    "generate": {"values", "materials", "expect"},
+    "append": {"objects", "weights", "expect"},
     "export": {"file"},
     "render": {"file", "params"},
     "save": {"file"},
@@ -358,13 +362,230 @@ def _check_expect(step_id: str, expect: dict) -> None:
             raise _invalid(f"Step '{step_id}': expect '{path}' takes a value or equals, min, max, in")
 
 
+def _set_path(target: dict, path: str, value: Any) -> None:
+    *parents, last = path.split(".")
+    for part in parents:
+        target = target.setdefault(part, {})
+    target[last] = value
+
+
+def _generator_parts(data: dict) -> tuple[dict[str, dict], dict[str, str]]:
+    """Parameter schemas without the pipeline's own key, and the argument each parameter sets."""
+    schemas_by_name = {
+        name: {key: value for key, value in spec.items() if key != "argument"}
+        for name, spec in data.get("parameters", {}).items()
+    }
+    targets = {name: str(spec.get("argument", name)) for name, spec in data.get("parameters", {}).items()}
+    return schemas_by_name, targets
+
+
+def _expand_generator(registry: Registry, context: _Context, step: dict, earlier: dict[str, dict]) -> dict:
+    """Turn a generator step into the reviewed recipe step it stands for, with its revision pinned."""
+    step_id = step["id"]
+    record = _load(registry, "generator", step["generate"])
+    data, source = record["data"], record["data"]["source"]
+    parameters, targets = _generator_parts(data)
+    supplied = _resolve(context, step.get("values", {}), earlier, step_id)
+    if _has(supplied, ("$step", "$resource", "$workdir")):
+        if not context.partial:
+            raise _invalid(f"Step '{step_id}': generator values must be known before the build starts")
+        supplied = {}
+    try:
+        values = _parameter_values({"parameters": parameters, "values": {}}, supplied, context.partial)
+    except protocol.InvalidArgumentsError as exc:
+        raise _invalid(f"Step '{step_id}', generator '{record['id']}': {exc}") from None
+
+    bound = step.get("materials", {})
+    declared = data.get("materials", {})
+    if unknown := sorted(set(bound) - set(declared)):
+        raise _invalid(f"Step '{step_id}': generator '{record['id']}' has no material slot '{unknown[0]}'")
+    if missing := sorted(name for name, spec in declared.items() if spec.get("required") and name not in bound):
+        raise _invalid(f"Step '{step_id}': generator '{record['id']}' needs a resource slot for '{missing[0]}'")
+    names = {}
+    for name, slot in bound.items():
+        if slot not in context.slots or slot == "__parameters__":
+            raise _invalid(f"Step '{step_id}' uses the undeclared resource slot '{slot}'")
+        pinned = context.resolved.get(slot)
+        if pinned is None and not context.partial:
+            raise _invalid(f"Step '{step_id}' needs resource slot '{slot}', which nothing fills")
+        if pinned is not None and pinned["kind"] not in ("material", "texture"):
+            raise _invalid(f"Step '{step_id}': a {pinned['kind']} resource cannot be used as a material")
+        names[name] = pinned["id"] if pinned else slot
+
+    arguments: dict[str, Any]
+    if source["type"] == "recipe":
+        recipe_id = source["recipe"]
+        arguments = _copy(source.get("arguments", {}))
+        for name, value in values.items():
+            _set_path(arguments, targets[name], value)
+    else:
+        recipe_id = NODES_RECIPE
+        slot = f"generator_{step_id}"[:48]
+        context.slots[slot] = {"kind": "nodes"}
+        context.resolved[slot] = _pin(registry, slot, source["resource"], {"kind": "nodes"})
+        arguments = {
+            "operation": "instantiate",
+            "path": {"$resource": slot},
+            "group": source["group"],
+            "name": source.get("name", source["group"]),
+            "values": {targets[name]: value for name, value in values.items() if name != data.get("seed")},
+        }
+        if data.get("seed") in values:
+            arguments["seed"] = values[data["seed"]]
+    if names:
+        arguments["materials"] = names
+    expanded = {"id": step_id, "needs": step["needs"], "recipe": recipe_id, "arguments": arguments}
+    if "expect" in step:
+        expanded["expect"] = step["expect"]
+    expanded["__generator__"] = {
+        "generator": {"id": record["id"], "version": record["version"], "sha256": record["sha256"], "values": values},
+        **({"materials": dict(bound)} if bound else {}),
+        # Those it must put on something; the others may go unused, as a sword has no crystal.
+        "mandatory": sorted({slot for name, slot in bound.items() if declared[name].get("required")}),
+    }
+    return expanded
+
+
+def _copy(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: _copy(item) for key, item in value.items()}
+    return [_copy(item) for item in value] if isinstance(value, list) else value
+
+
+def compile_generator(registry: Registry, generator_id: str, data: dict) -> None:
+    """Check a generator before it is stored: its source exists and takes every parameter it offers."""
+    source = data["source"]
+    parameters, targets = _generator_parts(data)
+    values = _parameter_values({"parameters": parameters, "values": {}}, {}, True)
+    if missing := sorted(set(parameters) - set(values)):
+        raise _invalid(f"Generator parameter '{missing[0]}' needs a 'default'")
+    if data.get("seed") and data["seed"] not in parameters:
+        raise _invalid(f"'seed' names the unknown parameter '{data['seed']}'")
+    if source["type"] == "nodes":
+        pinned = _pin(registry, "source", source["resource"], {"kind": "nodes"})
+        if source["group"] not in pinned.get("names", []):
+            raise _invalid(f"Resource '{pinned['id']}' does not list the node group '{source['group']}'")
+        return
+    try:
+        recipe = get_recipe(source["recipe"])
+    except protocol.BridgeError:
+        raise _invalid(f"Generator '{generator_id}' names the unknown recipe '{source['recipe'][:60]}'") from None
+    properties = recipe.input_schema.get("properties", {})
+    offered = {*(target.split(".")[0] for target in targets.values()), *source.get("arguments", {})}
+    if data.get("materials"):
+        offered.add("materials")
+    if unknown := sorted(offered - set(properties)):
+        raise _invalid(f"Recipe {recipe.id} has no argument '{unknown[0]}'")
+    arguments = _copy(source.get("arguments", {}))
+    if _has(arguments, ("$param", "$setting", "$resource", "$workdir", "$step")):
+        raise _invalid("Generator arguments are plain values; bind resources in the template instead")
+    for name, value in values.items():
+        _set_path(arguments, targets[name], value)
+    if data.get("materials"):
+        arguments["materials"] = dict.fromkeys(data["materials"], "Material")
+    try:
+        recipe.arguments(arguments)
+    except protocol.BridgeError as exc:
+        raise _invalid(f"Generator '{generator_id}' does not run with its defaults: {exc}") from None
+
+
+def _workdirs(value: Any) -> set[str]:
+    """The folders and files a step writes for itself."""
+    if isinstance(value, dict):
+        if isinstance(value.get("$workdir"), str):
+            return {value["$workdir"]}
+        value = list(value.values())
+    return set().union(*map(_workdirs, value)) if isinstance(value, list) else set()
+
+
+def ancestors(plan: dict, step_ids: list[str]) -> set[str]:
+    """The steps those depend on through `needs`, themselves included."""
+    needs = {step["id"]: step["needs"] for step in plan["steps"]}
+    found: set[str] = set()
+    queue = list(step_ids)
+    while queue:
+        if (step_id := queue.pop()) not in found:
+            found.add(step_id)
+            queue += needs[step_id]
+    return found
+
+
+def used_slots(step: dict) -> set[str]:
+    """The resource slots one compiled step reads."""
+    found: set[str] = {step["slot"]} if "slot" in step else set()
+    found |= set(step.get("materials", {}).values())
+
+    def walk(value: Any) -> None:
+        if isinstance(value, dict):
+            if "$resource" in value:
+                found.add(value["$resource"])
+            for item in value.values():
+                walk(item)
+        elif isinstance(value, list):
+            for item in value:
+                walk(item)
+
+    walk(step)
+    return found
+
+
+def fingerprint(plan: dict, step_id: str) -> str:
+    """Everything one step's files depend on: its declared ancestors, their pinned inputs and the versions used.
+
+    A step outside this closure can change without making these files stale.
+    """
+    wanted = ancestors(plan, [step_id])
+    parts = []
+    for step in plan["steps"]:
+        if step["id"] not in wanted:
+            continue
+        slots = {
+            slot: {key: plan["resources"][slot].get(key) for key in ("id", "hashes", "datablock", "color", "data")}
+            for slot in sorted(used_slots(step))
+            if slot in plan["resources"]
+        }
+        parts.append([step, slots, plan["recipes"].get(step.get("recipe", ""))])
+    return digest([parts, plan["server_version"]])
+
+
+def restrict(plan: dict, step_ids: list[str]) -> dict:
+    """The part of a plan that builds only the given steps' files, as a plan of its own."""
+    wanted = ancestors(plan, step_ids)
+    steps = [step for step in plan["steps"] if step["id"] in wanted]
+    used = {step.get("recipe") for step in steps}
+    slots = set().union(*map(used_slots, steps))
+    prompts = {step.get("prompt") for step in steps}
+    slots |= {slot for name in prompts if name for slot in plan["prompts"][name]["references"]}
+    part = {
+        **plan,
+        "steps": steps,
+        "outputs": {name: item for name, item in plan["outputs"].items() if item["step"] in wanted},
+        "recipes": {name: item for name, item in plan["recipes"].items() if name in used},
+        "resources": {slot: item for slot, item in plan["resources"].items() if slot in slots},
+        "prompts": {name: item for name, item in plan["prompts"].items() if name in prompts},
+        "partial_of": plan["hash"],
+    }
+    part["hash"] = _plan_hash(part)
+    return part
+
+
+def _plan_hash(plan: dict) -> str:
+    return digest(
+        {
+            key: value
+            for key, value in plan.items()
+            if key not in ("dependencies", "override_reason", "overrides", "hash")
+        }
+    )
+
+
 def _compile_step(context: _Context, step: dict, earlier: dict[str, dict], prompts: dict, recipes: dict) -> dict:
     step_id = step["id"]
     present = [key for key in STEP_TYPES if key in step]
     if len(present) != 1:
         raise _invalid(f"Step '{step_id}' must be exactly one of: {', '.join(STEP_TYPES)}")
     kind = present[0]
-    if extra := sorted(set(step) - {"id", "needs", kind} - _STEP_KEYS[kind]):
+    if extra := sorted(set(step) - {"id", "needs", kind, "__generator__"} - _STEP_KEYS[kind]):
         raise _invalid(f"Step '{step_id}': a {kind} step does not take '{extra[0]}'")
     result: dict[str, Any] = {"id": step_id, "type": kind, "needs": step["needs"]}
     if "expect" in step:
@@ -392,6 +613,7 @@ def _compile_step(context: _Context, step: dict, earlier: dict[str, dict], promp
             "sha256": hashlib.sha256(recipe.source().encode()).hexdigest(),
         }
         result.update(recipe=recipe.id, arguments=arguments, cacheable=recipe.id not in UNCACHEABLE_RECIPES)
+        result.update(step.get("__generator__", {}))
     elif kind == "command":
         command = step["command"]
         if command not in COMMANDS:
@@ -423,6 +645,23 @@ def _compile_step(context: _Context, step: dict, earlier: dict[str, dict], promp
             slot=slot,
             objects=_resolve(context, step["objects"], earlier, step_id),
             name=_resolve(context, step.get("name"), earlier, step_id),
+            cacheable=True,
+        )
+    elif kind == "append":
+        slot = step["append"]
+        if slot not in context.slots or slot == "__parameters__":
+            raise _invalid(f"Step '{step_id}' appends the undeclared resource slot '{slot}'")
+        pinned = context.resolved.get(slot)
+        if not context.partial and pinned is None:
+            raise _invalid(f"Step '{step_id}' needs resource slot '{slot}', which nothing fills")
+        if pinned is not None and pinned["kind"] not in ("mesh", "skeleton"):
+            raise _invalid(f"Step '{step_id}': only mesh and skeleton resources are appended, not a {pinned['kind']}")
+        if pinned is not None and pinned["kind"] != "skeleton" and "objects" in step:
+            raise _invalid(f"Step '{step_id}': 'objects' are bound to a skeleton; '{pinned['id']}' is a mesh")
+        result.update(
+            slot=slot,
+            objects=_resolve(context, step.get("objects", []), earlier, step_id),
+            weights=step.get("weights", "auto"),
             cacheable=True,
         )
     elif kind in ("export", "render", "save"):
@@ -553,12 +792,45 @@ def _apply_template_layers(chain: list[dict], merge: _Merge) -> dict[str, dict]:
     return slots
 
 
+def template_parameters(registry: Registry, ref: str) -> dict[str, dict]:
+    """The parameter schemas of a template, with everything it extends."""
+    parameters: dict[str, dict] = _merge_templates(_chain(registry, "template", ref))["parameters"]
+    return parameters
+
+
+def merged_template(registry: Registry, ref: str) -> dict[str, Any]:
+    """A template with everything it extends: values, resource slots, outputs and locks, for showing to a person."""
+    chain = _chain(registry, "template", ref)
+    merged = _merge_templates(chain)
+    for record in chain:
+        for slot, spec in record["data"].get("resources", {}).items():
+            merged["resources"][slot] = {**merged["resources"].get(slot, {}), **spec}
+    merged["locked"] = [path for record in chain for path in record["data"].get("locked", [])]
+    return merged
+
+
 def compile_profile(registry: Registry, profile_id: str, data: dict) -> None:
     """Check that a profile merges with what it extends and names existing resources."""
     merge = _Merge()
     _resolved_profile(_chain(registry, "profile", None, (profile_id, data)), merge)
     for slot, selector in data.get("resources", {}).items():
         _pin(registry, slot, selector, {})
+
+
+def _output(name: str, output: dict, files: dict[str, str], folders: dict[str, str]) -> dict:
+    """Which step writes an output: a delivery step's file, or a file in a recipe step's working folder."""
+    file = output["file"]
+    step = files.get(file) or folders.get(file) or folders.get(file.split("/")[0])
+    if step is None:
+        raise _invalid(f"Output '{name}' expects '{file}', which no step writes")
+    if "variant" in output and "role" not in output:
+        raise _invalid(f"Output '{name}' has a 'variant' but no 'role'")
+    return {
+        "file": file,
+        "step": step,
+        "required": output.get("required", True),
+        **({"role": output["role"], "variant": output.get("variant", "default")} if "role" in output else {}),
+    }
 
 
 def compile_plan(
@@ -642,8 +914,18 @@ def compile_plan(
     earlier: dict[str, dict] = {}
     recipes: dict[str, dict] = {}
     files: dict[str, str] = {}
+    folders: dict[str, str] = {}
+    generators: dict[tuple[str, int], dict] = {}
     for step in _order(merged["steps"]):
+        if "generate" in step:
+            if extra := sorted(set(step) - {"id", "needs", "generate"} - _STEP_KEYS["generate"]):
+                raise _invalid(f"Step '{step['id']}': a generate step does not take '{extra[0]}'")
+            step = _expand_generator(registry, context, step, earlier)
+            made = step["__generator__"]["generator"]
+            generators[made["id"], made["version"]] = made
         compiled = _compile_step(context, step, earlier, prompts, recipes)
+        for folder in _workdirs(compiled.get("arguments", {})):
+            folders.setdefault(folder, step["id"])
         if "file" in compiled:
             if compiled["file"] in files:
                 raise _invalid(f"Steps '{files[compiled['file']]}' and '{step['id']}' write the same file")
@@ -654,13 +936,10 @@ def compile_plan(
         raise _invalid(f"Prompt '{unused[0]}' has no checkpoint step, so it would never be reviewed")
     outputs = {}
     for name, output in merged["outputs"].items():
-        if output["file"] not in files:
-            raise _invalid(f"Output '{name}' expects '{output['file']}', which no step writes")
-        outputs[name] = {
-            "file": output["file"],
-            "step": files[output["file"]],
-            "required": output.get("required", True),
-        }
+        outputs[name] = _output(name, output, files, folders)
+    roles = [(item["role"], item["variant"]) for item in outputs.values() if "role" in item]
+    if len(set(roles)) != len(roles):
+        raise _invalid("Two outputs have the same role; give each its own 'variant'")
 
     dependencies = [
         {"kind": record["kind"], "id": record["id"], "version": record["version"]}
@@ -671,6 +950,7 @@ def compile_plan(
         {"kind": "resource", "id": item["id"], "version": item["version"]}
         for item in {item["id"]: item for item in pinned.values()}.values()
     ]
+    dependencies += [{"kind": "generator", "id": name, "version": version} for name, version in generators]
     plan: dict[str, Any] = {
         "template": split_ref(spec["template"])[0] if not partial else templates[-1]["id"],
         "profile": split_ref(profile_ref)[0] if profile_ref else None,
@@ -686,9 +966,7 @@ def compile_plan(
         "server_version": package_version("blender-mcp-server"),
         "dependencies": dependencies,
     }
-    plan["hash"] = digest(
-        {key: value for key, value in plan.items() if key not in ("dependencies", "override_reason", "overrides")}
-    )
+    plan["hash"] = _plan_hash(plan)
     return plan
 
 

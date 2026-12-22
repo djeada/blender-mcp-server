@@ -60,7 +60,7 @@ async def test_executor_uses_json_result_file_and_disables_autoexec(headless_pol
 async def test_headless_status_and_cancel_lifecycle(headless_policy):
     ctx = _context(headless_policy)
     with patch.object(HeadlessBlenderExecutor, "execute", new=AsyncMock(return_value={"result": "ok"})):
-        job_id = json.loads(await python_exec_async(ctx, code="pass", transport="headless"))["job_id"]
+        job_id = (await python_exec_async(ctx, code="pass", transport="headless"))["job_id"]
         await get_session(ctx).headless_jobs.wait(job_id)
     assert json.loads(await job_status(ctx, job_id))["status"] == "succeeded"
     await get_session(ctx).headless_jobs.close()
@@ -522,7 +522,7 @@ async def test_two_sessions_cannot_see_or_cancel_each_others_jobs(headless_polic
 
     a, b = _context(headless_policy), _context(headless_policy)
     with patch.object(HeadlessBlenderExecutor, "execute", new=AsyncMock(return_value={"result": "private"})):
-        job_id = json.loads(await python_exec_async(a, code="pass", transport="headless"))["job_id"]
+        job_id = (await python_exec_async(a, code="pass", transport="headless"))["job_id"]
         await get_session(a).headless_jobs.wait(job_id)
     assert json.loads(await job_status(a, job_id))["result"] == "private"
     assert json.loads(await job_list(b))["jobs"] == []
@@ -589,7 +589,7 @@ async def test_headless_script_progress_and_memory_cap_are_forwarded(headless_po
         patch.object(HeadlessBlenderExecutor, "execute", new=execute),
     ):
         reply = await python_exec_async(ctx, code="pass", transport="headless", progress=True, max_memory_mb=1024)
-        job_id = json.loads(reply)["job_id"]
+        job_id = reply["job_id"]
         await get_session(ctx).headless_jobs.wait(job_id)
     assert execute.await_args.kwargs["max_memory_mb"] == 1024
     assert json.loads(await job_status(ctx, job_id))["progress"]["count"] == 2

@@ -500,12 +500,55 @@ def _documented_calls():
 
 def test_documented_examples_build_clean_meshes(call):
     calls = _documented_calls()
-    assert len(calls) == 7
+    assert len(calls) == 8
     _python(call, "for obj in list(bpy.data.objects):\n    bpy.data.objects.remove(obj)")
     for recipe, arguments in calls:
         result = _run(call, recipe, **arguments)
         assert not result.get("warnings") or recipe == "bevel-edges", (recipe, result["warnings"])
         _clean(call, result["name"], source="evaluated")
+
+
+_WEAPONS = {
+    "sword": ["straight", "leaf", "flame"],
+    "sabre": ["curved"],
+    "dagger": ["straight", "leaf", "flame"],
+    "axe": ["single", "double", "bearded"],
+    "mace": ["flanged", "spiked"],
+    "spear": ["leaf", "straight"],
+    "staff": ["crystal", "crescent"],
+    "shield": ["round", "heater", "kite", "tower"],
+}
+
+
+def test_every_weapon_style_is_a_closed_mesh_held_at_its_origin(call):
+    for kind, styles in _WEAPONS.items():
+        for style in styles:
+            made = _run(call, "game-weapon", kind=kind, style=style, name=f"Arm_{kind}_{style}")
+            _clean(call, made["name"])
+            low = _run(
+                call, "game-weapon", kind=kind, style=style, name=made["name"], detail="low", on_exists="replace"
+            )
+            assert low["name"] == made["name"] and low["triangles"] <= made["triangles"], (kind, style)
+            if kind != "shield":
+                assert 0 < made["tip"][2] <= made["reach"] + 1e-3, (kind, style, made["tip"])
+
+
+def test_weapons_share_named_materials_and_refusals_change_nothing(call):
+    _python(call, "bpy.data.materials.new('Guild Steel')")
+    for name in ("SharedA", "SharedB"):
+        made = _run(call, "game-weapon", kind="sword", name=name, materials={"blade": "Guild Steel"})
+        assert made["materials"]["blade"] == "Guild Steel"
+    _python(call, "bpy.data.objects['SharedA'].data.vertices[0].co.x += 0.1")
+    before = _python(call, _STATE)
+    for arguments in (
+        {"kind": "axe", "style": "kite"},
+        {"kind": "sword", "materials": {"blade": "No Such Steel"}},
+        {"kind": "sword", "name": "SharedB"},
+        {"kind": "sword", "name": "SharedA", "on_exists": "replace"},
+    ):
+        with pytest.raises(protocol.BridgeError):
+            _run(call, "game-weapon", **arguments)
+        assert _python(call, _STATE) == before, arguments
 
 
 _ICO = """
@@ -591,7 +634,9 @@ def test_shrinkwrap_fit_keeps_the_template_and_reports_deviation(call):
 
 
 def test_every_modeling_recipe_has_a_test():
-    text = Path(__file__).read_text(encoding="utf-8")
+    # The bridge test runs every recipe once, which is not a test of what it builds.
+    files = [p for p in Path(__file__).parent.glob("test_*.py") if p.name != "test_blender_bridge.py"]
+    text = "\n".join(path.read_text(encoding="utf-8") for path in files)
     for recipe in catalog().values():
         if recipe.category == "modeling":
             assert f'"{recipe.id}"' in text, recipe.id
