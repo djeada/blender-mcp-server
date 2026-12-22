@@ -73,7 +73,7 @@ def along(co, marks, start, end):
     return (co - a) @ (b - a) / float((b - a) @ (b - a)), (b - a)
 
 
-def cuts_for(garment, co, marks, owner, names):
+def cuts_for(garment, co, marks, owner, names, neck_radius):
     """Return (covered vertices, [(signed distance to a hem in meters, direction to slide along)])."""
     index = {name: i for i, name in enumerate(names)}
 
@@ -101,10 +101,16 @@ def cuts_for(garment, co, marks, owner, names):
     arms, forearms = owned("upper_arm.L", "upper_arm.R"), owned("forearm.L", "forearm.R")
     shins, feet = owned("shin.L", "shin.R"), owned("foot.L", "foot.R", "toe.L", "toe.R")
     if garment in ("tshirt", "long_sleeve"):
+        # The collar rises away from the neck, over whatever muscle the shoulders have. The throat follows the
+        # head more than the neck, but the collar goes round it too.
+        away = np.hypot(co[:, 0] - marks["neck"][0], co[:, 1] - marks["neck"][1]) / neck_radius
+        base = z["neck"] + 0.2 * (z["neck_top"] - z["neck"])
+        torso |= owned("head") & (away < 3.0) & (co[:, 2] < base)
         covered = torso | thighs | arms
+        collar = base + 0.7 * neck_radius * np.maximum(away - 1.5, 0.0)
         hems = [
             level(z["hip.L"] - 0.035 * (z["hip.L"] - z["knee.L"]), True, torso | thighs),
-            level(z["neck"] + 0.2 * (z["neck_top"] - z["neck"]), False, torso),
+            level(collar, False, torso),
         ]
         if garment == "tshirt":
             hems += limb("upper_arm", "shoulder", "elbow", high=0.5)
@@ -199,7 +205,9 @@ def clothing(params):
     names = list(bones.values())
     co, normals, weights = body_arrays(mesh, bones)
     owner = np.argmax(weights, axis=1)
-    covered, hems = cuts_for(garment, co, marks, owner, names)
+    radii = figure.get("humanoid_radii")
+    neck_radius = float(radii["neck"]) if radii is not None and "neck" in radii else 0.06
+    covered, hems = cuts_for(garment, co, marks, owner, names, neck_radius)
     corners = np.empty(len(mesh.loops), dtype=np.int32)
     mesh.loops.foreach_get("vertex_index", corners)
     starts = np.empty(len(mesh.polygons), dtype=np.int32)
@@ -240,6 +248,9 @@ def clothing(params):
         nearest = np.where(mine, distance[kept], nearest)
         points[mine] += np.array(slide) * distance[kept][mine, None]
         across[mine] = slide
+    if garment in ("tshirt", "long_sleeve"):  # an even collar where it crosses the shoulders at a low angle
+        rim = edge_faces == 1
+        points = laplacian(points, a[rim], b[rim], 0.5, 6, ~on_hem)
     skin = points.copy()
     lift = out * gap
     lift -= across * np.einsum("ij,ij->i", lift, across)[:, None]  # a hem vertex moves out along its hem only

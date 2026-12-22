@@ -1,9 +1,11 @@
-"""Persistent asset projects: definitions, resources and durable build runs."""
+"""Persistent asset projects: definitions, resources, durable build runs and the assets they make.
+
+The work itself is in `blender_mcp_server.pipeline.api`, which the Blender panel's service shares.
+"""
 
 import asyncio
 import json
 import time
-from collections.abc import Callable
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -12,39 +14,28 @@ from pydantic import Field
 
 from blender_mcp_server import acquire
 from blender_mcp_server.app import get_connection, headless_executor, mcp
-from blender_mcp_server.headless import PIPELINE_STEP
-from blender_mcp_server.pipeline import compiler, library, resources
-from blender_mcp_server.pipeline.runner import MANAGER, MAX_BATCH, reproducibility
-from blender_mcp_server.pipeline.store import KINDS, Registry
+from blender_mcp_server.pipeline import api, library, resources, search
+from blender_mcp_server.pipeline.api import require as _require
+from blender_mcp_server.pipeline.runner import MANAGER, MAX_BATCH
+from blender_mcp_server.pipeline.store import Registry
 from blender_mcp_server.shared import protocol
 
-Kind = Literal["profile", "resource", "template", "asset"]
+Kind = Literal["profile", "resource", "template", "asset", "generator"]
 MAX_PAGE = 100
 MAX_IMPORT_BYTES = 16 * 1024 * 1024
 Limit = Annotated[int, Field(ge=1, le=MAX_PAGE)]
 Offset = Annotated[int, Field(ge=0)]
-Authorize = Callable[[str], str]
 
 
-def _open(ctx: Context, project: str, command: str, *, create: str | None = None) -> tuple[Registry, Authorize]:
-    """Check permission and the project path, then open its registry."""
-    configured = get_connection(ctx).policy
-    configured.require_command(command)
-    if not Path(project).is_absolute():
-        raise protocol.InvalidArgumentsError("'project' must be the absolute path of the project directory")
-    authorize = resources.authorizer(configured)
-    root = authorize(project)
-    registry = Registry.create(root, create or None) if create is not None else Registry(root)
-    return registry, authorize
+def _host(ctx: Context) -> api.Host:
+    return api.Host(get_connection(ctx).policy, lambda command: headless_executor(ctx, command), _require_groups)
 
 
-def _require(value: Any, name: str, action: str) -> Any:
-    if value is None:
-        raise protocol.InvalidArgumentsError(f"Action '{action}' needs '{name}'")
-    return value
+def _open(ctx: Context, project: str, command: str, *, create: str | None = None) -> tuple[Registry, "api.Authorize"]:
+    return api.open_project(_host(ctx), project, command, create=create)
 
 
-def _project_file(registry: Registry, authorize: Authorize, raw: str) -> Path:
+def _project_file(registry: Registry, authorize: "api.Authorize", raw: str) -> Path:
     """A relative path stays inside the project; an absolute one must be allowed by policy."""
     return Path(authorize(raw)) if Path(raw).is_absolute() else registry.path(raw)
 
@@ -101,9 +92,11 @@ async def pipeline_project(
     name="blender_pipeline_library",
     description=(
         "Versioned definitions of an asset project: resources (textures, materials, meshes), art-direction "
-        "profiles, templates and assets. 'examples' shows runnable definitions and, with 'kind', the JSON schema. "
-        "'data' is the whole definition; 'version' reads one, or guards 'update'. 'find' searches licensed HDRI, PBR "
-        "and model providers; 'acquire' downloads one into a resource when policy allows the network."
+        "profiles, generators, templates and assets. 'examples' shows runnable definitions and, with 'kind', the JSON "
+        "schema. 'data' is the whole definition; 'version' reads one, or guards 'update'. 'search' finds what exists "
+        "by 'query' and filters in 'data' (material, uses, accepts_clip, status, max_triangles...). 'find' searches "
+        "licensed HDRI, PBR and model providers; 'acquire' downloads one into a resource when policy allows the "
+        "network."
     ),
 )
 async def pipeline_library(
@@ -111,6 +104,7 @@ async def pipeline_library(
     project: str,
     action: Literal[
         "list",
+        "search",
         "get",
         "create",
         "update",
@@ -137,32 +131,21 @@ async def pipeline_library(
     if action == "examples":
         get_connection(ctx).policy.require_command("pipeline.read")
         return library.example(id, kind)
-    reading = action in ("list", "get", "verify", "impact", "find")
+    reading = action in ("list", "search", "get", "verify", "impact", "find")
     registry, authorize = _open(ctx, project, "pipeline.read" if reading else "pipeline.write")
     if action in ("find", "acquire"):
         return await _acquire(ctx, registry, authorize, action, id, data, query, limit)
+    if action == "search":
+        filters = {**(data or {}), **({"kinds": [kind]} if kind else {}), **({"tags": tags} if tags else {})}
+        return await search.search(registry, query, filters, limit, offset)
     if action == "verify":
         return resources.verify(registry, [id] if id else None)
     if action == "impact":
         return resources.impact(registry, _require(id, "id", action))
     if action == "contact_sheet":
-        return await _contact_sheet(ctx, registry, id, tags)
-    if kind not in KINDS:
-        raise protocol.InvalidArgumentsError(f"Action '{action}' needs 'kind': {', '.join(KINDS)}")
-    if action == "list":
-        return registry.search(kind, query=query, tag=tags[0] if tags else None, limit=limit, offset=offset)
-    entity_id = _require(id, "id", action)
-    if action == "get":
-        return registry.get(kind, entity_id, version)
-    if action == "create":
-        return library.create(registry, kind, entity_id, _require(data, "data", action), tags, authorize)
-    if action == "update":
-        return library.update(registry, kind, entity_id, data, tags, version, authorize)
-    if action == "fork":
-        return library.fork(registry, kind, entity_id, data, version)
-    if action == "delete":
-        return library.delete(registry, kind, entity_id)
-    return registry.archive(kind, entity_id, archived=action == "archive")
+        ids = [id] if id else registry.tagged("resource", tags) if tags else registry.ids("resource")
+        return await api.contact_sheet(_host(ctx), registry, library.sheet_cells(registry, ids))
+    return api.define(registry, authorize, action, kind, id, data, tags, version, query, limit, offset)
 
 
 _FIND_KEYS = ("provider", "asset_type", "manifest")
@@ -172,7 +155,7 @@ _ACQUIRE_KEYS = ("provider", "asset", "resolution", "format", "accept_license", 
 async def _acquire(
     ctx: Context,
     registry: Registry,
-    authorize: Authorize,
+    authorize: "api.Authorize",
     action: str,
     resource_id: str | None,
     data: dict[str, Any] | None,
@@ -214,57 +197,13 @@ async def _acquire(
     )
 
 
-async def _contact_sheet(
-    ctx: Context, registry: Registry, resource_id: str | None, tags: list[str] | None
-) -> dict[str, Any]:
-    executor = await headless_executor(ctx, "pipeline.run")
-    if resource_id:
-        ids = [resource_id]
-    else:
-        ids = registry.tagged("resource", tags) if tags else registry.ids("resource")
-    cells = library.sheet_cells(registry, ids)
-    if not cells:
-        raise protocol.InvalidArgumentsError("No resource there has an image or a material to show")
-    output = registry.path(f"reviews/sheet-{time.strftime('%Y%m%d-%H%M%S')}.png")
-    output.parent.mkdir(exist_ok=True)
-    outcome = await executor.execute_command(
-        PIPELINE_STEP,
-        {"operations": [{"contact_sheet": {"cells": cells, "output": str(output)}}], "start_empty": True},
-        factory_startup=True,
-    )
-    sheet: dict[str, Any] = outcome["results"][0]
-    if len(cells) > len(sheet["legend"]):
-        sheet["omitted"] = len(cells) - len(sheet["legend"])
-    return sheet
-
-
-def _plan_summary(plan: dict) -> dict[str, Any]:
-    return {
-        "plan_hash": plan["hash"],
-        "template": plan["template"],
-        "profile": plan["profile"],
-        "parameters": plan["parameters"],
-        "resources": {slot: f"{item['id']}@{item['version']}" for slot, item in plan["resources"].items()},
-        "overrides": plan["overrides"],
-        "steps": [
-            {
-                "id": step["id"],
-                "type": step["type"],
-                **{key: step[key] for key in ("recipe", "command", "slot", "file", "prompt") if key in step},
-            }
-            for step in plan["steps"]
-        ],
-        "outputs": {name: item["file"] for name, item in plan["outputs"].items()},
-        "reproducibility": reproducibility(plan),
-    }
-
-
 @mcp.tool(
     name="blender_pipeline_run",
     description=(
         "Build assets from their templates in headless Blender. 'plan' is a dry run; 'start' takes 'asset' or "
         "'assets' and returns at once, so poll 'status'. 'approve' answers a waiting checkpoint with 'data' "
-        "{approved, reviewer, kind, notes}. 'stale' and 'rebuild' follow changed inputs."
+        "{approved, reviewer, kind, notes}. 'stale' and 'rebuild' follow changed inputs; 'data' {representations} "
+        "starts only those."
     ),
 )
 async def pipeline_run(
@@ -283,15 +222,9 @@ async def pipeline_run(
 ) -> dict[str, Any]:
     reading = action in ("plan", "status", "list", "events", "stale")
     registry, authorize = _open(ctx, project, "pipeline.read" if reading else "pipeline.run")
+    host = _host(ctx)
     if action == "plan":
-        plan, version = compiler.compile_asset(registry, _require(asset, "asset", action))
-        summary = {"asset": asset, "asset_version": version, **_plan_summary(plan)}
-        try:
-            MANAGER.authorize_plan(registry, plan, await headless_executor(ctx, "pipeline.run"))
-            summary["allowed"] = True
-        except (PermissionError, protocol.BridgeError) as exc:
-            summary.update(allowed=False, reason=str(exc))
-        return summary
+        return await api.dry_run(host, registry, _require(asset, "asset", action))
     if action == "status":
         return MANAGER.status(registry, _require(run, "run", action), step)
     if action == "list":
@@ -303,7 +236,7 @@ async def pipeline_run(
         await MANAGER.cancel(registry, run_id)
         return MANAGER.status(registry, run_id)
     if action == "stale":
-        return await _stale(ctx, registry, asset, limit, offset)
+        return await api.stale(host, registry, asset, limit, offset)
 
     executor = await headless_executor(ctx, "pipeline.run")
     if action in ("approve", "resume"):
@@ -315,24 +248,59 @@ async def pipeline_run(
             MANAGER.resume(registry, run_id, executor)
         return MANAGER.status(registry, run_id)
     if action == "rebuild":
-        wanted = assets or ([asset] if asset else registry.ids("asset"))
-        blender = await MANAGER.blender_version(executor)
-        reports = [MANAGER.staleness(registry, item, blender) for item in wanted]
-        building = [item["asset"] for item in reports if MANAGER.open_run(registry, item["asset"])]
-        outdated = [
-            item["asset"] for item in reports if item["state"] in ("stale", "damaged") and item["asset"] not in building
-        ]
-        blocked = [item for item in reports if item["state"] == "blocked"]
-        result = _start(registry, outdated[:MAX_BATCH], executor) if outdated else {"runs": []}
-        if len(outdated) > MAX_BATCH:
-            result["remaining"] = len(outdated) - MAX_BATCH
-        if building:
-            result["already_building"] = building[:10]
-        if blocked:
-            result["blocked"] = blocked[:10]
-        return result
+        return await api.rebuild(host, registry, assets or ([asset] if asset else api.own_assets(registry)), executor)
     wanted = assets or [_require(asset, "asset", action)]
-    return _start(registry, wanted, executor)
+    keys = (data or {}).get("representations")
+    return api.start(host, registry, wanted, executor, dict.fromkeys(wanted, keys) if keys else None)
+
+
+@mcp.tool(
+    name="blender_pipeline_asset",
+    description=(
+        "What a built asset is and was. Files by role ('representations', 'represent'); saved revisions ('snapshot', "
+        "'history', 'diff', 'branch', 'restore'); named parts ('regions'); reviews with findings and bounded fixes "
+        "('review_start', 'review_update', 'review_correct', 'review_check'); variants ('explore', 'variant_sheet', "
+        "'judge', 'promote'); a profile inferred from assets ('style'); 'measure'; a game engine import "
+        "('engine_check'); disk use ('usage', 'prune'). A wrong 'data' key is answered with the valid ones."
+    ),
+)
+async def pipeline_asset(
+    ctx: Context,
+    project: str,
+    action: Literal[
+        "representations",
+        "represent",
+        "snapshot",
+        "history",
+        "diff",
+        "branch",
+        "restore",
+        "regions",
+        "measure",
+        "style",
+        "review_start",
+        "review",
+        "review_update",
+        "review_correct",
+        "review_check",
+        "explore",
+        "variants",
+        "variant_sheet",
+        "judge",
+        "promote",
+        "engine_check",
+        "evidence",
+        "usage",
+        "prune",
+    ] = "representations",
+    asset: str | None = None,
+    record: str | None = None,
+    data: dict[str, Any] | None = None,
+    limit: Limit = 20,
+    offset: Offset = 0,
+) -> dict[str, Any]:
+    registry, authorize = _open(ctx, project, api.command_for(action))
+    return await api.asset_action(_host(ctx), registry, authorize, action, asset, record, data, limit, offset)
 
 
 def _require_groups(plan: dict) -> None:
@@ -342,34 +310,3 @@ def _require_groups(plan: dict) -> None:
             mcp.exposure.require_allowed_group("recipes", f"Pipeline step {step['id']}")
         elif step["type"] == "command":
             mcp.exposure.require_command_group(step["command"], f"Pipeline step {step['id']}")
-
-
-def _start(registry: Registry, wanted: list[str], executor) -> dict[str, Any]:
-    # Every asset must compile and be permitted before any run exists.
-    plans = []
-    for asset_id in dict.fromkeys(wanted):
-        plan, version = compiler.compile_asset(registry, asset_id)
-        _require_groups(plan)
-        MANAGER.authorize_plan(registry, plan, executor)
-        plans.append((asset_id, plan, version))
-    started = []
-    for asset_id, plan, version in plans:
-        run_id = MANAGER.create(registry, asset_id, plan, version)
-        MANAGER.launch(registry, run_id, executor)
-        started.append({"asset": asset_id, "run": run_id, "steps": len(plan["steps"])})
-    return {"runs": started}
-
-
-async def _stale(ctx: Context, registry: Registry, asset: str | None, limit: int, offset: int) -> dict[str, Any]:
-    try:
-        blender = await MANAGER.blender_version(await headless_executor(ctx, "pipeline.run"))
-    except (PermissionError, protocol.BridgeError):
-        blender = None  # definitions and files can still be compared
-    ids = [asset] if asset else registry.ids("asset")
-    page = ids[offset : offset + limit]
-    return {
-        "assets": [MANAGER.staleness(registry, item, blender) for item in page],
-        "blender_version_compared": blender is not None,
-        "total": len(ids),
-        "next_offset": offset + len(page) if offset + len(page) < len(ids) else None,
-    }

@@ -103,6 +103,7 @@ PIPELINE_STEP = "pipeline.step"
 _PIPELINE_OPERATIONS = {
     "recipe": ("python.execute",),
     "apply_material": ("material.create", "material.assign"),
+    "append_resource": ("import.file",),
     "check_bindings": (),
     "contact_sheet": (),
 }

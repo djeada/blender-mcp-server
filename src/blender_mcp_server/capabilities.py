@@ -170,9 +170,14 @@ GROUPS: dict[str, Group] = {
         "offline; replaying it needs the headless transport.",
     ),
     "pipeline": Group(
-        "Persistent asset projects: shared resources, versioned templates and resumable headless builds.",
+        "Persistent asset projects: templates, headless builds, revisions, reviews, variants.",
         # The registry lives in this server; builds start their own headless Blender.
-        {"blender_pipeline_project": (), "blender_pipeline_library": (), "blender_pipeline_run": ()},
+        {
+            "blender_pipeline_project": (),
+            "blender_pipeline_library": (),
+            "blender_pipeline_run": (),
+            "blender_pipeline_asset": (),
+        },
         "An absolute project directory. Builds need the headless transport in the policy.",
     ),
     "scripting": Group(
@@ -269,6 +274,8 @@ KEYWORDS: dict[str, str] = {
     "blender_pipeline_library": "game asset template profile art direction style palette shared material texture "
     "consistent family reuse",
     "blender_pipeline_run": "game asset build batch pipeline resume rebuild stale checkpoint approval",
+    "blender_pipeline_asset": "revision history snapshot diff restore branch variant explore review style lod "
+    "representation region godot engine check disk space prune",
     "blender_python_exec": "script code bpy custom automation procedural rig bake sculpt uv unwrap",
     "blender_python_exec_async": "script code long running bake simulation physics",
 }

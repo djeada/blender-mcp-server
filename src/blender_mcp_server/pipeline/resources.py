@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 
     from blender_mcp_server.pipeline.store import Registry
 
+SURFACE = ("metallic", "roughness")  # plain values a material resource may give in its data
 MAPS = ("base_color", "metallic", "roughness", "normal", "ao", "emission", "opacity", "height")
 IMAGES = (".png", ".jpg", ".jpeg", ".tif", ".tiff", ".webp", ".tga", ".bmp", ".hdr", ".exr")
 # Self-contained formats: a .gltf would leave its buffers and textures behind when copied.
@@ -55,6 +56,10 @@ def _check_files(definition: dict, files: dict[str, str]) -> None:
             raise invalid("takes image files for its maps")
         elif not files and "color" not in definition:
             raise invalid("needs a .blend 'file', map 'files' or a 'color'")
+        for name in SURFACE:
+            value = definition.get("data", {}).get(name, 0)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1:
+                raise invalid(f"has a '{name}' in 'data' that is not a number from 0 to 1")
     elif kind in ("mesh", "skeleton"):
         if list(files) != ["file"] or suffixes["file"] not in MODELS:
             raise invalid(f"takes one model 'file': {', '.join(MODELS)}")
@@ -63,6 +68,12 @@ def _check_files(definition: dict, files: dict[str, str]) -> None:
     elif kind == "clip":
         if list(files) != ["file"] or suffixes["file"] != ".json":
             raise invalid("takes one 'file', the .json an animation-clips export wrote")
+    elif kind == "nodes":
+        if list(files) != ["file"] or suffixes["file"] != ".blend" or not definition.get("names"):
+            raise invalid("takes one .blend 'file' and lists its Geometry Nodes groups in 'names'")
+    elif kind == "layout":
+        if list(files) != ["file"] or suffixes["file"] != ".json":
+            raise invalid("takes one 'file', the .json a level-layout export wrote")
     elif not files:
         raise invalid("needs 'file' or 'files'")
 
@@ -83,6 +94,17 @@ def _check_clip(source: Path) -> None:
         )
     if not isinstance(document.get("channels"), list) or not document["channels"]:
         raise protocol.InvalidArgumentsError(f"{source.name} holds a clip with no animated channels")
+
+
+def _check_layout(source: Path) -> None:
+    if source.stat().st_size > MAX_CLIP_BYTES:
+        raise protocol.InvalidArgumentsError(f"{source.name} is too large for a layout")
+    try:
+        document = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise protocol.InvalidArgumentsError(f"{source.name} is not a JSON file") from None
+    if not isinstance(document, dict) or document.get("format") != schemas.LAYOUT_FORMAT:
+        raise protocol.InvalidArgumentsError(f"{source.name} is not a {schemas.LAYOUT_FORMAT} layout")
 
 
 def prepare(registry: Registry, resource_id: str, data: Any, authorize: Callable[[str], str]) -> dict:
@@ -111,6 +133,8 @@ def prepare(registry: Registry, resource_id: str, data: Any, authorize: Callable
         sources[role] = source
     if data["kind"] == "clip":
         _check_clip(sources["file"])
+    elif data["kind"] == "layout":
+        _check_layout(sources["file"])
 
     files = []
     for role, source in sorted(sources.items()):

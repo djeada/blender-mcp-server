@@ -7,6 +7,8 @@ add-on provide general operations and Python execution; they do not import these
   emissive materials, cameras, animation, collections, and physics setup.
 - [`demos/`](demos/README.md) contains complete scenes, including still life, a procedural
   city, a bouncing ball, dam breaks, and pipe simulations.
+- [`godot/rpg-pack/`](godot/rpg-pack) is a small playable Godot game. `python scripts/rpg_pack.py build/rpg-pack`
+  builds its characters, items and dungeon, and copies it to `build/rpg-pack/game`.
 - [`docs/demos/`](../docs/demos/README.md) contains recorded prompts and results.
 
 ## Run a recipe

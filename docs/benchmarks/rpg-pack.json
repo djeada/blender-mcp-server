@@ -1,0 +1,113 @@
+{
+  "environment": {
+    "platform": "Linux-6.17.0-20-generic-x86_64-with-glibc2.39",
+    "python": "3.12.3"
+  },
+  "builds": {
+    "moor-raider": {
+      "status": "succeeded",
+      "error": null
+    },
+    "guild-knight": {
+      "status": "succeeded",
+      "error": null
+    },
+    "rune-mage": {
+      "status": "succeeded",
+      "error": null
+    },
+    "iron-sword": {
+      "status": "succeeded",
+      "error": null
+    },
+    "war-axe": {
+      "status": "succeeded",
+      "error": null
+    },
+    "rune-staff": {
+      "status": "succeeded",
+      "error": null
+    },
+    "rune-burst": {
+      "status": "succeeded",
+      "error": null
+    },
+    "guard-shield": {
+      "status": "succeeded",
+      "error": null
+    },
+    "moor-dungeon": {
+      "status": "succeeded",
+      "error": null
+    }
+  },
+  "seconds_to_build": 150,
+  "cost": {
+    "define": {
+      "calls": 27,
+      "bytes_sent": 26457,
+      "bytes_received": 52904
+    },
+    "total": {
+      "calls": 45,
+      "bytes_sent": 29175,
+      "bytes_received": 95974
+    }
+  },
+  "change": {
+    "resource": "guild-paint color",
+    "stale_before": [],
+    "stale_after": [
+      "guard-shield",
+      "guild-knight"
+    ],
+    "rebuilt": {
+      "guard-shield": "succeeded",
+      "guild-knight": "succeeded"
+    },
+    "kept_unchanged": [
+      "iron-sword",
+      "moor-dungeon",
+      "moor-raider",
+      "rune-burst",
+      "rune-mage",
+      "rune-staff",
+      "war-axe"
+    ],
+    "stale_at_the_end": []
+  },
+  "reuse": {
+    "calls_per_asset_from_a_template": 2,
+    "calls_without_a_template": {
+      "guild-knight": 44,
+      "moor-raider": 42,
+      "rune-mage": 42,
+      "iron-sword": 5,
+      "war-axe": 5,
+      "rune-staff": 5,
+      "guard-shield": 5,
+      "rune-burst": 1,
+      "moor-dungeon": 9
+    },
+    "note": "Counted, not measured with a model: the build's own steps, one call each and no mistakes."
+  },
+  "game": {
+    "characters": {
+      "guild-knight": {
+        "animations": 16,
+        "played": 16
+      },
+      "moor-raider": {
+        "animations": 16,
+        "played": 16
+      },
+      "rune-mage": {
+        "animations": 16,
+        "played": 16
+      }
+    },
+    "effect_frames": 16,
+    "floor_cells": 109,
+    "items": 4
+  }
+}

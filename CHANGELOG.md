@@ -7,16 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `blender_pipeline_asset`: revisions, comparisons, reviews, variants, named regions, style profiles and engine
+  checks for pipeline assets. A rebuild repeats only the representations that are out of date.
+- Pipeline generators, resource surface values (`metallic`, `roughness`), library search and run storage controls.
+- Engine checks import an exported asset into a temporary Godot project. The engine's path must be listed in the
+  policy (`engine_binaries`) or `BLENDER_MCP_ENGINES`; it is off by default.
+- An Asset Pipeline panel in the add-on, backed by a local JSON-lines service.
+- The `rpg-pack` pipeline example, `scripts/rpg_pack.py` that builds it through MCP calls, and a playable Godot
+  sample in `examples/godot/rpg-pack`.
+- `blender_object_add_modifier` adds Decimate modifiers.
+- Recipes for games: `game-export`, `collision-proxy`, `texture-atlas`, `icon-render`, `vfx-flipbook`,
+  `tileset-render`, `modular-kit`, `level-layout`, `game-weapon`, `node-generator`, `semantic-regions`,
+  `gameplay-motion`, `review-sheet`, `asset-summary` and `style-measure`.
+- `armor-piece` makes a `cuirass`, and `humanoid-motion` can close the hands around a `grip`.
+
 ### Changed
+- `blender_python_exec` and its async form return an object instead of JSON text.
 - Workflow library 8 adds directional sprites, character clips, retargeting and general animation.
   Lighting stages suggest a preset. The rig tool also accepts custom light layouts.
 - Recipes share source for landscape replacement and sprite file handling. Update the Blender add-on
   with the server to use these recipes. Journal and pipeline fingerprints include the shared source.
 - Headless scripts and recipes support per-call memory limits in the foreground and background.
   Custom background scripts can opt into progress and cooperative cancellation.
-- The compact, standard and full tool lists measure 5.9 KB, 72.9 KB and 88.8 KB respectively.
+- The compact, standard and full tool lists measure 5.9 KB, 72.9 KB and 90.5 KB respectively.
 
 ### Fixed
+- `armor-piece` helmets leave the face open. `humanoid-clothing` shirts close around the throat and cover the
+  shoulders of heavy builds.
+- `game-export` applies modifiers once instead of on every animation frame; a dressed character with four clips
+  took 107 seconds and now takes 7. It also accepts `Scene Collection`.
+- A pipeline resource can be updated with the data `get` returned.
+- `animation-clips` keeps every clip it sets when the file is saved.
+- `sprite-render` restores the color depth it changed.
 - Job and journal state belongs to one MCP session. Cancelling a completed job keeps its result.
   Interrupted journal flushes preserve the remaining entries without duplicating successful writes.
 - Render estimates account for resolution percentage, partial resolution overrides, denoising and

@@ -31,6 +31,10 @@ PROPERTIES: dict[str, dict[str, tuple[type, Any, Any]]] = {
         "use_even_offset": (bool, None, None),
         "use_rim": (bool, None, None),
     },
+    "DECIMATE": {
+        "ratio": (float, 0.001, 1),
+        "use_collapse_triangulate": (bool, None, None),
+    },
 }
 
 
@@ -67,6 +71,7 @@ def _validate(kind: str, properties: dict):
         "SUBSURF": "SubsurfModifier",
         "MIRROR": "MirrorModifier",
         "SOLIDIFY": "SolidifyModifier",
+        "DECIMATE": "DecimateModifier",
     }[kind]
     modifier_class = getattr(bpy.types, type_name, None)
     if modifier_class is None:

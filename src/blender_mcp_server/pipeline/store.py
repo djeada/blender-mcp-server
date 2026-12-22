@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterator
 
 DATABASE = "pipeline.db"
-KINDS = ("profile", "resource", "template", "asset")
+KINDS = ("profile", "resource", "template", "asset", "generator")
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,63}\Z")
 MAX_DEFINITION_BYTES = 256 * 1024
 BUSY_SECONDS = 15
@@ -128,6 +128,77 @@ MIGRATIONS: tuple[str, ...] = (
         data TEXT NOT NULL
     );
     CREATE INDEX events_by_run ON events (run_id, sequence);
+    """,
+    # Generators, saved revisions, representations and review records.
+    """
+    CREATE TABLE entities_new (
+        kind TEXT NOT NULL CHECK (kind IN ('profile', 'resource', 'template', 'asset', 'generator')),
+        id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        archived INTEGER NOT NULL DEFAULT 0,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (kind, id)
+    );
+    INSERT INTO entities_new SELECT * FROM entities;
+    DROP TABLE entities;
+    ALTER TABLE entities_new RENAME TO entities;
+    CREATE TABLE snapshots (
+        id TEXT PRIMARY KEY,
+        asset_kind TEXT NOT NULL DEFAULT 'asset' CHECK (asset_kind = 'asset'),
+        asset_id TEXT NOT NULL,
+        parents TEXT NOT NULL,
+        data TEXT NOT NULL,
+        author TEXT,
+        note TEXT,
+        created_at REAL NOT NULL,
+        FOREIGN KEY (asset_kind, asset_id) REFERENCES entities (kind, id) ON DELETE RESTRICT
+    );
+    CREATE INDEX snapshots_by_asset ON snapshots (asset_id, created_at);
+    CREATE TABLE snapshot_files (
+        snapshot_id TEXT NOT NULL REFERENCES snapshots (id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        PRIMARY KEY (snapshot_id, name)
+    );
+    CREATE INDEX snapshot_files_by_hash ON snapshot_files (sha256);
+    CREATE TABLE branches (
+        asset_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        head TEXT NOT NULL REFERENCES snapshots (id) ON DELETE RESTRICT,
+        updated_at REAL NOT NULL,
+        PRIMARY KEY (asset_id, name)
+    );
+    CREATE TABLE representations (
+        asset_kind TEXT NOT NULL DEFAULT 'asset' CHECK (asset_kind = 'asset'),
+        asset_id TEXT NOT NULL,
+        role TEXT NOT NULL,
+        name TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        origin TEXT NOT NULL CHECK (origin IN ('source', 'variant', 'derived')),
+        run_id TEXT REFERENCES runs (id) ON DELETE RESTRICT,
+        step_id TEXT,
+        path TEXT NOT NULL,
+        sha256 TEXT NOT NULL,
+        size INTEGER NOT NULL,
+        fingerprint TEXT,
+        depends TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        PRIMARY KEY (asset_id, role, name, version),
+        FOREIGN KEY (asset_kind, asset_id) REFERENCES entities (kind, id) ON DELETE RESTRICT
+    );
+    CREATE TABLE records (
+        id TEXT PRIMARY KEY,
+        type TEXT NOT NULL,
+        subject TEXT NOT NULL,
+        status TEXT NOT NULL,
+        revision INTEGER NOT NULL DEFAULT 1,
+        data TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        updated_at REAL NOT NULL
+    );
+    CREATE INDEX records_by_subject ON records (type, subject, created_at);
     """,
 )
 SCHEMA_VERSION = len(MIGRATIONS)
@@ -237,6 +308,8 @@ class Registry:
                 if version > SCHEMA_VERSION:
                     raise protocol.UnsupportedError("This project was written by a newer blender-mcp-server")
                 db.execute("PRAGMA journal_mode = WAL")  # readers keep working while a run writes
+                # Rebuilding a table that others reference needs the checks off; they are verified below instead.
+                db.execute("PRAGMA foreign_keys = OFF")
                 db.execute("BEGIN IMMEDIATE")
                 version = db.execute("PRAGMA user_version").fetchone()[0]  # another process may have migrated
                 for number in range(version, SCHEMA_VERSION):
@@ -244,6 +317,9 @@ class Registry:
                         if statement.strip():
                             db.execute(statement)
                     db.execute(f"PRAGMA user_version = {number + 1}")
+                if db.execute("PRAGMA foreign_key_check").fetchone():
+                    db.rollback()
+                    raise sqlite3.IntegrityError("The migration would leave dangling references")
                 db.commit()
             finally:
                 db.close()
@@ -369,6 +445,9 @@ class Registry:
                 )
             if tags is not None:
                 self._set_tags(db, kind, entity_id, tags)
+                db.execute(
+                    "UPDATE entities SET updated_at = ? WHERE kind = ? AND id = ?", (time.time(), kind, entity_id)
+                )
             previous = db.execute(
                 "SELECT sha256 FROM revisions WHERE kind = ? AND id = ? AND version = ?", (kind, entity_id, current)
             ).fetchone()
@@ -506,10 +585,57 @@ class Registry:
                 raise conflict(f"Still named by: {', '.join(dependents[:8])}", dependents=dependents[:20])
             try:
                 db.execute("DELETE FROM entities WHERE kind = ? AND id = ?", (kind, entity_id))
+                db.execute("DELETE FROM records WHERE subject = ?", (f"{kind}:{entity_id}",))
             except sqlite3.IntegrityError as exc:
-                raise conflict("Runs record this definition, so it can only stay archived") from exc
+                raise conflict("Runs or saved revisions record this definition, so it can only stay archived") from exc
             self.event(db, "deleted", kind=kind, entity_id=entity_id)
         return {"kind": kind, "id": entity_id, "deleted": True}
+
+    # -- records -------------------------------------------------------------------------
+
+    def add_record(self, record_type: str, subject: str, data: dict, status: str = "open") -> str:
+        """Keep a document about a definition: a review, an exploration, runtime evidence, regions or facts."""
+        record_id, now = f"{record_type}-{uuid.uuid4().hex[:12]}", time.time()
+        with self.write() as db:
+            db.execute(
+                "INSERT INTO records VALUES (?, ?, ?, ?, 1, ?, ?, ?)",
+                (record_id, record_type, subject, status, canonical(data), now, now),
+            )
+            self.event(db, f"{record_type}_created", data={"record": record_id, "subject": subject})
+        return record_id
+
+    def record(self, record_id: str, record_type: str | None = None) -> dict:
+        with self.read() as db:
+            row = db.execute("SELECT * FROM records WHERE id = ?", (record_id,)).fetchone()
+        if row is None or (record_type is not None and row["type"] != record_type):
+            raise protocol.MissingResourceError(f"Unknown {record_type or 'record'} '{str(record_id)[:64]}'")
+        return {**dict(row), "data": json.loads(row["data"])}
+
+    def records(self, record_type: str, subject: str | None = None) -> list[dict]:
+        """Newest first."""
+        where, params = ("type = ? AND subject = ?", [record_type, subject]) if subject else ("type = ?", [record_type])
+        with self.read() as db:
+            rows = db.execute(f"SELECT * FROM records WHERE {where} ORDER BY created_at DESC, rowid DESC", params)
+            return [{**dict(row), "data": json.loads(row["data"])} for row in rows]
+
+    def update_record(self, record: dict, *, status: str | None = None) -> dict:
+        """Store a changed document, refusing if someone else changed it since it was read."""
+        with self.write() as db:
+            changed = db.execute(
+                "UPDATE records SET data = ?, status = ?, revision = revision + 1, updated_at = ? "
+                "WHERE id = ? AND revision = ?",
+                (
+                    canonical(record["data"]),
+                    status or record["status"],
+                    time.time(),
+                    record["id"],
+                    record["revision"],
+                ),
+            ).rowcount
+            if not changed:
+                raise conflict("The record was changed by someone else; read it again")
+            self.event(db, f"{record['type']}_updated", data={"record": record["id"], "status": status})
+        return self.record(record["id"])
 
     # -- project -------------------------------------------------------------------------
 
@@ -612,7 +738,11 @@ def _names(source: str, data: Any, kind: str, entity_id: str) -> bool:
         return matches(data.get("profile")) or (source == "profile" and matches(data.get("extends")))
     if kind == "template":
         return matches(data.get("template")) or (source == "template" and matches(data.get("extends")))
+    if kind == "generator":
+        return source == "template" and any(matches(step.get("generate")) for step in data.get("steps", []))
     if kind == "resource":
+        if source == "generator" and matches((data.get("source") or {}).get("resource")):
+            return True
         slots = data.get("resources") or {}
         return any(
             matches(slot) or (isinstance(slot, dict) and matches(slot.get("resource"))) for slot in slots.values()

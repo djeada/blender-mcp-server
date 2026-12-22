@@ -120,6 +120,21 @@ only-include = [
     "examples/library/uv_inspect.py",
     "examples/library/uv_unwrap.py",
     "examples/library/voxel_remesh.py",
+    "examples/library/game_weapon.py",
+    "examples/library/level_layout.py",
+    "examples/library/tileset_render.py",
+    "examples/library/modular_kit.py",
+    "examples/library/gameplay_motion.py",
+    "examples/library/node_generator.py",
+    "examples/library/semantic_regions.py",
+    "examples/library/style_measure.py",
+    "examples/library/asset_summary.py",
+    "examples/library/review_sheet.py",
+    "examples/library/vfx_flipbook.py",
+    "examples/library/icon_render.py",
+    "examples/library/texture_atlas.py",
+    "examples/library/game_export.py",
+    "examples/library/collision_proxy.py",
 ]
 sources = {"src" = "", "addon" = "blender_mcp_server/_addon", "examples/library" = "blender_mcp_server/_recipes"}
 dev-mode-dirs = [".", "src"]
@@ -199,6 +214,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "addon/__init__.py" = ["E402"]
 "addon/ui.py" = ["N801"]
+"addon/pipeline_panel.py" = ["N801"]
 "scripts/*.py" = ["E402"]
 "examples/library/*.py" = ["F821"]
 "tests/integration/test_*.py" = ["F811"]  # pytest fixtures shared by importing them

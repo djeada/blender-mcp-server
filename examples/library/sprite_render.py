@@ -129,27 +129,6 @@ def label(value, name):
     return value
 
 
-class Scope:
-    """Remembers what it changes so every setting can be put back, in reverse order, even after an error."""
-
-    def __init__(self):
-        self.saved = []
-
-    def put(self, owner, attribute, value):
-        self.saved.append((owner, attribute, getattr(owner, attribute)))
-        setattr(owner, attribute, value)
-
-    def put_if(self, owner, attribute, value):
-        if hasattr(owner, attribute):
-            self.put(owner, attribute, value)
-
-    def undo(self):
-        for owner, attribute, before in reversed(self.saved):
-            with contextlib.suppress(Exception):
-                setattr(owner, attribute, before)
-        self.saved.clear()
-
-
 def read_arguments(args):
     unknown = sorted(set(args) - KNOWN)
     if unknown:
@@ -385,19 +364,6 @@ def build_lighting(scene, wanted, scope):
     return created, aim
 
 
-def remove_created(created):
-    for kind, item in reversed(created):
-        with contextlib.suppress(Exception):
-            if kind == "object":
-                bpy.data.objects.remove(item, do_unlink=True)
-            elif kind == "light":
-                bpy.data.lights.remove(item)
-            elif kind == "world":
-                bpy.data.worlds.remove(item)
-            elif kind == "camera":
-                bpy.data.cameras.remove(item)
-
-
 def configure_render(scene, wanted, scope):
     render = scene.render
     width, height = wanted["size"]
@@ -415,6 +381,7 @@ def configure_render(scene, wanted, scope):
     scope.put_if(render, "use_compositing", False)
     scope.put_if(render, "use_sequencer", False)
     picture = render.image_settings
+    scope.keep(picture, "color_depth", "color_mode")
     scope.put(picture, "file_format", "PNG")
     scope.put(picture, "color_mode", "RGBA")
     scope.put(picture, "color_depth", "8")

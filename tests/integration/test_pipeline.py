@@ -528,3 +528,33 @@ def test_a_killed_server_leaves_a_run_that_another_process_resumes(registry, tmp
     status = _run(resume())
     assert status["status"] == "succeeded", status
     assert manager.status(registry, run_id, "body")["attempts"] == 1  # finished work was kept
+
+
+@pytest.mark.parametrize("required", [False, True], ids=["optional", "required"])
+def test_a_generators_unused_material_only_matters_when_it_is_required(registry, tmp_path, required):
+    pack = {(item["kind"], item["id"]): item["data"] for item in library.example("rpg-pack", None)["definitions"]}
+    maker = pack["generator", "guild-weapon"]
+    maker["materials"]["gem"]["required"] = required  # a sword has no gem
+    steel = {"kind": "material", "color": [0.5, 0.5, 0.55], "data": {"metallic": 0.9, "roughness": 0.3}}
+    _add(registry, "resource", "steel", steel)
+    _add(registry, "generator", "weapon", maker)
+    slots = dict.fromkeys(maker["materials"], "metal")
+    slots["gem"] = "gem"
+    _add(registry, "resource", "gem", {"kind": "material", "color": [0, 0.8, 0.6]})
+    template = {
+        "resources": {"metal": {"resource": "steel"}, "gem": {"resource": "gem"}},
+        "steps": [
+            {"id": "blade", "generate": "weapon", "values": {"kind": "sword"}, "materials": slots},
+            {"id": "model", "export": "glb", "file": "model.glb"},
+        ],
+    }
+    _add(registry, "template", "t", template)
+    _add(registry, "asset", "a", {"template": "t"})
+    _, _, status = _run(_build(registry, "a", _executor(tmp_path)))
+    if required:
+        assert status["status"] == "failed" and status["failed_step"] == "model", status
+        assert "gem@1" in status["error"]
+    else:
+        assert status["status"] == "succeeded", status
+        surface = _gltf(_artifact(registry, status, "model.glb"))["materials"][0]["pbrMetallicRoughness"]
+        assert (surface["metallicFactor"], surface["roughnessFactor"]) == pytest.approx((0.9, 0.3), abs=1e-3)

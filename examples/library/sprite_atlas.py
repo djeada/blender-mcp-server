@@ -94,16 +94,6 @@ KNOWN = {
 
 # --- pixels: begin
 
-DITHER_AMOUNT = 24  # RGB levels the ordered pattern moves a pixel before it is matched to the palette
-
-
-def to_hex(color):
-    return "#{:02x}{:02x}{:02x}".format(*(int(value) for value in color))
-
-
-def from_hex(text):
-    return tuple(int(text[index : index + 2], 16) for index in (1, 3, 5))
-
 
 def decode_png(data):
     """Decode a non-interlaced PNG of 8 or 16 bits into an (h, w, 4) uint8 array; for use outside Blender."""
@@ -219,86 +209,6 @@ def harden_alpha(rgba, threshold):
     return out
 
 
-def median_cut(colors, counts, size):
-    """At most `size` colours standing for the weighted `colors` (n, 3): split the widest box at its weighted middle."""
-    order = np.lexsort((colors[:, 2], colors[:, 1], colors[:, 0]))
-    colors, counts = colors[order], counts[order]
-    if len(colors) <= size:
-        return colors.copy()
-    boxes = [np.arange(len(colors))]
-    while len(boxes) < size:
-        best, best_span = None, 0
-        for position, members in enumerate(boxes):
-            if len(members) < 2:
-                continue
-            span = int((colors[members].max(axis=0) - colors[members].min(axis=0)).max())
-            if span > best_span:
-                best, best_span = position, span
-        if best is None:
-            break
-        members = boxes.pop(best)
-        channel = int(np.argmax(colors[members].max(axis=0) - colors[members].min(axis=0)))
-        keys = (
-            colors[members][:, (channel + 2) % 3],
-            colors[members][:, (channel + 1) % 3],
-            colors[members][:, channel],
-        )
-        sorted_members = members[np.lexsort(keys)]
-        running = np.cumsum(counts[sorted_members])
-        cut = int(np.searchsorted(running, running[-1] / 2.0)) + 1
-        cut = min(max(cut, 1), len(sorted_members) - 1)
-        boxes[best:best] = [sorted_members[:cut], sorted_members[cut:]]
-    chosen = []
-    for members in boxes:
-        weight = counts[members].astype(np.float64)
-        chosen.append(np.rint((colors[members] * weight[:, None]).sum(axis=0) / weight.sum()).astype(np.int64))
-    return np.unique(np.array(chosen), axis=0)
-
-
-def sort_palette(colors):
-    """A stable order: dark to light, then by channel, so the same colours always give the same palette file."""
-    colors = np.asarray(colors, dtype=np.int64).reshape(-1, 3)
-    luma = colors[:, 0] * 299 + colors[:, 1] * 587 + colors[:, 2] * 114
-    return colors[np.lexsort((colors[:, 2], colors[:, 1], colors[:, 0], luma))]
-
-
-def nearest_palette(rgb, palette):
-    """Index of the closest palette colour for each row of rgb (n, 3), ties to the lowest index."""
-    flat = rgb.reshape(-1, 3).astype(np.int32)
-    table = palette.astype(np.int32)
-    out = np.empty(len(flat), dtype=np.int64)
-    for start in range(0, len(flat), 4096):
-        block = flat[start : start + 4096]
-        distance = ((block[:, None, :] - table[None, :, :]) ** 2).sum(axis=2)
-        out[start : start + 4096] = np.argmin(distance, axis=1)
-    return out.reshape(rgb.shape[:-1])
-
-
-def bayer(size):
-    """The ordered-dither matrix of side 2, 4 or 8, as offsets from -0.5 to 0.5."""
-    matrix = np.array([[0, 2], [3, 1]], dtype=np.int64)
-    while matrix.shape[0] < size:
-        matrix = np.block([[4 * matrix, 4 * matrix + 2], [4 * matrix + 3, 4 * matrix + 1]])
-    return (matrix + 0.5) / (size * size) - 0.5
-
-
-def quantize(rgba, palette, dither):
-    """Map every opaque pixel to the palette. Ordered dithering uses frame coordinates, so frames agree."""
-    out = rgba.copy()
-    solid = out[..., 3] > 0
-    if not solid.any():
-        return out
-    rgb = out[..., :3].astype(np.float64)
-    if dither != "none":
-        size = int(dither[5:])
-        height, width = out.shape[:2]
-        pattern = bayer(size)[np.arange(height)[:, None] % size, np.arange(width)[None, :] % size]
-        rgb = np.clip(rgb + pattern[..., None] * DITHER_AMOUNT * 2, 0, 255)
-    chosen = nearest_palette(np.rint(rgb[solid]).astype(np.int32), palette)
-    out[..., :3][solid] = palette[chosen].astype(np.uint8)
-    return out
-
-
 def add_outline(rgba, color, connectivity):
     """One pixel of `color` round the opaque shape, on a canvas already padded by one."""
     solid = rgba[..., 3] > 0
@@ -407,31 +317,6 @@ def clip_pictures(document, atlas, name):
             sheet[top : top + h, column * width + left : column * width + left + w] = atlas[y : y + h, x : x + w]
         pictures.append(sheet)
     return pictures, [entry["duration_ms"] for entry in clip["directions"][0]["frames"]], clip["loop"]
-
-
-def apng_bytes(frames, delays_ms, loops):
-    """An animated PNG: every frame is the whole (h, w, 4) picture. loops is 0 to repeat forever. Deterministic."""
-    height, width = frames[0].shape[:2]
-
-    def chunk(kind, data):
-        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
-
-    out = [b"\x89PNG\r\n\x1a\n", chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))]
-    out.append(chunk(b"acTL", struct.pack(">II", len(frames), loops)))
-    sequence = 0
-    for index, (frame, delay) in enumerate(zip(frames, delays_ms, strict=True)):
-        rows = np.concatenate([np.zeros((height, 1), dtype=np.uint8), frame.reshape(height, width * 4)], axis=1)
-        body = zlib.compress(rows.tobytes(), 9)
-        header = struct.pack(">IIIIIHHBB", sequence, width, height, 0, 0, max(1, round(delay)), 1000, 0, 0)
-        out.append(chunk(b"fcTL", header))
-        sequence += 1
-        if index == 0:
-            out.append(chunk(b"IDAT", body))
-        else:
-            out.append(chunk(b"fdAT", struct.pack(">I", sequence) + body))
-            sequence += 1
-    out.append(chunk(b"IEND", b""))
-    return b"".join(out)
 
 
 # --- pixels: end

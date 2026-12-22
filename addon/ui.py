@@ -3,6 +3,7 @@
 import bpy
 from bpy.app.handlers import persistent
 
+from . import pipeline_panel
 from .auth import token_file_path
 from .runtime import runtime
 
@@ -73,6 +74,18 @@ class MCP_AddonPreferences(bpy.types.AddonPreferences):
         default="",
         update=_on_policy_changed,
     )
+    server_python: bpy.props.StringProperty(  # type: ignore[valid-type]
+        name="Server Python",
+        description="The Python that has blender-mcp-server installed; the Asset Pipeline panel starts its service",
+        subtype="FILE_PATH",
+        default="",
+    )
+    pipeline_policy: bpy.props.StringProperty(  # type: ignore[valid-type]
+        name="Pipeline Policy",
+        description="Policy file for the Asset Pipeline panel; use the MCP server's own. Builds need its headless transport",
+        subtype="FILE_PATH",
+        default="",
+    )
 
     def draw(self, context):
         layout = self.layout
@@ -84,6 +97,10 @@ class MCP_AddonPreferences(bpy.types.AddonPreferences):
         layout.label(text="Python Execution")
         layout.prop(self, "allow_inline_code")
         layout.prop(self, "approved_script_roots")
+        layout.separator()
+        layout.label(text="Asset Pipeline")
+        layout.prop(self, "server_python")
+        layout.prop(self, "pipeline_policy")
 
 
 class MCP_PT_Panel(bpy.types.Panel):
@@ -160,6 +177,7 @@ def _load_handlers():
 def register():
     for cls in classes:
         bpy.utils.register_class(cls)
+    pipeline_panel.register()
     for handlers, callback in _load_handlers():
         if callback not in handlers:
             handlers.append(callback)
@@ -174,5 +192,6 @@ def unregister():
     if bpy.app.timers.is_registered(_restart_bridge):
         bpy.app.timers.unregister(_restart_bridge)
     runtime.stop()
+    pipeline_panel.unregister()
     for cls in reversed(classes):
         bpy.utils.unregister_class(cls)

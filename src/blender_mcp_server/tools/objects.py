@@ -161,11 +161,13 @@ async def object_list_modifiers(ctx: Context, name: str) -> dict:
     return {"result": await bridge_result(ctx, "object.list_modifiers", name=name)}
 
 
-@mcp.tool(name="blender_object_add_modifier", description="Add a Bevel, Subsurf, Mirror, or Solidify mesh modifier.")
+@mcp.tool(
+    name="blender_object_add_modifier", description="Add a Bevel, Subsurf, Mirror, Solidify or Decimate mesh modifier."
+)
 async def object_add_modifier(
     ctx: Context,
     name: str,
-    modifier_type: Literal["BEVEL", "SUBSURF", "MIRROR", "SOLIDIFY"],
+    modifier_type: Literal["BEVEL", "SUBSURF", "MIRROR", "SOLIDIFY", "DECIMATE"],
     modifier_name: str | None = None,
     properties: dict | None = None,
 ) -> dict:

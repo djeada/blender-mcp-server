@@ -1,7 +1,7 @@
 """Make a modular armor piece with thickness, fitted to a humanoid's landmarks or standalone.
 
 Args:
-    piece (str): helmet, pauldron, bracer, greave or belt.
+    piece (str): helmet, cuirass, pauldron, bracer, greave or belt.
     fit_to (str): Optional mesh with "humanoid_landmarks" and "humanoid_radii" (humanoid-base-mesh);
         the piece is sized and placed on it. Without it, the piece is sized for a 1.8 m figure
         and centred at the origin.
@@ -27,8 +27,12 @@ Result:
     objects (names), piece, vertices, faces, closed, attached_to (bone names), parent (object name),
     centers (world position of each piece) and notes.
 
-On an anatomical body (humanoid-base-mesh body="anatomical") belts, bracers and greaves wrap the
+On an anatomical body (humanoid-base-mesh body="anatomical") cuirasses, belts, bracers and greaves wrap the
 measured surface, so muscle does not poke through; elsewhere they follow the joint radii.
+
+A cuirass is a breast and back plate in one, from the waist to the base of the neck, with a ridge down the front and
+open shoulders. It follows the chest bone, so it stays rigid while the waist bends. To go over clothes, a cuirass or
+belt needs a clearance of about 1.
 
 Pieces are closed shells (outer and inner surface joined at the rim), with smooth shading and
 no UVs. They are separate objects, not merged into the body: intentional components that
@@ -52,6 +56,7 @@ PIECES = {
     "bracer": ("forearm", ("elbow", "wrist"), True),
     "greave": ("shin", ("knee", "ankle"), True),
     "belt": ("hips", ("pelvis", "spine"), False),
+    "cuirass": ("chest", ("spine", "chest", "neck", "shoulder.L"), False),
 }
 SPANS = {"bracer": (0.25, 0.92), "greave": (0.12, 0.85)}
 STANDALONE = {
@@ -65,6 +70,8 @@ STANDALONE = {
     "ankle.L": ((0.105, 0.01, 0.085), 0.037),
     "pelvis": ((0, 0, 0.96), 0.13),
     "spine": ((0, 0, 1.12), 0.12),
+    "chest": ((0, 0, 1.32), 0.14),
+    "neck": ((0, 0.01, 1.5), 0.06),
 }
 
 
@@ -120,10 +127,15 @@ def wrapped(tree, center, basis, nominal, segments, gap):
 
 
 def shell(rings, segments, thickness, cap_top):
-    """Rings of (center, axis frame, radius x, radius y) or (center, frame, [radius per segment]) → closed shell."""
+    """Closed shell over rings, each a list of points around it, or (center, axis frame, radius x, radius y), or
+    (center, frame, [radius per segment])."""
     bm = bmesh.new()
     loops = []
-    for center, basis, *radii in rings:
+    for ring in rings:
+        if isinstance(ring, list):
+            loops.append([bm.verts.new(point) for point in ring])
+            continue
+        center, basis, *radii = ring
         loop = []
         for i in range(segments):
             angle = math.tau * i / segments
@@ -247,13 +259,25 @@ def build_piece(piece, marks, side, clearance, thickness, segments, options):
         basis = frame(up)
         rings = []
         height = (top - head).length + radius * 0.4
-        start = (jaw - head).dot(up) * 0.7  # down to the ears; the face stays open only by the clearance
+        start = (jaw - head).dot(up) * 0.7  # down to the ears, and to the brow over the face
+        eye = marks["eye.L"][0] if "eye.L" in marks else head
+        brow = min((eye - head).dot(up) + radius * 0.34, height * 0.6)
+        edges = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            out = basis @ Vector((math.cos(angle), math.sin(angle), 0))
+            open_ = min(1.0, max(0.0, (-out.y - 0.5) / 0.25))  # the figure faces -Y
+            edges.append(start + (brow - start) * open_ * open_ * (3 - 2 * open_))
         for step in range(9):
             t = step / 8
-            z = start + (height - start) * t
-            fraction = max(0.0, 1 - (max(0.0, z) / height) ** 2)
-            r = radius * grow * 1.08 * math.sqrt(fraction) if step < 8 else radius * 0.05
-            rings.append((head + up * z, basis, max(r, radius * 0.05), max(r, radius * 0.05) * 1.15))
+            ring = []
+            for i, edge in enumerate(edges):
+                angle = math.tau * i / segments
+                z = edge + (height - edge) * t
+                fraction = max(0.0, 1 - (max(0.0, z) / height) ** 2)
+                r = max(radius * grow * 1.08 * math.sqrt(fraction) if step < 8 else 0, radius * 0.05)
+                ring.append(head + up * z + basis @ Vector((r * math.cos(angle), r * 1.15 * math.sin(angle), 0)))
+            rings.append(ring)
         return [("", shell(rings, segments, thickness, cap_top=True))]
     if piece == "belt":
         pelvis, radius = marks["pelvis"]
@@ -279,6 +303,38 @@ def build_piece(piece, marks, side, clearance, thickness, segments, options):
                 front.y -= r * 0.95
             parts.append(("_Buckle", buckle(tree if fitted else None, front, width * 0.45, thickness)))
         return parts
+    if piece == "cuirass":
+        waist, _ = marks["spine"]
+        chest, radius = marks["chest"]
+        neck, neck_radius = marks["neck"]
+        shoulder, shoulder_radius = marks["shoulder.L"]
+        basis = Matrix.Identity(3)
+        low = waist.z - (chest.z - waist.z) * 0.35
+        armpit = shoulder.z - shoulder_radius * 1.9
+        rim = shoulder.z + (neck.z - shoulder.z) * 0.45
+        gap = thickness * (1 + 1.6 * clearance) + radius * 0.02
+        reach = abs(shoulder.x) - shoulder_radius * 0.35  # half the width the arms leave free
+        rings, steps = [], 14
+        for step in range(steps + 1):
+            t = step / steps
+            z = low + (rim - low) * t
+            center = waist.lerp(chest, min(1.0, max(0.0, (z - waist.z) / (chest.z - waist.z))))
+            center = Vector((0.0, center.y, z))
+            if fitted:
+                radii = wrapped(tree, center, basis, radius, segments, gap)
+            else:
+                radii = [radius * grow * (1.25 - 0.4 * abs(math.sin(math.tau * i / segments))) for i in range(segments)]
+            above = min(1.0, max(0.0, (z - armpit) / (rim - armpit)))
+            wide = reach * (1 - above) + max(neck_radius * 1.9, reach * 0.62) * above if above else reach * 1.06
+            for i in range(segments):
+                across, front = math.cos(math.tau * i / segments), -math.sin(math.tau * i / segments)
+                if abs(across) * radii[i] > wide:
+                    radii[i] = wide / abs(across)
+                radii[i] += radius * 0.09 * max(0.0, front) ** 14 * math.sin(math.pi * min(1.0, t * 1.1))
+                if t < 0.12:  # the lower edge flares over the hips
+                    radii[i] += radius * 0.1 * (1 - t / 0.12)
+            rings.append((center, basis, radii))
+        return [("", shell(rings, segments, thickness, cap_top=False))]
     first, last = {"pauldron": ("shoulder", "elbow"), "bracer": ("elbow", "wrist"), "greave": ("knee", "ankle")}[piece]
     a, ra = marks[f"{first}.{side}"]
     b, rb = marks[f"{last}.{side}"]

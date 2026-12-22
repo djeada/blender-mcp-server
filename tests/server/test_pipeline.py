@@ -224,6 +224,22 @@ def test_stored_paths_cannot_leave_the_project(registry):
 # -- resources ---------------------------------------------------------------------------
 
 
+def test_a_resource_can_be_updated_with_the_data_it_was_read_with(registry, tmp_path):
+    source = tmp_path / "wood.png"
+    source.write_bytes(b"first")
+    library.create(registry, "resource", "paint", {"kind": "material", "color": [1, 0, 0]}, None, ANY_PATH)
+    library.create(registry, "resource", "wood", {"kind": "texture", "file": str(source)}, None, ANY_PATH)
+    source.unlink()  # the project has its own copy
+    for resource_id, change in (("paint", {"color": [0, 0, 1]}), ("wood", {"license": "CC0-1.0"})):
+        read = registry.get("resource", resource_id)["data"]
+        library.update(registry, "resource", resource_id, {**read, **change}, None, 1, ANY_PATH)
+        now = registry.get("resource", resource_id)["data"]
+        assert now == {**read, **change}
+    other = {**read, "files": [{**read["files"][0], "path": "resources/paint/elsewhere.png"}]}
+    with pytest.raises(protocol.InvalidArgumentsError, match="unchanged from 'get'"):
+        library.update(registry, "resource", "wood", other, None, None, ANY_PATH)
+
+
 def test_resources_are_copied_by_content_and_changes_are_reported(registry, tmp_path):
     source = tmp_path / "wood.png"
     source.write_bytes(b"first")

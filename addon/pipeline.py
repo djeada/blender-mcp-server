@@ -143,6 +143,11 @@ def apply_material(handler: CommandHandler, spec: dict) -> dict:
             params = {"name": name, **({"color": spec["color"]} if spec.get("color") else {})}
             created = handler.handle("material.create", params, sync_settings=False)
             material = bpy.data.materials[created["name"]]
+            shader = next((node for node in material.node_tree.nodes if node.type == "BSDF_PRINCIPLED"), None)
+            for key, value in spec.get("surface", {}).items():
+                if shader is not None:
+                    shader.inputs[key.capitalize()].default_value = value
+                setattr(material, key, value)  # how the viewport shows it
             if spec.get("maps"):
                 maps = {
                     role: {**MAP_DEFAULTS.get(role, {}), **spec.get("options", {}).get(role, {}), "path": path}
@@ -156,12 +161,96 @@ def apply_material(handler: CommandHandler, spec: dict) -> dict:
     return {"material": material.name, "resource": tag, "objects": spec["objects"]}
 
 
+def _segment_distances(points, heads, tails):
+    """Distance of every point to every bone, as (points, bones)."""
+    import numpy
+
+    axis = tails - heads
+    length = numpy.maximum((axis**2).sum(axis=1), 1e-12)
+    offset = points[:, None, :] - heads[None, :, :]
+    along = numpy.clip((offset * axis[None]).sum(axis=2) / length[None], 0.0, 1.0)
+    return numpy.linalg.norm(offset - along[..., None] * axis[None], axis=2)
+
+
+def _bind(obj, rig, weights: str) -> dict:
+    """Deform a mesh with an armature, keeping its weights or computing deterministic ones by distance."""
+    import numpy
+
+    bones = [bone for bone in rig.data.bones if bone.use_deform]
+    if not bones:
+        raise ValueError(f"Skeleton '{rig.name}' has no deforming bones")
+    names = {bone.name for bone in bones}
+    if weights == "keep":
+        if not names.intersection(group.name for group in obj.vertex_groups):
+            raise ValueError(f"'{obj.name}' has no vertex groups named after bones of '{rig.name}'; use weights 'auto'")
+    else:
+        vertices = numpy.empty(len(obj.data.vertices) * 3)
+        obj.data.vertices.foreach_get("co", vertices)
+        world = numpy.array(obj.matrix_world)
+        points = vertices.reshape(-1, 3) @ world[:3, :3].T + world[:3, 3]
+        heads = numpy.array([rig.matrix_world @ bone.head_local for bone in bones])
+        tails = numpy.array([rig.matrix_world @ bone.tail_local for bone in bones])
+        distance = _segment_distances(points, heads, tails)
+        nearest = numpy.argsort(distance, axis=1, kind="stable")[:, :4]
+        chosen = numpy.take_along_axis(distance, nearest, axis=1)
+        scale = max(float(numpy.ptp(points, axis=0).max()) * 0.03, 1e-6)
+        share = numpy.exp(-(chosen - chosen[:, :1]) / scale)
+        share[share < 0.02] = 0.0
+        share /= share.sum(axis=1, keepdims=True)
+        for name in names:
+            if group := obj.vertex_groups.get(name):
+                obj.vertex_groups.remove(group)
+        groups = [obj.vertex_groups.new(name=bone.name) for bone in bones]
+        for index, (owners, values) in enumerate(zip(nearest.tolist(), share.tolist(), strict=True)):
+            for bone, value in zip(owners, values, strict=True):
+                if value > 0:
+                    groups[bone].add([index], value, "REPLACE")
+    used = {group.index for group in obj.vertex_groups if group.name in names}
+    unweighted = sum(1 for v in obj.data.vertices if not any(g.group in used and g.weight > 0 for g in v.groups))
+    placed = obj.matrix_world.copy()
+    obj.parent = rig
+    obj.matrix_world = placed
+    modifier = obj.modifiers.new("Armature", "ARMATURE")
+    modifier.object = rig
+    return {"object": obj.name, "unweighted_vertices": unweighted}
+
+
+def append_resource(handler: CommandHandler, spec: dict) -> dict:
+    """Bring a pinned mesh or skeleton into the scene, and bind meshes to the skeleton if asked."""
+    bind = [bpy.data.objects.get(name) for name in spec["bind"]]
+    for name, obj in zip(spec["bind"], bind, strict=True):
+        if obj is None or obj.type != "MESH":
+            raise MissingResourceError(f"No mesh named '{name[:60]}' to bind to resource {spec['tag']}")
+        if any(modifier.type == "ARMATURE" for modifier in obj.modifiers):
+            raise ValueError(f"'{obj.name}' is already bound to an armature")
+    params = {"filepath": spec["path"], **({"names": spec["names"]} if spec["names"] else {})}
+    if not spec["path"].lower().endswith(".blend"):
+        params.pop("names", None)
+    known = set(bpy.data.objects)
+    handler.handle("import.file", params, sync_settings=False)
+    added = [obj for obj in bpy.data.objects if obj not in known]
+    for obj in added:
+        obj[RESOURCE_TAG] = spec["tag"]
+    rig = next((obj for obj in added if obj.type == "ARMATURE"), None)
+    if bind and rig is None:
+        raise ValueError(f"Resource {spec['tag']} holds no armature to bind to")
+    bpy.context.view_layer.update()
+    return {
+        "resource": spec["tag"],
+        "objects": sorted(obj.name for obj in added),
+        "armature": rig.name if rig else None,
+        "bound": [_bind(obj, rig, spec["weights"]) for obj in bind],
+    }
+
+
 def check_bindings(bindings: list[dict]) -> dict:
     """Refuse delivery if a pinned material was replaced or edited after it was applied."""
     for binding in bindings:
         tag = binding["tag"]
         used = {slot.material for obj in bpy.data.objects for slot in obj.material_slots if slot.material}
         carriers = [item for item in used if item.get(RESOURCE_TAG) == tag]
+        if not carriers and binding.get("optional"):
+            continue
         if not carriers:
             raise BridgeError("conflict", f"No object uses the mandatory resource {tag} any more")
         for material in carriers:
@@ -192,6 +281,35 @@ def _run_recipe(handler: CommandHandler, recipe: dict) -> Any:
     if isinstance(result, dict) and "recipe_error" in result:
         raise BridgeError("invalid_arguments", f"Recipe {recipe['id']}: {result['recipe_error']}"[:600])
     return result
+
+
+# 3x5 digits, one bit pattern per row, for numbering the cells of a sheet.
+_GLYPHS = {
+    "0": (7, 5, 5, 5, 7),
+    "1": (2, 6, 2, 2, 7),
+    "2": (7, 1, 7, 4, 7),
+    "3": (7, 1, 7, 1, 7),
+    "4": (5, 5, 7, 1, 1),
+    "5": (7, 4, 7, 1, 7),
+    "6": (7, 4, 7, 5, 7),
+    "7": (7, 1, 1, 1, 1),
+    "8": (7, 5, 7, 5, 7),
+    "9": (7, 5, 7, 1, 7),
+}
+
+
+def _draw_number(sheet, number: int, left: int, top: int, scale: int) -> None:
+    """Write a white number on a dark box, its upper left corner at (left, top) counted from the sheet's bottom."""
+    text = str(number)
+    width, height = (len(text) * 4 + 1) * scale, 7 * scale
+    sheet[top - height : top, left : left + width] = (0.02, 0.02, 0.02, 1.0)
+    for place, character in enumerate(text):
+        for row, bits in enumerate(_GLYPHS[character]):
+            for column in range(3):
+                if bits >> (2 - column) & 1:
+                    x = left + (1 + place * 4 + column) * scale
+                    y = top - (2 + row) * scale
+                    sheet[y : y + scale, x : x + scale] = 1.0
 
 
 def _cell_pixels(path: str, size: int):
@@ -253,7 +371,11 @@ def contact_sheet(handler: CommandHandler, spec: dict) -> dict:
             top = (rows - 1 - row) * size + (size - height) // 2  # image rows run bottom-up
             left = column * size + (size - width) // 2
             sheet[top : top + height, left : left + width] = picture
-            legend.append({"row": row + 1, "column": column + 1, "label": cell["label"]})
+            entry = {"row": row + 1, "column": column + 1, "label": cell["label"]}
+            if "number" in cell:
+                entry["number"] = cell["number"]
+                _draw_number(sheet, cell["number"], column * size, (rows - row) * size, max(2, size // 64))
+            legend.append(entry)
     output = handler.policy.prepare_output_path(spec["output"], (".png",))
     image = bpy.data.images.new("mcp-contact-sheet", columns * size, rows * size, alpha=True)
     try:
@@ -286,6 +408,8 @@ def _perform(handler: CommandHandler, operation: dict) -> Any:
         return _run_recipe(handler, operation["recipe"])
     if "apply_material" in operation:
         return apply_material(handler, operation["apply_material"])
+    if "append_resource" in operation:
+        return append_resource(handler, operation["append_resource"])
     if "check_bindings" in operation:
         return check_bindings(operation["check_bindings"])
     if "contact_sheet" in operation:

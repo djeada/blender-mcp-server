@@ -124,6 +124,7 @@ LEGACY_TOOLS = [
     "pipeline_project",
     "pipeline_library",
     "pipeline_run",
+    "pipeline_asset",
 ]
 
 

@@ -1,0 +1,4 @@
+.godot/
+pack/
+*.import
+*.uid

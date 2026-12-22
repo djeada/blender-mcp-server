@@ -28,7 +28,8 @@ connection, journal recorder and headless job manager. Reconnecting the socket p
 Closing the session stops its headless jobs and releases the connection.
 `knowledge/` holds the packaged guides and workflows.
 `pipeline/` holds [asset projects](pipelines.md): the SQLite registry, the template compiler and the run
-manager. It needs no bridge; each build step runs in headless Blender through the add-on's `pipeline.py`.
+manager, with `api.py` as the one entry point for the MCP tools and for `service.py`, the JSON-lines process
+behind the add-on's Asset Pipeline panel (`pipeline_panel.py`). It needs no bridge; each build step runs in headless Blender through the add-on's `pipeline.py`.
 `capabilities.py` assigns each tool to a capability group and resolves the startup
 [profile](profiles.md); `search.py` ranks on-demand matches and `wire.py` bounds compact payloads and
 keeps the full copies for continuation reads.

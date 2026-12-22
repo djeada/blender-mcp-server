@@ -16,6 +16,7 @@ Args:
     energy (float): Multiplies the swing of legs, arms and trunk, 0.5 to 1.5. Default: 1
     gaze (bool): Glance around with the eyes, the head following, and blink. Needs the eyes and lids of
         face-parts on the rig; without them only the head turns. Default: true, false for attack, hit and death
+    grip (list[str]): Hands ("L", "R") that close around what they hold. Needs a rig with fingers. Default: none
     seed (int): Varies when and where the figure glances. Default: 0
     replace (bool): Replace the animation the rig and its eyes already have. Default: false (refused)
 
@@ -36,7 +37,7 @@ objects when gaze is on. The last frame repeats the first pose (except a death, 
 frames frame_start to frame_end - 1 loop
 (with gaze, the glances end before the last half second). Arms are first lowered from the rest pose to
 hang at the sides. IK constraints would override the keys, so they are muted and named in the notes.
-Fingers, when the rig has them, are slightly curled.
+Fingers, when the rig has them, are slightly curled, and closed in the hands named by grip.
 
 An attack winds up, cuts down and recovers with the feet planted where they stand; its "impact" event is the
 frame the hand is at its fastest. A hit flinches back from a blow to the chest and recovers ("impact" at the
@@ -233,7 +234,7 @@ class Skeleton:
         down = Vector((math.sin(math.radians(7)), 0, -math.cos(math.radians(7))))
         self.hang = {"L": along.rotation_difference(down)}
         self.hang["R"] = Quaternion((self.hang["L"].w, self.hang["L"].x, -self.hang["L"].y, -self.hang["L"].z))
-        self.curl = {}
+        self.curl, self.grip = {}, set()
         for side in "LR":
             if all(self.bones.get(f"{name}.{side}") for name in FINGERS):
                 hand = self.bones[f"hand.{side}"]
@@ -268,7 +269,8 @@ def limbs(skeleton, turns, side, hip, knee, pitch, swing, elbow, pelvis, lifted)
     turns[f"forearm.{side}"] = hang.inverted() @ turn(X, -elbow) @ hang
     if side in skeleton.curl:
         for name in FINGERS:
-            turns[f"{name}.{side}"] = Quaternion(skeleton.curl[side], math.radians(28 if name.endswith("1") else 34))
+            bend = (74, 92) if side in skeleton.grip else (28, 34)
+            turns[f"{name}.{side}"] = Quaternion(skeleton.curl[side], math.radians(bend[not name.endswith("1")]))
 
 
 def gait(skeleton, table, phase, energy, running):
@@ -531,6 +533,11 @@ def humanoid_motion(params):
     if distance and motion != "jump":
         raise ValueError("distance is for jump; walk and run take travel")
     seed = whole(params.get("seed", 0), "seed", 0, 1000000)
+    grip = params.get("grip") or []
+    if not isinstance(grip, (list, tuple)) or not set(grip) <= {"L", "R"}:
+        raise ValueError("grip lists hands: L, R or both")
+    if missing := [side for side in grip if any(rig.data.bones.get(f"{name}.{side}") is None for name in FINGERS)]:
+        raise ValueError(f"Hand {missing[0]} has no finger bones; rig with humanoid-rig fingers=true")
     face = face_objects(rig) if flags["gaze"] else {}
     animated = [rig, *face.values()]
     busy = [item.name for item in animated if item.animation_data and item.animation_data.action]
@@ -547,6 +554,7 @@ def humanoid_motion(params):
     for constraint in solvers:
         constraint.mute = True
     skeleton = Skeleton(rig)
+    skeleton.grip = set(grip)
     names = sorted({*REQUIRED, *(f"{name}.{side}" for side in skeleton.curl for name in FINGERS)})
     for bone in rig.pose.bones:
         bone.rotation_mode = "QUATERNION"

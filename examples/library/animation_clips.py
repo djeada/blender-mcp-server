@@ -12,6 +12,7 @@ Args:
     armature (str): Armature object. apply: the rig that plays the clip. list: only clips that key its bones.
         export: which of the action's slots to read (Blender 4.4 and later). import: also play it on this rig
     rename (str): set: a new name; refused if another action has it
+        (any set also keeps the clip in the .blend while nothing plays it, so a rig can hold several)
     frame_start, frame_end (int): set: a manual range for the clip. Keys outside it are not played
     loop (bool): set: the clip repeats (the action's cyclic flag)
     fps (float): set: the frame rate the clip was made for, 1 to 240
@@ -84,6 +85,7 @@ BONE_PATH = re.compile(
 OBJECT_PATHS = ("location", "rotation_quaternion", "rotation_euler", "rotation_axis_angle", "scale")
 ROTATION_OF = {"rotation_quaternion": "QUATERNION", "rotation_axis_angle": "AXIS_ANGLE"}
 EULER = {"XYZ", "XZY", "YXZ", "YZX", "ZXY", "ZYX"}
+EVENT_DETAILS = ("type", "end_frame", "socket", "volume")  # what gameplay-motion adds to an event
 SIZES = {"location": 3, "rotation_quaternion": 4, "rotation_euler": 3, "rotation_axis_angle": 4, "scale": 3}
 
 
@@ -250,7 +252,17 @@ def meta_of(action):
 
 
 def events_of(action):
-    return [{"frame": int(marker.frame), "name": marker.name} for marker in action.pose_markers]
+    """The markers, each with the type, socket and hit volume gameplay-motion recorded for it."""
+    try:
+        details = {(d["frame"], d["name"]): d for d in json.loads(meta_of(action).get("event_details", "[]"))}
+    except (KeyError, TypeError, ValueError):
+        details = {}
+    found = []
+    for marker in action.pose_markers:
+        extra = details.get((marker.frame, marker.name), {})
+        event = {"frame": int(marker.frame), "name": marker.name}
+        found.append({**event, **{key: extra[key] for key in EVENT_DETAILS if key in extra}})
+    return found
 
 
 def clip_info(action, holder=None):
@@ -335,6 +347,8 @@ def setting(wanted):
         for event in wanted["events"]:
             action.pose_markers.new(event["name"]).frame = event["frame"]
         changed["events"] = wanted["events"]
+    # A clip somebody named or described is kept in the file even while the armature plays another one.
+    action.use_fake_user = True
     return {"operation": "set", "clip": action.name, "changed": changed, "info": clip_info(action, rig)}
 
 
@@ -591,6 +605,15 @@ def importing(wanted):
         for key in ("source", "license"):
             if isinstance(document.get(key), str):
                 meta[key] = document[key][:200]
+        details = []
+        for event in document.get("events", [])[:MAX_EVENTS]:
+            if isinstance(event, dict) and isinstance(event.get("type"), str):
+                extra = {key: event[key] for key in ("frame", "name", *EVENT_DETAILS) if key in event}
+                if isinstance(extra.get("socket"), str):
+                    extra["socket"] = mapping.get(extra["socket"], extra["socket"])
+                details.append(extra)
+        if details:
+            meta["event_details"] = json.dumps(details, separators=(",", ":"))
         action["mcp_clip"] = meta
         for event in document.get("events", [])[:MAX_EVENTS]:
             if isinstance(event, dict) and isinstance(event.get("name"), str) and isinstance(event.get("frame"), int):
