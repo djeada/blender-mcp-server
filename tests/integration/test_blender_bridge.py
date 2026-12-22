@@ -363,6 +363,7 @@ def test_ordered_batch_and_three_modifier_types(call):
     for name, mesh, kind, settings in (
         ("BatchCube", None, "BEVEL", {"segments": 3}),
         ("BatchPlane", "plane", "SOLIDIFY", {"thickness": 0.2}),
+        ("BatchLight", "cube", "DECIMATE", {"ratio": 0.5}),
         ("BatchSphere", "sphere", "MIRROR", {"use_axis": [True, False, True]}),
     ):
         if mesh:

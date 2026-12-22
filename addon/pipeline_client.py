@@ -109,10 +109,10 @@ class ServiceClient:
                     done(None, self.error)
                 handled += len(waiting)
                 continue
-            done = self._waiting.pop(answer.get("id"), None)
-            if done is not None:
+            reply_to = answer.get("id")
+            if reply_to in self._waiting:
                 error = answer.get("error")
-                done(answer.get("result"), str(error["message"]) if error else None)
+                self._waiting.pop(reply_to)(answer.get("result"), str(error["message"]) if error else None)
                 handled += 1
 
     def stop(self) -> None:

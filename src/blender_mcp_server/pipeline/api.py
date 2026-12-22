@@ -327,7 +327,7 @@ async def _summary(host: Host, scene: Path) -> dict:
 
 
 def _meshes(summary: dict) -> list[str]:
-    names = [name for name, item in summary["objects"].items() if item["type"] == "MESH"]
+    names = [name for name, item in summary["objects"].items() if item["type"] == "MESH" and not item.get("collision")]
     if not names:
         raise conflict("The built scene holds no mesh")
     return sorted(names)
@@ -730,7 +730,9 @@ async def _style(host: Host, registry: Registry, authorize: Authorize, data: dic
     for name, scene, objects in sources:
         chosen = objects or _meshes(await _summary(host, scene))
         found = (await _recipes(host, scene, [("style-measure", {"objects": chosen, **extra})]))[0]
-        measured += [{**item, "source": name} for item in found["assets"]]
+        # Assets of one template name their objects alike.
+        prefix = f"{name}/" if len(sources) > 1 else ""
+        measured += [{**item, "name": prefix + item["name"], "source": name} for item in found["assets"]]
         extra = {} if len(sources) > 1 else extra
     if profile := data.get("compare"):
         settings = registry.get("profile", profile)["data"].get("settings", {})

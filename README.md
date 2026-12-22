@@ -2,6 +2,32 @@
 
 An MCP server that lets an AI assistant work in your own Blender. It models, sculpts, textures, rigs, animates, lights and renders through typed tools, 83 reviewed recipes for the hard parts, and offline guides that plan the work.
 
+<img src="docs/showcase/duel.gif" alt="In a torch-lit stone hall a knight with sword and kite shield trades blows with a raider in plate armor, who falls on his back" width="100%">
+
+> *"Make me an RPG pack: a knight, a raider and a mage with weapons, attack and death animations, and a dungeon for them to fight in."*
+
+<table>
+<tr>
+<td width="60%" valign="top"><img src="docs/showcase/game.gif" alt="The same knight as a pixel-art sprite walks through a torch-lit dungeon in Godot and defeats the raider and the mage in bursts of teal magic" width="100%"></td>
+<td width="40%" valign="top"><img src="docs/showcase/shields.png" alt="Twelve numbered shields: round, heater, kite and tower shapes with a cross, a chevron and a star" width="100%"></td>
+</tr>
+<tr>
+<td valign="top"><em>"Now the same characters as sprites, in a small game I can play."</em> It runs in Godot: move with WASD, attack with space.</td>
+<td valign="top"><em>"Show me twelve shields for the guild and let me pick one."</em></td>
+</tr>
+</table>
+
+Build the pack yourself with one command, two to four minutes on a fast desktop. Every character comes out as an animated `.glb`, a sprite sheet, a portrait and a `.blend`:
+
+```sh
+python scripts/rpg_pack.py build/rpg-pack
+godot --path build/rpg-pack/game
+```
+
+Change the guild's paint, and only the assets that use it are built again. [How the pack works](docs/pipelines.md#example-an-rpg-pack).
+
+## Whole scenes too
+
 <img src="docs/showcase/walk.gif" alt="A person in a red jumper walks along a wet pavement at night toward the camera, past lit shopfronts reflected in the road, glancing to the side" width="100%">
 
 > *"Build a wet city street at night with lit shopfronts and low fog. Put a person on the pavement, have them walk toward the camera and look around, and track back with them."*
@@ -25,9 +51,9 @@ An MCP server that lets an AI assistant work in your own Blender. It models, scu
 </tr>
 </table>
 
-Nothing here is downloaded or motion-captured. Recipes generate the street, the buildings, the fog, and the person with face, eyes, strand hair, clothes and gait; the car's model and the glass and metal materials are `bpy` code of the kind an assistant writes. Lighting is Cycles with the CC0 HDRIs that ship with Blender ([Poly Haven](https://polyhaven.com)). The quotes show the kind of request to make, not transcripts: [`scripts/render_showcase.py`](scripts/render_showcase.py) sends the MCP calls an assistant would send, so every picture can be reproduced and changed.
+Nothing here is downloaded or motion-captured. Recipes generate the armor, the weapons, the dungeon, the street, the buildings, the fog, and the person with face, eyes, strand hair, clothes and gait; the car's model and the glass and metal materials are `bpy` code of the kind an assistant writes. Lighting is Cycles with the CC0 HDRIs that ship with Blender ([Poly Haven](https://polyhaven.com)). The quotes show the kind of request to make, not transcripts: [`scripts/rpg_pack.py`](scripts/rpg_pack.py) and [`scripts/render_showcase.py`](scripts/render_showcase.py) send the MCP calls an assistant would send, and [`scripts/lib/rpg_scene.py`](scripts/lib/rpg_scene.py) films the fight, so every picture can be reproduced and changed.
 
-The person is a stylized figure, not a photoreal one. Lifelike skin, long hair and cloth that folds are not there yet, and detailed vehicles, plants and props are better [imported](docs/scenes.md#importing).
+The people are stylized figures, not photoreal ones. Lifelike skin, long hair and cloth that folds are not there yet, and detailed vehicles, plants and props are better [imported](docs/scenes.md#importing).
 
 ## Install
 
@@ -59,9 +85,10 @@ For anything larger, the assistant starts with `blender_workflow`, which returns
 | Rigs | Humanoids, any mesh from joint positions, and vehicles whose wheels roll and steer ([rigs](docs/scenes.md#rigs)) |
 | Scenes | Streets, buildings, facade detail, weathering, street furniture, fog, HDRI and sky, lighting rigs ([scenes](docs/scenes.md)) |
 | Landscapes | Seeded terrain, slope-aware materials, scattering, palms, rocks, ocean, physical sky ([landscapes](docs/landscapes.md)) |
+| Game kits | Swords, axes, staffs and shields, modular dungeon pieces, seeded levels, autotiles, icons and effect flipbooks ([levels](docs/levels.md)) |
 | Sprites | Characters and props rendered into directional sprite frames with a fixed scale and anchor, then packed into a pixel-art atlas with a shared palette and engine-ready JSON ([sprites](docs/sprites.md)) |
 | Delivery | Stills and animations, glTF, FBX and OBJ import and export, LODs and budget checks ([game readiness](docs/game-readiness.md)) |
-| Asset production | Saved projects with shared materials, versioned templates and resumable batch builds ([pipelines](docs/pipelines.md)) |
+| Asset production | Saved projects with shared materials, versioned templates, resumable batch builds, variants to pick from, revisions to go back to, reviews and a Godot import check ([pipelines](docs/pipelines.md)) |
 | Licensed assets | Opt-in search and verified download of CC0 HDRIs, PBR sets and models, with license and provenance kept ([acquisition](docs/acquisition.md)) |
 
 ## Documentation

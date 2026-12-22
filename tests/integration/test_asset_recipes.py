@@ -602,6 +602,59 @@ __result__ = {
 """
 
 
+_SOLDIER = """
+import bmesh
+from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+figure, shirt, helmet = (bpy.data.objects[args[k]] for k in ('figure', 'shirt', 'helmet'))
+bm = bmesh.new(); bm.from_mesh(shirt.data)
+left, holes = {e for e in bm.edges if e.is_boundary}, 0
+while left:
+    stack = [left.pop()]
+    holes += 1
+    while stack:
+        near = {e for v in stack.pop().verts for e in v.link_edges} & left
+        left -= near
+        stack += near
+bm.free()
+graph = bpy.context.evaluated_depsgraph_get()
+tree = BVHTree.FromObject(helmet, graph)
+into = helmet.matrix_world.inverted()
+eye = into @ (figure.matrix_world @ Vector(figure['humanoid_landmarks']['eye.L']))
+crown = into @ (figure.matrix_world @ Vector(figure['humanoid_landmarks']['head']))
+__result__ = {'openings': holes, 'eye_covered': tree.ray_cast(eye, into.to_3x3() @ Vector((0, -1, 0)))[0] is not None,
+              'head_covered': tree.ray_cast(crown, into.to_3x3() @ Vector((0, 0, 1)))[0] is not None}
+"""
+
+_REACH = """
+rig = bpy.data.objects[args['rig']]
+bpy.context.scene.frame_set(1); bpy.context.view_layer.update()
+tips = [b for b in rig.pose.bones if b.name.endswith('.R') and b.name.startswith('middle')]
+tip = max(tips, key=lambda b: len(b.parent_recursive))
+__result__ = (tip.tail - rig.pose.bones['hand.R'].head).length
+"""
+
+
+@pytest.mark.parametrize("build", ["heroic", "brute"])
+def test_a_soldier_sees_out_of_the_helmet_and_wears_a_whole_shirt(call, build):
+    name = f"SO{build}"
+    _run(call, "humanoid-base-mesh", name=name, preset=build, body="anatomical", detail="low", uv=False)
+    _run(call, "humanoid-rig", object=name, fingers=True)
+    shirt = _run(call, "humanoid-clothing", fit_to=name, garment="long_sleeve")
+    helmet = _run(call, "armor-piece", piece="helmet", fit_to=name, name=f"{name}Helmet", clearance=0.36)
+    cuirass = _run(call, "armor-piece", piece="cuirass", fit_to=name, name=f"{name}Cuirass", clearance=1)
+    assert helmet["closed"] and cuirass["closed"] and cuirass["attached_to"] == ["chest"]
+    seen = _python(call, _SOLDIER, figure=name, shirt=shirt["object"], helmet=helmet["objects"][0])
+    # the neck, two sleeves and the lower hem, with no hole at the throat or over the shoulders
+    assert seen == {"openings": 4, "eye_covered": False, "head_covered": True}
+    if build == "heroic":
+        rig = f"{name}_Rig"
+        _run(call, "humanoid-motion", armature=rig, motion="idle")
+        open_hand = _python(call, _REACH, rig=rig)
+        _run(call, "humanoid-motion", armature=rig, motion="idle", grip=["R"], replace=True)
+        assert _python(call, _REACH, rig=rig) < 0.75 * open_hand
+
+
 def test_a_dressed_humanoid_walks_with_planted_feet_and_blinks(call):
     _run(call, "humanoid-base-mesh", name="WK", body="anatomical", detail="low", location=[0, 160, 0], uv=False)
     _rejected(call, "humanoid-clothing", "is not rigged", fit_to="WK", garment="tshirt")

@@ -4600,7 +4600,7 @@
           "name": "OrcPauldron"
         }
       ],
-      "version": 5,
+      "version": 6,
       "blender_min": "3.6"
     },
     {
@@ -4828,7 +4828,7 @@
           "garment": "trousers"
         }
       ],
-      "version": 2,
+      "version": 3,
       "blender_min": "3.6"
     },
     {
@@ -10981,7 +10981,7 @@
           },
           "collection": {
             "type": "string",
-            "description": "Collection to export instead",
+            "description": "Collection to export instead; Scene Collection for the whole scene",
             "minLength": 1,
             "maxLength": 63
           },

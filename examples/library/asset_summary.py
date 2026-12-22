@@ -128,6 +128,7 @@ def describe_object(obj, depsgraph):
         geometry, uv = mesh_hashes(obj.data)
     return {
         "type": obj.type,
+        **({"collision": True} if obj.get("mcp_collision") else {}),  # made by collision-proxy, not for looking at
         "data": obj.data.name if obj.data else None,
         "parent": f"{obj.parent.name}/{obj.parent_bone}"
         if obj.parent and obj.parent_bone

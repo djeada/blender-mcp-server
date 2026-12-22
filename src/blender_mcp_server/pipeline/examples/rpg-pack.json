@@ -1,0 +1,2042 @@
+{
+ "description": "A small RPG pack on one profile: three characters with a shared rig, four clips, pixel-art sheets and portraits, four items with icons and colliders, and a dungeon with tiles.",
+ "definitions": [
+  {
+   "kind": "resource",
+   "id": "guild-steel",
+   "tags": [
+    "metal"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.5,
+     0.52,
+     0.56
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 1,
+     "roughness": 0.3
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "guild-brass",
+   "tags": [
+    "metal"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.62,
+     0.4,
+     0.13
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 1,
+     "roughness": 0.32
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "guild-leather",
+   "tags": [
+    "leather"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.1,
+     0.045,
+     0.02
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 0,
+     "roughness": 0.62
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "guild-oak",
+   "tags": [
+    "wood"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.12,
+     0.052,
+     0.022
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 0,
+     "roughness": 0.6
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "guild-paint",
+   "tags": [
+    "paint"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.03,
+     0.08,
+     0.26
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 0,
+     "roughness": 0.48
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "guild-linen",
+   "tags": [
+    "cloth"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.72,
+     0.62,
+     0.42
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 0,
+     "roughness": 0.55
+    }
+   }
+  },
+  {
+   "kind": "resource",
+   "id": "rune-crystal",
+   "tags": [
+    "crystal"
+   ],
+   "data": {
+    "kind": "material",
+    "color": [
+     0.02,
+     0.42,
+     0.6
+    ],
+    "license": "CC0-1.0",
+    "source": "example",
+    "data": {
+     "metallic": 0,
+     "roughness": 0.08
+    }
+   }
+  },
+  {
+   "kind": "profile",
+   "id": "hollowmoor",
+   "data": {
+    "title": "Hollowmoor: a small dungeon crawler",
+    "settings": {
+     "palette": {
+      "flagstone": [
+       0.36,
+       0.3,
+       0.24
+      ],
+      "rock": [
+       0.012,
+       0.013,
+       0.02
+      ],
+      "tunic": [
+       0.03,
+       0.07,
+       0.22
+      ],
+      "trousers": [
+       0.06,
+       0.04,
+       0.025
+      ],
+      "boots": [
+       0.045,
+       0.022,
+       0.012
+      ],
+      "stone": "#5d5a55",
+      "moss": "#4c5a35",
+      "spell": "#35e0c8"
+     },
+     "tile_px": 96,
+     "sprite": {
+      "directions": 4,
+      "size": [
+       256,
+       240
+      ],
+      "anchor_px": [
+       128,
+       172
+      ],
+      "pixels_per_unit": 48,
+      "colors": 32
+     },
+     "budgets": {
+      "hero_triangles": 80000
+     }
+    },
+    "resources": {
+     "steel": "guild-steel",
+     "brass": "guild-brass",
+     "leather": "guild-leather",
+     "oak": "guild-oak",
+     "paint": "guild-paint",
+     "linen": "guild-linen",
+     "crystal": "rune-crystal"
+    },
+    "locked": [
+     "resources.steel",
+     "resources.brass",
+     "resources.leather",
+     "resources.oak",
+     "settings.sprite"
+    ]
+   }
+  },
+  {
+   "kind": "generator",
+   "id": "guild-weapon",
+   "data": {
+    "title": "Weapons and shields of the guild",
+    "source": {
+     "type": "recipe",
+     "recipe": "game-weapon",
+     "arguments": {
+      "on_exists": "error"
+     }
+    },
+    "parameters": {
+     "name": {
+      "type": "string",
+      "maxLength": 40,
+      "default": "Item"
+     },
+     "kind": {
+      "type": "string",
+      "enum": [
+       "sword",
+       "sabre",
+       "dagger",
+       "axe",
+       "mace",
+       "spear",
+       "staff",
+       "shield"
+      ],
+      "default": "sword"
+     },
+     "length": {
+      "type": "number",
+      "minimum": 0.3,
+      "maximum": 2.2,
+      "default": 1.05
+     },
+     "width": {
+      "type": "number",
+      "minimum": 0.6,
+      "maximum": 1.8,
+      "default": 1
+     },
+     "glow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 0
+     }
+    },
+    "materials": {
+     "trim": {
+      "required": true
+     },
+     "grip": {
+      "required": true
+     },
+     "blade": {},
+     "wood": {},
+     "gem": {}
+    },
+    "license": "MIT",
+    "origin": "game-weapon recipe"
+   }
+  },
+  {
+   "kind": "generator",
+   "id": "guild-shield",
+   "data": {
+    "title": "Painted guild shields",
+    "source": {
+     "type": "recipe",
+     "recipe": "game-weapon",
+     "arguments": {
+      "kind": "shield"
+     }
+    },
+    "parameters": {
+     "name": {
+      "type": "string",
+      "maxLength": 40,
+      "default": "Shield"
+     },
+     "style": {
+      "type": "string",
+      "enum": [
+       "round",
+       "heater",
+       "kite",
+       "tower"
+      ],
+      "default": "kite"
+     },
+     "field": {
+      "type": "string",
+      "enum": [
+       "plain",
+       "halved",
+       "quartered",
+       "gyronny"
+      ],
+      "default": "halved"
+     },
+     "emblem": {
+      "type": "string",
+      "enum": [
+       "none",
+       "cross",
+       "chevron",
+       "star"
+      ],
+      "default": "chevron"
+     },
+     "height": {
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.3,
+      "default": 0.9,
+      "argument": "length"
+     }
+    },
+    "materials": {
+     "field": {
+      "required": true
+     },
+     "trim": {
+      "required": true
+     },
+     "blade": {},
+     "grip": {},
+     "wood": {},
+     "field2": {}
+    },
+    "license": "MIT",
+    "origin": "game-weapon recipe"
+   }
+  },
+  {
+   "kind": "template",
+   "id": "adventurer",
+   "data": {
+    "title": "Hollowmoor adventurer",
+    "profile": "hollowmoor",
+    "description": "An armored character on the shared rig with idle, walk, attack and death clips, as a game model and a pixel-art sheet.",
+    "parameters": {
+     "build": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "heroic",
+       "stocky",
+       "slender",
+       "brute"
+      ],
+      "default": "heroic"
+     },
+     "height": {
+      "type": "number",
+      "minimum": 1.4,
+      "maximum": 2.2,
+      "default": 1.8
+     },
+     "skin": {
+      "type": "array",
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "default": [
+       0.55,
+       0.33,
+       0.23
+      ]
+     },
+     "tunic": {
+      "type": "array",
+      "items": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "default": [
+       0.03,
+       0.07,
+       0.22
+      ]
+     },
+     "weapon": {
+      "type": "string",
+      "enum": [
+       "sword",
+       "sabre",
+       "axe",
+       "mace",
+       "staff"
+      ],
+      "default": "sword"
+     },
+     "weapon_length": {
+      "type": "number",
+      "minimum": 0.6,
+      "maximum": 2,
+      "default": 1.05
+     },
+     "weapon_glow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 0
+     },
+     "role": {
+      "type": "string",
+      "maxLength": 40,
+      "default": "guard"
+     }
+    },
+    "resources": {
+     "steel": {
+      "kind": "material"
+     },
+     "brass": {
+      "kind": "material"
+     },
+     "leather": {
+      "kind": "material"
+     },
+     "oak": {
+      "kind": "material"
+     },
+     "crystal": {
+      "kind": "material"
+     }
+    },
+    "prompts": {
+     "look": {
+      "text": "Check that this ${role} reads clearly at sprite size: the weapon stands out, and the armor and tunic do not merge.",
+      "references": [
+       "steel",
+       "leather"
+      ],
+      "reviewer": "any"
+     }
+    },
+    "steps": [
+     {
+      "id": "body",
+      "recipe": "humanoid-base-mesh",
+      "arguments": {
+       "name": "Hero",
+       "preset": {
+        "$param": "build"
+       },
+       "height": {
+        "$param": "height"
+       },
+       "body": "anatomical",
+       "detail": "low"
+      }
+     },
+     {
+      "id": "rig",
+      "recipe": "humanoid-rig",
+      "arguments": {
+       "object": "Hero",
+       "fingers": true
+      },
+      "expect": {
+       "unweighted_vertices": 0
+      }
+     },
+     {
+      "id": "face",
+      "recipe": "face-parts",
+      "arguments": {
+       "fit_to": "Hero",
+       "parts": [
+        "eyes",
+        "brows"
+       ]
+      }
+     },
+     {
+      "id": "skin",
+      "command": "material.create",
+      "params": {
+       "name": "Skin",
+       "color": {
+        "$param": "skin"
+       }
+      }
+     },
+     {
+      "id": "skin_on",
+      "command": "material.assign",
+      "params": {
+       "object": "Hero",
+       "material": "Skin"
+      }
+     },
+     {
+      "id": "trousers",
+      "recipe": "humanoid-clothing",
+      "arguments": {
+       "fit_to": "Hero",
+       "garment": "trousers",
+       "name": "Hero_trousers",
+       "color": {
+        "$setting": "palette.trousers"
+       }
+      }
+     },
+     {
+      "id": "tunic",
+      "recipe": "humanoid-clothing",
+      "arguments": {
+       "fit_to": "Hero",
+       "garment": "long_sleeve",
+       "name": "Hero_tunic",
+       "color": {
+        "$param": "tunic"
+       }
+      }
+     },
+     {
+      "id": "boots",
+      "recipe": "humanoid-clothing",
+      "arguments": {
+       "fit_to": "Hero",
+       "garment": "shoes",
+       "name": "Hero_boots",
+       "color": {
+        "$setting": "palette.boots"
+       }
+      }
+     },
+     {
+      "id": "helmet",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "helmet",
+       "fit_to": "Hero",
+       "name": "Hero_helmet",
+       "clearance": 0.36,
+       "segments": 48
+      }
+     },
+     {
+      "id": "cuirass",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "cuirass",
+       "fit_to": "Hero",
+       "name": "Hero_cuirass",
+       "clearance": 1,
+       "segments": 32
+      }
+     },
+     {
+      "id": "pauldrons",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "pauldron",
+       "fit_to": "Hero",
+       "name": "Hero_pauldron",
+       "side": "both",
+       "clearance": 0.32
+      }
+     },
+     {
+      "id": "bracers",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "bracer",
+       "fit_to": "Hero",
+       "name": "Hero_bracer",
+       "side": "both",
+       "clearance": 0.32
+      }
+     },
+     {
+      "id": "greaves",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "greave",
+       "fit_to": "Hero",
+       "name": "Hero_greave",
+       "side": "both",
+       "clearance": 0.32
+      }
+     },
+     {
+      "id": "belt",
+      "recipe": "armor-piece",
+      "arguments": {
+       "piece": "belt",
+       "fit_to": "Hero",
+       "name": "Hero_belt",
+       "clearance": 1,
+       "thickness": 0.014
+      }
+     },
+     {
+      "id": "plate",
+      "material": "steel",
+      "objects": [
+       {
+        "$step": "helmet",
+        "path": "objects"
+       },
+       {
+        "$step": "cuirass",
+        "path": "objects"
+       },
+       {
+        "$step": "pauldrons",
+        "path": "objects"
+       },
+       {
+        "$step": "bracers",
+        "path": "objects"
+       },
+       {
+        "$step": "greaves",
+        "path": "objects"
+       }
+      ]
+     },
+     {
+      "id": "strap",
+      "material": "leather",
+      "objects": [
+       {
+        "$step": "belt",
+        "path": "objects"
+       }
+      ]
+     },
+     {
+      "id": "sockets",
+      "recipe": "humanoid-sockets",
+      "arguments": {
+       "operation": "add",
+       "armature": "Hero_Rig"
+      }
+     },
+     {
+      "id": "weapon",
+      "generate": "guild-weapon",
+      "values": {
+       "name": "Weapon",
+       "kind": {
+        "$param": "weapon"
+       },
+       "length": {
+        "$param": "weapon_length"
+       },
+       "glow": {
+        "$param": "weapon_glow"
+       }
+      },
+      "materials": {
+       "blade": "steel",
+       "trim": "brass",
+       "grip": "leather",
+       "wood": "oak",
+       "gem": "crystal"
+      }
+     },
+     {
+      "id": "armed",
+      "recipe": "humanoid-sockets",
+      "arguments": {
+       "operation": "equip",
+       "armature": "Hero_Rig",
+       "item": "Weapon",
+       "socket": "hand.R",
+       "rotation": [
+        70,
+        0,
+        0
+       ]
+      }
+     },
+     {
+      "id": "idle",
+      "recipe": "humanoid-motion",
+      "arguments": {
+       "armature": "Hero_Rig",
+       "motion": "idle",
+       "cycles": 1,
+       "gaze": false,
+       "replace": true,
+       "grip": [
+        "L",
+        "R"
+       ]
+      },
+      "needs": [
+       "armed"
+      ]
+     },
+     {
+      "id": "idle_clip",
+      "recipe": "animation-clips",
+      "arguments": {
+       "operation": "set",
+       "clip": {
+        "$step": "idle",
+        "path": "action"
+       },
+       "rename": "idle"
+      }
+     },
+     {
+      "id": "walk",
+      "recipe": "humanoid-motion",
+      "arguments": {
+       "armature": "Hero_Rig",
+       "motion": "walk",
+       "cycles": 1,
+       "gaze": false,
+       "replace": true,
+       "grip": [
+        "L",
+        "R"
+       ]
+      }
+     },
+     {
+      "id": "walk_clip",
+      "recipe": "animation-clips",
+      "arguments": {
+       "operation": "set",
+       "clip": {
+        "$step": "walk",
+        "path": "action"
+       },
+       "rename": "walk"
+      }
+     },
+     {
+      "id": "attack",
+      "recipe": "humanoid-motion",
+      "arguments": {
+       "armature": "Hero_Rig",
+       "motion": "attack",
+       "cycles": 1,
+       "gaze": false,
+       "replace": true,
+       "grip": [
+        "L",
+        "R"
+       ]
+      },
+      "expect": {
+       "loops": true
+      }
+     },
+     {
+      "id": "attack_clip",
+      "recipe": "animation-clips",
+      "arguments": {
+       "operation": "set",
+       "clip": {
+        "$step": "attack",
+        "path": "action"
+       },
+       "rename": "attack"
+      }
+     },
+     {
+      "id": "death",
+      "recipe": "humanoid-motion",
+      "arguments": {
+       "armature": "Hero_Rig",
+       "motion": "death",
+       "cycles": 1,
+       "gaze": false,
+       "replace": true,
+       "grip": [
+        "L",
+        "R"
+       ]
+      }
+     },
+     {
+      "id": "death_clip",
+      "recipe": "animation-clips",
+      "arguments": {
+       "operation": "set",
+       "clip": {
+        "$step": "death",
+        "path": "action"
+       },
+       "rename": "death"
+      }
+     },
+     {
+      "id": "look",
+      "checkpoint": "look",
+      "needs": [
+       "death_clip"
+      ]
+     },
+     {
+      "id": "idle_frames",
+      "recipe": "sprite-render",
+      "needs": [
+       "death_clip"
+      ],
+      "arguments": {
+       "subject": "Hero_Rig",
+       "output_dir": {
+        "$workdir": "idle"
+       },
+       "name": "idle",
+       "action": "idle",
+       "clip": "idle",
+       "frame_step": 12,
+       "directions": {
+        "$setting": "sprite.directions"
+       },
+       "size": {
+        "$setting": "sprite.size"
+       },
+       "anchor_px": {
+        "$setting": "sprite.anchor_px"
+       },
+       "pixels_per_unit": {
+        "$setting": "sprite.pixels_per_unit"
+       },
+       "elevation": 25,
+       "samples": 16
+      },
+      "expect": {
+       "checks.ok": true
+      }
+     },
+     {
+      "id": "walk_frames",
+      "recipe": "sprite-render",
+      "needs": [
+       "death_clip"
+      ],
+      "arguments": {
+       "subject": "Hero_Rig",
+       "output_dir": {
+        "$workdir": "walk"
+       },
+       "name": "walk",
+       "action": "walk",
+       "clip": "walk",
+       "frame_step": 3,
+       "directions": {
+        "$setting": "sprite.directions"
+       },
+       "size": {
+        "$setting": "sprite.size"
+       },
+       "anchor_px": {
+        "$setting": "sprite.anchor_px"
+       },
+       "pixels_per_unit": {
+        "$setting": "sprite.pixels_per_unit"
+       },
+       "elevation": 25,
+       "samples": 16
+      },
+      "expect": {
+       "checks.ok": true
+      }
+     },
+     {
+      "id": "attack_frames",
+      "recipe": "sprite-render",
+      "needs": [
+       "death_clip"
+      ],
+      "arguments": {
+       "subject": "Hero_Rig",
+       "output_dir": {
+        "$workdir": "attack"
+       },
+       "name": "attack",
+       "action": "attack",
+       "clip": "attack",
+       "frame_step": 3,
+       "directions": {
+        "$setting": "sprite.directions"
+       },
+       "size": {
+        "$setting": "sprite.size"
+       },
+       "anchor_px": {
+        "$setting": "sprite.anchor_px"
+       },
+       "pixels_per_unit": {
+        "$setting": "sprite.pixels_per_unit"
+       },
+       "elevation": 25,
+       "samples": 16
+      },
+      "expect": {
+       "checks.ok": true
+      }
+     },
+     {
+      "id": "death_frames",
+      "recipe": "sprite-render",
+      "needs": [
+       "death_clip"
+      ],
+      "arguments": {
+       "subject": "Hero_Rig",
+       "output_dir": {
+        "$workdir": "death"
+       },
+       "name": "death",
+       "action": "death",
+       "clip": "death",
+       "frame_step": 6,
+       "directions": {
+        "$setting": "sprite.directions"
+       },
+       "size": {
+        "$setting": "sprite.size"
+       },
+       "anchor_px": {
+        "$setting": "sprite.anchor_px"
+       },
+       "pixels_per_unit": {
+        "$setting": "sprite.pixels_per_unit"
+       },
+       "elevation": 25,
+       "samples": 16
+      },
+      "expect": {
+       "checks.ok": true
+      }
+     },
+     {
+      "id": "sheet",
+      "recipe": "sprite-atlas",
+      "needs": [
+       "idle_frames",
+       "walk_frames",
+       "attack_frames",
+       "death_frames"
+      ],
+      "arguments": {
+       "manifests": [
+        {
+         "$step": "idle_frames",
+         "path": "manifest"
+        },
+        {
+         "$step": "walk_frames",
+         "path": "manifest"
+        },
+        {
+         "$step": "attack_frames",
+         "path": "manifest"
+        },
+        {
+         "$step": "death_frames",
+         "path": "manifest"
+        }
+       ],
+       "output_dir": {
+        "$workdir": "atlas"
+       },
+       "name": "hero",
+       "palette": {
+        "size": {
+         "$setting": "sprite.colors"
+        }
+       },
+       "outline": {
+        "color": "#14101a"
+       },
+       "trim": true,
+       "max_size": 4096,
+       "preview": {
+        "animation": {
+         "$workdir": "attack-preview.png"
+        },
+        "clip": "attack"
+       }
+      },
+      "expect": {
+       "checks.ok": true,
+       "checks.palette_violations": 0
+      }
+     },
+     {
+      "id": "portrait",
+      "recipe": "icon-render",
+      "needs": [
+       "death_clip"
+      ],
+      "arguments": {
+       "objects": [
+        "Hero_Rig"
+       ],
+       "kind": "portrait",
+       "output_dir": {
+        "$workdir": "portrait"
+       },
+       "name": "hero",
+       "sizes": [
+        128
+       ],
+       "samples": 32
+      }
+     },
+     {
+      "id": "source",
+      "save": true,
+      "file": "hero.blend",
+      "needs": [
+       "death_clip"
+      ]
+     },
+     {
+      "id": "tunic_low",
+      "command": "object.add_modifier",
+      "needs": [
+       "sheet",
+       "portrait",
+       "source"
+      ],
+      "params": {
+       "name": "Hero_tunic",
+       "modifier_type": "DECIMATE",
+       "modifier_name": "Game",
+       "properties": {
+        "ratio": 0.2
+       }
+      }
+     },
+     {
+      "id": "trousers_low",
+      "command": "object.add_modifier",
+      "params": {
+       "name": "Hero_trousers",
+       "modifier_type": "DECIMATE",
+       "modifier_name": "Game",
+       "properties": {
+        "ratio": 0.2
+       }
+      }
+     },
+     {
+      "id": "eye_uv",
+      "recipe": "uv-unwrap",
+      "arguments": {
+       "object": "Hero_Eye.L"
+      }
+     },
+     {
+      "id": "eye_uv2",
+      "recipe": "uv-unwrap",
+      "arguments": {
+       "object": "Hero_Eye.R"
+      }
+     },
+     {
+      "id": "eye_bake",
+      "recipe": "bake-maps",
+      "arguments": {
+       "low": "Hero_Eye.L",
+       "maps": [
+        "base_color"
+       ],
+       "output_dir": {
+        "$workdir": "eyes"
+       },
+       "resolution": 256
+      }
+     },
+     {
+      "id": "eye_paint",
+      "command": "material.set_texture_set",
+      "params": {
+       "name": "Hero_eye",
+       "maps": {
+        "base_color": {
+         "$step": "eye_bake",
+         "path": "maps.0.path"
+        }
+       },
+       "on_conflict": "replace"
+      }
+     },
+     {
+      "id": "model",
+      "recipe": "game-export",
+      "arguments": {
+       "collection": "Scene Collection",
+       "output_dir": {
+        "$workdir": "model"
+       },
+       "name": "hero",
+       "engine": "godot",
+       "clips": [
+        "idle",
+        "walk",
+        "attack",
+        "death"
+       ],
+       "center_on": "Hero_Rig",
+       "limits": {
+        "max_triangles": {
+         "$setting": "budgets.hero_triangles"
+        }
+       }
+      }
+     }
+    ],
+    "outputs": {
+     "atlas": {
+      "file": "atlas/hero.png",
+      "role": "sprite_atlas"
+     },
+     "frames": {
+      "file": "atlas/hero.json",
+      "role": "sprite_atlas",
+      "variant": "data"
+     },
+     "portrait": {
+      "file": "portrait/hero_Hero_Rig_128.png",
+      "role": "portrait"
+     },
+     "model": {
+      "file": "model/hero.glb",
+      "role": "game_mesh"
+     },
+     "source": {
+      "file": "hero.blend",
+      "role": "source"
+     }
+    },
+    "locked": [
+     "resources.steel"
+    ]
+   }
+  },
+  {
+   "kind": "template",
+   "id": "shield-bearer",
+   "data": {
+    "title": "Adventurer with a shield",
+    "extends": "adventurer",
+    "parameters": {
+     "shield": {
+      "type": "string",
+      "enum": [
+       "round",
+       "heater",
+       "kite",
+       "tower"
+      ],
+      "default": "kite"
+     },
+     "field": {
+      "type": "string",
+      "enum": [
+       "plain",
+       "halved",
+       "quartered",
+       "gyronny"
+      ],
+      "default": "halved"
+     },
+     "emblem": {
+      "type": "string",
+      "enum": [
+       "none",
+       "cross",
+       "chevron",
+       "star"
+      ],
+      "default": "chevron"
+     }
+    },
+    "resources": {
+     "paint": {
+      "kind": "material"
+     },
+     "linen": {
+      "kind": "material"
+     }
+    },
+    "steps": [
+     {
+      "id": "shield",
+      "needs": [
+       "armed"
+      ],
+      "generate": "guild-shield",
+      "values": {
+       "name": "Shield",
+       "style": {
+        "$param": "shield"
+       },
+       "field": {
+        "$param": "field"
+       },
+       "emblem": {
+        "$param": "emblem"
+       },
+       "height": 0.8
+      },
+      "materials": {
+       "blade": "steel",
+       "trim": "brass",
+       "grip": "leather",
+       "wood": "oak",
+       "field": "paint",
+       "field2": "linen"
+      }
+     },
+     {
+      "id": "shielded",
+      "needs": [
+       "shield"
+      ],
+      "recipe": "humanoid-sockets",
+      "arguments": {
+       "operation": "equip",
+       "armature": "Hero_Rig",
+       "item": "Shield",
+       "socket": "hand.L",
+       "rotation": [
+        0,
+        -38,
+        40
+       ],
+       "offset": [
+        0.03,
+        -0.02,
+        0.06
+       ]
+      }
+     },
+     {
+      "id": "idle",
+      "recipe": "humanoid-motion",
+      "arguments": {
+       "armature": "Hero_Rig",
+       "motion": "idle",
+       "cycles": 1,
+       "gaze": false,
+       "replace": true,
+       "grip": [
+        "L",
+        "R"
+       ]
+      },
+      "needs": [
+       "shielded"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "kind": "template",
+   "id": "guild-weapon-item",
+   "data": {
+    "title": "Weapon with icon, model and collider",
+    "profile": "hollowmoor",
+    "parameters": {
+     "kind": {
+      "type": "string",
+      "enum": [
+       "sword",
+       "sabre",
+       "dagger",
+       "axe",
+       "mace",
+       "spear",
+       "staff"
+      ],
+      "default": "sword"
+     },
+     "length": {
+      "type": "number",
+      "minimum": 0.3,
+      "maximum": 2.2,
+      "default": 1.05
+     },
+     "glow": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 0
+     },
+     "rarity": {
+      "type": "string",
+      "enum": [
+       "common",
+       "uncommon",
+       "rare",
+       "epic",
+       "legendary"
+      ],
+      "default": "common"
+     }
+    },
+    "resources": {
+     "steel": {
+      "kind": "material"
+     },
+     "brass": {
+      "kind": "material"
+     },
+     "leather": {
+      "kind": "material"
+     },
+     "oak": {
+      "kind": "material"
+     },
+     "crystal": {
+      "kind": "material"
+     }
+    },
+    "steps": [
+     {
+      "id": "item",
+      "generate": "guild-weapon",
+      "values": {
+       "name": "Item",
+       "kind": {
+        "$param": "kind"
+       },
+       "length": {
+        "$param": "length"
+       },
+       "glow": {
+        "$param": "glow"
+       }
+      },
+      "materials": {
+       "blade": "steel",
+       "trim": "brass",
+       "grip": "leather",
+       "wood": "oak",
+       "gem": "crystal"
+      }
+     },
+     {
+      "id": "collider",
+      "recipe": "collision-proxy",
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "shape": "convex",
+       "engine": "godot"
+      }
+     },
+     {
+      "id": "icon",
+      "recipe": "icon-render",
+      "needs": [
+       "item"
+      ],
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "output_dir": {
+        "$workdir": "icon"
+       },
+       "name": "item",
+       "sizes": [
+        128,
+        64
+       ],
+       "azimuth": 90,
+       "elevation": 10,
+       "roll": 40,
+       "rarity": {
+        "$param": "rarity"
+       },
+       "background": "rarity",
+       "samples": 32
+      }
+     },
+     {
+      "id": "model",
+      "recipe": "game-export",
+      "needs": [
+       "collider"
+      ],
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "output_dir": {
+        "$workdir": "model"
+       },
+       "name": "item",
+       "engine": "godot"
+      }
+     },
+     {
+      "id": "source",
+      "save": true,
+      "file": "item.blend",
+      "needs": [
+       "item"
+      ]
+     }
+    ],
+    "outputs": {
+     "icon": {
+      "file": "icon/item_Item_128.png",
+      "role": "icon"
+     },
+     "small": {
+      "file": "icon/item_Item_64.png",
+      "role": "icon",
+      "variant": "small"
+     },
+     "model": {
+      "file": "model/item.glb",
+      "role": "game_mesh"
+     },
+     "source": {
+      "file": "item.blend",
+      "role": "source"
+     }
+    }
+   }
+  },
+  {
+   "kind": "template",
+   "id": "guild-shield-item",
+   "data": {
+    "title": "Shield with icon, model and collider",
+    "profile": "hollowmoor",
+    "parameters": {
+     "style": {
+      "type": "string",
+      "enum": [
+       "round",
+       "heater",
+       "kite",
+       "tower"
+      ],
+      "default": "kite"
+     },
+     "field": {
+      "type": "string",
+      "enum": [
+       "plain",
+       "halved",
+       "quartered",
+       "gyronny"
+      ],
+      "default": "halved"
+     },
+     "emblem": {
+      "type": "string",
+      "enum": [
+       "none",
+       "cross",
+       "chevron",
+       "star"
+      ],
+      "default": "chevron"
+     },
+     "rarity": {
+      "type": "string",
+      "enum": [
+       "common",
+       "uncommon",
+       "rare",
+       "epic",
+       "legendary"
+      ],
+      "default": "common"
+     }
+    },
+    "resources": {
+     "steel": {
+      "kind": "material"
+     },
+     "brass": {
+      "kind": "material"
+     },
+     "leather": {
+      "kind": "material"
+     },
+     "oak": {
+      "kind": "material"
+     },
+     "paint": {
+      "kind": "material"
+     },
+     "linen": {
+      "kind": "material"
+     }
+    },
+    "steps": [
+     {
+      "id": "item",
+      "generate": "guild-shield",
+      "values": {
+       "name": "Item",
+       "style": {
+        "$param": "style"
+       },
+       "field": {
+        "$param": "field"
+       },
+       "emblem": {
+        "$param": "emblem"
+       }
+      },
+      "materials": {
+       "blade": "steel",
+       "trim": "brass",
+       "grip": "leather",
+       "wood": "oak",
+       "field": "paint",
+       "field2": "linen"
+      }
+     },
+     {
+      "id": "collider",
+      "recipe": "collision-proxy",
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "shape": "convex",
+       "engine": "godot"
+      }
+     },
+     {
+      "id": "icon",
+      "recipe": "icon-render",
+      "needs": [
+       "item"
+      ],
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "output_dir": {
+        "$workdir": "icon"
+       },
+       "name": "item",
+       "sizes": [
+        128,
+        64
+       ],
+       "azimuth": -20,
+       "elevation": 10,
+       "roll": 0,
+       "rarity": {
+        "$param": "rarity"
+       },
+       "background": "rarity",
+       "samples": 32
+      }
+     },
+     {
+      "id": "model",
+      "recipe": "game-export",
+      "needs": [
+       "collider"
+      ],
+      "arguments": {
+       "objects": [
+        "Item"
+       ],
+       "output_dir": {
+        "$workdir": "model"
+       },
+       "name": "item",
+       "engine": "godot"
+      }
+     },
+     {
+      "id": "source",
+      "save": true,
+      "file": "item.blend",
+      "needs": [
+       "item"
+      ]
+     }
+    ],
+    "outputs": {
+     "icon": {
+      "file": "icon/item_Item_128.png",
+      "role": "icon"
+     },
+     "small": {
+      "file": "icon/item_Item_64.png",
+      "role": "icon",
+      "variant": "small"
+     },
+     "model": {
+      "file": "model/item.glb",
+      "role": "game_mesh"
+     },
+     "source": {
+      "file": "item.blend",
+      "role": "source"
+     }
+    }
+   }
+  },
+  {
+   "kind": "template",
+   "id": "dungeon-set",
+   "data": {
+    "title": "Dungeon kit, level and tiles",
+    "profile": "hollowmoor",
+    "parameters": {
+     "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999,
+      "default": 3
+     },
+     "rooms": {
+      "type": "integer",
+      "minimum": 3,
+      "maximum": 14,
+      "default": 6
+     }
+    },
+    "steps": [
+     {
+      "id": "flagstone",
+      "command": "material.create",
+      "params": {
+       "name": "Moor_floor",
+       "color": {
+        "$setting": "palette.flagstone"
+       }
+      }
+     },
+     {
+      "id": "rock",
+      "command": "material.create",
+      "params": {
+       "name": "Moor_wall",
+       "color": {
+        "$setting": "palette.rock"
+       }
+      }
+     },
+     {
+      "id": "slabs",
+      "command": "shader.edit_graph",
+      "params": {
+       "material": "Moor_floor",
+       "operations": [
+        {
+         "op": "add_node",
+         "type": "ShaderNodeTexBrick",
+         "id": "Slabs",
+         "inputs": {
+          "Color1": [
+           0.2,
+           0.175,
+           0.16,
+           1
+          ],
+          "Color2": [
+           0.13,
+           0.115,
+           0.11,
+           1
+          ],
+          "Mortar": [
+           0.05,
+           0.045,
+           0.045,
+           1
+          ],
+          "Scale": 1.0,
+          "Mortar Size": 0.035,
+          "Brick Width": 1.0,
+          "Row Height": 0.5
+         }
+        },
+        {
+         "op": "add_node",
+         "type": "ShaderNodeTexCoord",
+         "id": "Where"
+        },
+        {
+         "op": "connect",
+         "from": "Where",
+         "from_socket": "Object",
+         "to": "Slabs",
+         "to_socket": "Vector"
+        },
+        {
+         "op": "connect",
+         "from": "Slabs",
+         "from_socket": "Color",
+         "to": "Principled BSDF",
+         "replace": true,
+         "to_socket": "Base Color"
+        }
+       ]
+      }
+     },
+     {
+      "id": "kit",
+      "recipe": "modular-kit",
+      "arguments": {
+       "name": "Kit",
+       "style": "dungeon",
+       "seed": {
+        "$param": "seed"
+       },
+       "materials": {
+        "floor": "Moor_floor",
+        "wall": "Moor_wall"
+       }
+      },
+      "expect": {
+       "validation.ok": true
+      }
+     },
+     {
+      "id": "plan",
+      "recipe": "level-layout",
+      "arguments": {
+       "operation": "generate",
+       "name": "Level",
+       "type": "dungeon",
+       "seed": {
+        "$param": "seed"
+       },
+       "size": [
+        18,
+        14
+       ],
+       "dungeon": {
+        "rooms": {
+         "$param": "rooms"
+        }
+       },
+       "output_path": {
+        "$workdir": "level.json"
+       }
+      }
+     },
+     {
+      "id": "build",
+      "recipe": "level-layout",
+      "arguments": {
+       "operation": "build",
+       "name": "Level"
+      }
+     },
+     {
+      "id": "check",
+      "recipe": "level-layout",
+      "arguments": {
+       "operation": "validate",
+       "name": "Level"
+      },
+      "expect": {
+       "ok": true
+      }
+     },
+     {
+      "id": "tiles",
+      "recipe": "tileset-render",
+      "needs": [
+       "kit"
+      ],
+      "arguments": {
+       "output_dir": {
+        "$workdir": "tiles"
+       },
+       "name": "dungeon",
+       "base": {
+        "material": "Moor_wall"
+       },
+       "over": {
+        "material": "Moor_floor"
+       },
+       "pieces": [
+        "Kit_pillar"
+       ],
+       "tile_px": {
+        "$setting": "tile_px"
+       },
+       "set": "blob47",
+       "variants": 0,
+       "samples": 8
+      }
+     },
+     {
+      "id": "source",
+      "save": true,
+      "file": "dungeon.blend",
+      "needs": [
+       "check"
+      ]
+     }
+    ],
+    "outputs": {
+     "tiles": {
+      "file": "tiles/dungeon.png",
+      "role": "tileset"
+     },
+     "source": {
+      "file": "dungeon.blend",
+      "role": "source"
+     },
+     "layout": {
+      "file": "level.json",
+      "role": "layout"
+     }
+    }
+   }
+  },
+  {
+   "kind": "template",
+   "id": "guild-effect",
+   "data": {
+    "title": "Spell effect as a flipbook",
+    "profile": "hollowmoor",
+    "parameters": {
+     "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9999,
+      "default": 1
+     },
+     "frames": {
+      "type": "integer",
+      "minimum": 8,
+      "maximum": 32,
+      "default": 16
+     }
+    },
+    "steps": [
+     {
+      "id": "flipbook",
+      "recipe": "vfx-flipbook",
+      "arguments": {
+       "preset": "magic",
+       "color": {
+        "$setting": "palette.spell"
+       },
+       "seed": {
+        "$param": "seed"
+       },
+       "frames": {
+        "$param": "frames"
+       },
+       "output_dir": {
+        "$workdir": "effect"
+       },
+       "name": "effect",
+       "size": [
+        128,
+        128
+       ]
+      }
+     }
+    ],
+    "outputs": {
+     "effect": {
+      "file": "effect/effect.png",
+      "role": "flipbook"
+     },
+     "timing": {
+      "file": "effect/effect.json",
+      "role": "flipbook", "variant": "timing"
+     }
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "guild-knight",
+   "data": {
+    "template": "shield-bearer",
+    "parameters": {
+     "role": "knight",
+     "shield": "kite",
+     "field": "halved",
+     "emblem": "chevron"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "moor-raider",
+   "data": {
+    "template": "adventurer",
+    "parameters": {
+     "build": "stocky",
+     "height": 1.92,
+     "skin": [
+      0.42,
+      0.24,
+      0.16
+     ],
+     "tunic": [
+      0.2,
+      0.03,
+      0.02
+     ],
+     "weapon": "axe",
+     "weapon_length": 1.0,
+     "role": "raider"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "rune-mage",
+   "data": {
+    "template": "adventurer",
+    "parameters": {
+     "build": "slender",
+     "skin": [
+      0.3,
+      0.17,
+      0.11
+     ],
+     "tunic": [
+      0.12,
+      0.03,
+      0.17
+     ],
+     "weapon": "staff",
+     "weapon_length": 1.75,
+     "weapon_glow": 4,
+     "role": "mage"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "iron-sword",
+   "data": {
+    "template": "guild-weapon-item",
+    "parameters": {
+     "kind": "sword"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "war-axe",
+   "data": {
+    "template": "guild-weapon-item",
+    "parameters": {
+     "kind": "axe",
+     "length": 0.85,
+     "rarity": "uncommon"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "rune-staff",
+   "data": {
+    "template": "guild-weapon-item",
+    "parameters": {
+     "kind": "staff",
+     "length": 1.75,
+     "glow": 4,
+     "rarity": "epic"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "guard-shield",
+   "data": {
+    "template": "guild-shield-item",
+    "parameters": {
+     "rarity": "rare"
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "rune-burst",
+   "data": {
+    "template": "guild-effect",
+    "parameters": {
+     "seed": 3
+    }
+   }
+  },
+  {
+   "kind": "asset",
+   "id": "moor-dungeon",
+   "data": {
+    "template": "dungeon-set",
+    "parameters": {}
+   }
+  }
+ ]
+}

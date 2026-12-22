@@ -119,7 +119,8 @@ def _tick() -> float | None:
 
 
 def _items(kind: str) -> list[dict]:
-    return (state.overview or {}).get("definitions", {}).get(kind, [])
+    found: list[dict] = (state.overview or {}).get("definitions", {}).get(kind, [])
+    return found
 
 
 def _asset_changed(settings, _context) -> None:
@@ -340,7 +341,7 @@ class MCP_OT_PipelineReview(_Connected, bpy.types.Operator):
             "reviewer": settings.reviewer,
             "notes": settings.notes,
         }
-        ask("approve", {"run": state.run["run"], "data": data}, _show_run, "Review recorded")
+        ask("approve", {"run": (state.run or {}).get("run"), "data": data}, _show_run, "Review recorded")
         settings.notes = ""
         return {"FINISHED"}
 

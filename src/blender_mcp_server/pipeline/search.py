@@ -11,7 +11,7 @@ import shlex
 import sqlite3
 from typing import TYPE_CHECKING, Any
 
-from blender_mcp_server.pipeline import representations
+from blender_mcp_server.pipeline import compiler, representations
 from blender_mcp_server.pipeline.store import KINDS
 from blender_mcp_server.shared import protocol
 
@@ -167,6 +167,15 @@ def _uses(registry: Registry, resource_id: str) -> dict[tuple[str, str], str]:
             if (other_kind, other) not in found and len(found) < 2000:
                 found[other_kind, other] = f"uses {path}"
                 queue.append((other_kind, other, f"{path} through {name}"))
+    if "resource" in kinds:
+        # A profile offers resources to every asset built on it; only those with a slot for one use it.
+        for kind, entity_id in [key for key in found if key[0] == "asset"]:
+            try:
+                plan, _ = compiler.compile_asset(registry, entity_id)
+            except protocol.BridgeError:
+                continue  # it cannot be built now, so what it names is all there is to go by
+            if resource_id not in {item["id"] for item in plan["resources"].values()}:
+                del found[kind, entity_id]
     return found
 
 

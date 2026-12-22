@@ -127,10 +127,15 @@ def wrapped(tree, center, basis, nominal, segments, gap):
 
 
 def shell(rings, segments, thickness, cap_top):
-    """Rings of (center, axis frame, radius x, radius y) or (center, frame, [radius per segment]) → closed shell."""
+    """Closed shell over rings, each a list of points around it, or (center, axis frame, radius x, radius y), or
+    (center, frame, [radius per segment])."""
     bm = bmesh.new()
     loops = []
-    for center, basis, *radii in rings:
+    for ring in rings:
+        if isinstance(ring, list):
+            loops.append([bm.verts.new(point) for point in ring])
+            continue
+        center, basis, *radii = ring
         loop = []
         for i in range(segments):
             angle = math.tau * i / segments
@@ -254,13 +259,25 @@ def build_piece(piece, marks, side, clearance, thickness, segments, options):
         basis = frame(up)
         rings = []
         height = (top - head).length + radius * 0.4
-        start = (jaw - head).dot(up) * 0.7  # down to the ears; the face stays open only by the clearance
+        start = (jaw - head).dot(up) * 0.7  # down to the ears, and to the brow over the face
+        eye = marks["eye.L"][0] if "eye.L" in marks else head
+        brow = min((eye - head).dot(up) + radius * 0.34, height * 0.6)
+        edges = []
+        for i in range(segments):
+            angle = math.tau * i / segments
+            out = basis @ Vector((math.cos(angle), math.sin(angle), 0))
+            open_ = min(1.0, max(0.0, (-out.y - 0.5) / 0.25))  # the figure faces -Y
+            edges.append(start + (brow - start) * open_ * open_ * (3 - 2 * open_))
         for step in range(9):
             t = step / 8
-            z = start + (height - start) * t
-            fraction = max(0.0, 1 - (max(0.0, z) / height) ** 2)
-            r = radius * grow * 1.08 * math.sqrt(fraction) if step < 8 else radius * 0.05
-            rings.append((head + up * z, basis, max(r, radius * 0.05), max(r, radius * 0.05) * 1.15))
+            ring = []
+            for i, edge in enumerate(edges):
+                angle = math.tau * i / segments
+                z = edge + (height - edge) * t
+                fraction = max(0.0, 1 - (max(0.0, z) / height) ** 2)
+                r = max(radius * grow * 1.08 * math.sqrt(fraction) if step < 8 else 0, radius * 0.05)
+                ring.append(head + up * z + basis @ Vector((r * math.cos(angle), r * 1.15 * math.sin(angle), 0)))
+            rings.append(ring)
         return [("", shell(rings, segments, thickness, cap_top=True))]
     if piece == "belt":
         pelvis, radius = marks["pelvis"]

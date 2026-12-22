@@ -21,6 +21,7 @@ Object, material, collection, keyframe and job listings accept `limit` and `offs
 | `blender_pipeline_project` | Create (`init`), inspect, back up, export and import an asset project |
 | `blender_pipeline_library` | Versioned resources, profiles, templates and assets; verify, impact and contact sheets; `find` and `acquire` licensed HDRIs, PBR sets and models ([acquisition](acquisition.md)) |
 | `blender_pipeline_run` | Plan, start, review, resume, cancel and rebuild headless builds |
+| `blender_pipeline_asset` | Files by role, saved revisions and diffs, reviews, variants, named parts, style, engine checks and disk use |
 
 See [Asset pipelines](pipelines.md) and [Acquiring licensed assets](acquisition.md).
 
@@ -556,6 +557,7 @@ Use `blender_object_list_modifiers` to read names, types, settings, and stack or
 | `SUBSURF` | `levels` (0–4), `render_levels` (0–6), `show_only_control_edges` |
 | `MIRROR` | `use_axis` (three booleans for X/Y/Z), `use_clip`, `use_mirror_merge`, `merge_threshold` (0–1) |
 | `SOLIDIFY` | `thickness`, `offset` (−1 to 1), `use_even_offset`, `use_rim` |
+| `DECIMATE` | `ratio` (0.001 to 1), `use_collapse_triangulate` |
 
 Width is limited to 0–1,000 and thickness to −1,000 to 1,000 in Blender units. The running Blender version may restrict a property further.
 

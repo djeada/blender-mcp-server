@@ -76,8 +76,25 @@ def update(
         if tags is None:
             raise protocol.InvalidArgumentsError("Give 'data' with the complete new definition, or new 'tags'")
     else:
+        data, kept = _as_read(registry, kind, data, current["data"])
         stored, _ = _definition(registry, kind, entity_id, data, authorize)
+        if kept is not None:
+            stored["files"] = kept
     return registry.add_version(kind, entity_id, stored, expected_version=expected_version, tags=_tags(tags))
+
+
+def _as_read(registry: Registry, kind: str, data: Any, current: dict) -> tuple[Any, list[dict] | None]:
+    """A resource is read with a list of its stored files. The same list in an update keeps them."""
+    if kind != "resource" or not isinstance(data, dict) or not isinstance(data.get("files"), list):
+        return data, None
+    if data["files"] != current.get("files", []):
+        raise protocol.InvalidArgumentsError(
+            "'files' is a list only when it is unchanged from 'get'; to replace files give {role: absolute path}"
+        )
+    rest = {key: value for key, value in data.items() if key != "files"}
+    if data["files"]:
+        rest["files"] = {entry["role"]: str(registry.path(entry["path"])) for entry in data["files"]}
+    return rest, data["files"]
 
 
 def fork(registry: Registry, kind: str, entity_id: str, data: Any, version: int | None) -> dict:

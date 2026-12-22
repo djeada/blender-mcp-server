@@ -356,6 +356,43 @@ def test_modifiers_are_applied_in_the_file_only(call, scene, tmp_path):
     ]
 
 
+_MODIFIED = """
+body = bpy.data.objects['Body']
+body.modifiers.new('Hidden', 'BEVEL').show_viewport = False
+body.modifiers.new('Subdivision', 'SUBSURF').levels = 1
+__result__ = 1
+"""
+
+_BODY = """
+body = bpy.data.objects['Body']
+__result__ = [body.data.name, len(body.data.vertices), sorted(m.name for m in bpy.data.meshes),
+              [[m.name, m.show_viewport, m.show_render] for m in body.modifiers]]
+"""
+
+
+def test_an_animated_mesh_keeps_its_skin_with_modifiers_applied_and_the_source_untouched(call, scene, tmp_path):
+    _python(call, _MODIFIED)
+    before, everything = _python(call, _BODY), _python(call, _EVERYTHING)
+    _export(call, tmp_path, objects=["Body"], name="still")
+    _export(call, tmp_path, objects=["Body"], name="moving", clips=["wave"])
+    assert _python(call, _BODY) == before and _python(call, _EVERYTHING) == everything
+    still, moving = _glb(tmp_path / "still.glb"), _glb(tmp_path / "moving.glb")
+    assert [m["name"] for m in moving["meshes"]] == ["Body"]
+
+    def shape(document):
+        primitive = document["meshes"][0]["primitives"][0]
+        point = document["accessors"][primitive["attributes"]["POSITION"]]
+        return sorted(primitive["attributes"]), point["count"], point["min"], point["max"]
+
+    assert shape(moving) == shape(still) and "WEIGHTS_0" in shape(moving)[0]
+    assert len(moving["skins"]) == 1 and len(moving["animations"]) == 1
+
+
+def test_the_scene_collection_exports_everything(call, scene, tmp_path):
+    made = _export(call, tmp_path, collection="Scene Collection", name="all")
+    assert set(made["exported"]) == {"Crate", "Stranger", "Sticker", "Rig", "Body"}
+
+
 @pytest.mark.parametrize("engine", ["unity", "unreal"])
 def test_fbx_presets_reimport_at_the_same_size_with_only_the_chosen_clip(call, scene, tmp_path, engine):
     made = _export(call, tmp_path, objects=["Body"], engine=engine, clips=["nod"])

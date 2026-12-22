@@ -27,7 +27,7 @@ Defining and inspecting work without the headless transport.
 
 ## Walkthrough
 
-Three tools: `blender_pipeline_project`, `blender_pipeline_library` and `blender_pipeline_run`. Each takes `project`, the absolute path of the project directory.
+Four tools: `blender_pipeline_project`, `blender_pipeline_library`, `blender_pipeline_run` and, for what comes after a build, `blender_pipeline_asset`. Each takes `project`, the absolute path of the project directory.
 
 ```
 blender_pipeline_project(project="/home/me/game-assets", action="init", name="Village")
@@ -83,6 +83,10 @@ Only the registered file is copied. Keep textures packed in `.blend` materials (
 
 Art direction shared by many assets: `settings` (palette, color roles, budgets, dimensions, naming, anything your templates read), default `resources` by slot, `locked` paths and an optional `extends`.
 
+### Generators
+
+A part that several templates build the same way, such as a sword or a house: a recipe or a Geometry Nodes `group` from a pinned `.blend` as `source`, the `parameters` that may vary with their limits, and the `materials` it needs. A step uses it with `{"id": "weapon", "generate": "guild-weapon", "values": {...}, "materials": {"blade": "steel"}}`. Each build pins the generator's version. A material marked `"required": true` must end up on something; the others may go unused.
+
 ### Templates
 
 A contract for a family of assets:
@@ -112,6 +116,7 @@ Each step has an `id` and one of:
 |---|---|
 | Reviewed recipe | `{"id": "body", "recipe": "humanoid-base-mesh", "arguments": {...}}` |
 | Typed action | `{"id": "bevel", "command": "object.add_modifier", "params": {...}}` |
+| Generator | `{"id": "axe", "generate": "guild-weapon", "values": {"kind": "axe"}, "materials": {"trim": "brass"}}` |
 | Pinned material | `{"id": "wood", "material": "wood", "objects": ["Crate"]}` |
 | Export | `{"id": "model", "export": "glb", "file": "model.glb"}` (`glb`, `gltf`, `obj`, `fbx`) |
 | Still render | `{"id": "icon", "render": "still", "file": "icon.png", "params": {...}}` |
@@ -178,9 +183,68 @@ A step is reused from an earlier run when its definition, inputs, everything bef
 
 `rebuild` starts runs for stale and damaged assets, up to 20 at a time.
 
+When every output of the template has a `role`, `rebuild` repeats only the steps that lead to the outdated files. `start` with `data: {"representations": ["icon"]}` builds only those.
+
 ### Limits of reproduction
 
 The same plan builds the same content, not necessarily the same bytes: renders vary between GPUs and Blender builds, exported files may differ in metadata, checkpoint judgments are made anew, and baking can differ slightly.
+
+## After the build
+
+`blender_pipeline_asset(project, action, asset, record, data)` works on built assets.
+
+**Files by role.** `representations` lists what an asset has (`source`, `game_mesh`, `icon`, `sprite_atlas`...) and whether each file is `available`, `stale`, `missing` or `damaged`. `represent` adds a file you made by hand (`{role, variant, file, depends_on}`); builds never overwrite it.
+
+**Revisions.** `snapshot` saves the definition, files and scene under a content hash. `history` lists them, `diff` compares two (`{from, to, render: true}` adds a side-by-side picture), and `branch` names one. `restore` writes a revision's files to a new folder and changes nothing else; `{"into": "current"}` also makes its definition the asset's next version, and is refused while there are unsaved changes.
+
+**Reviews.** `review_start` renders fixed views and collects measured findings. Add your own with `review_update`, which records them as opinions. `review_correct` saves a revision, applies a new definition and rebuilds; `review_check` measures again. Corrections stop at `max_attempts` (3) or `max_minutes` (60). See [reviews](reviews.md).
+
+**Variants.** `explore` builds up to 24 variants without touching the asset:
+
+```
+blender_pipeline_asset(project=..., action="explore", asset="guard-shield", data={
+  "axes": {"style": ["round", "heater", "kite", "tower"], "emblem": ["cross", "chevron", "star"]}, "count": 12})
+```
+
+An axis is a list or `{"min", "max", "steps"}`. `variant_sheet` puts them in one numbered picture, `judge` records verdicts (`{"verdicts": {"1": "rejected"}}`), and `promote` (`{"number": 7}`) makes one the asset's next version, or a new asset with `as`.
+
+![Twelve shields in four shapes with three emblems, numbered](showcase/shields.png)
+
+**Measuring.** `measure` stores dimensions, triangles, materials and bones for `search`. `style` derives a candidate profile from finished assets, or lists how one differs from a profile (`compare`). It stores nothing: create the profile yourself if you agree with it.
+
+**Engine check.** `engine_check` imports the published files into a temporary Godot project and reports sizes, materials, clips and colliders, with `expect` for what they should be. The result is kept with the files' hashes (`evidence`). It runs the engine only if the [policy](policy.md) lists its path in `engine_binaries`. It checks an import, not how the game plays; there are no adapters for Unity or Unreal.
+
+**Disk use.** `usage` reports it and sets a limit with `{"max_mb": 5000}`, above which no build starts. `prune` lists old runs that nothing needs, and deletes them with `{"apply": true}`.
+
+## Finding things
+
+`blender_pipeline_library` with `search` takes a `query` and filters in `data`: `uses` (every asset with a resource), `material`, `accepts_clip` (rigs a clip fits), `max_triangles`, `status` and more; an unknown filter is answered with the list. Each result says why it matched. Ranking by meaning (`semantic`) is optional and needs a local program in `BLENDER_MCP_EMBED_COMMAND`.
+
+## The panel in Blender
+
+The add-on's **N panel → MCP → Asset Pipeline** browses a project, creates assets from templates, starts builds and answers reviews without an AI client. In the add-on preferences, set **Server Python** to the Python that has `blender-mcp-server` installed (`.venv/bin/python` in a checkout) and **Pipeline Policy** to the server's policy file.
+
+The panel starts a local service with that policy, so the same checks apply, and an MCP session can work on the same project at the same time. Closing the panel's project interrupts the builds it started; they can be resumed.
+
+## Example: an RPG pack
+
+The `rpg-pack` example builds a knight, a raider and a mage on one rig type with idle, walk, attack and death clips, four items, a spell effect, and a dungeon. Every character comes out as a sprite sheet, a portrait, an animated `.glb` and a `.blend`; items as icons and models with colliders; the spell as a flipbook; the dungeon as a layout and an autotile set.
+
+```sh
+python scripts/rpg_pack.py build/rpg-pack    # two to four minutes; needs Blender, and Godot for the game check
+godot --path build/rpg-pack/game             # arrow keys or WASD move, space attacks
+```
+
+![A knight fights a raider and a mage in a torch-lit dungeon](showcase/game.gif)
+
+The script sends only MCP calls. After the first build it starts a new server, changes the paint color of the shields, and rebuilds. On 2026-12-22 (Blender 5.1.1, Godot 4.7.2, 20 cores), that marked the shield and the knight as stale and rebuilt those two; the files of the other seven assets stayed identical.
+
+| | From a template | Without one |
+|---|---|---|
+| Calls for a character | 2 | 42 to 44 |
+| Calls for a weapon or shield | 2 | 5 |
+
+These are counts of build steps, not a test with a language model: the right column assumes one call per step and no mistakes. Defining the pack takes 27 calls and 26 KB once ([full report](benchmarks/rpg-pack.json)). The script approves the reviews itself, so look at the results before you use them.
 
 ## The project directory
 
@@ -189,7 +253,9 @@ pipeline.db     definitions, runs, events and file hashes (SQLite)
 resources/      content-addressed copies of registered files
 runs/           working checkpoints, one folder per run and step
 artifacts/      published outputs
-reviews/        contact sheets
+reviews/        contact sheets and review pictures
+objects/        files of saved revisions
+working/        restored revisions
 backups/        database copies from 'backup'
 ```
 

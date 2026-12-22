@@ -2,7 +2,8 @@
 
 Args:
     objects (list[str]): What to export, 1 to 64 objects. Or:
-    collection (str): Export every mesh, armature and empty in this collection and its children.
+    collection (str): Export every mesh, armature and empty in this collection and its children. Scene Collection
+        exports the whole scene.
     output_dir (str): Folder for the model and its manifest; must be inside the configured output roots.
     name (str): File name without extension. Default: the first object's or the collection's name
     engine (str): godot, unity, unreal or generic. Default: godot
@@ -201,7 +202,8 @@ def scope(params):
             asked.append(obj)
         default_name = names[0]
     else:
-        found = bpy.data.collections.get(collection)
+        whole = bpy.context.scene.collection
+        found = whole if collection == whole.name else bpy.data.collections.get(collection)
         if found is None:
             raise ValueError(f"No collection named '{collection}'")
         asked = sorted((o for o in found.all_objects if o.type in ("MESH", "ARMATURE", "EMPTY")), key=lambda o: o.name)
@@ -664,6 +666,56 @@ def prepared(roles, clips, center):
         layer.update()
 
 
+@contextlib.contextmanager
+def applied_once(roles):
+    """Swap in meshes with their modifiers applied, except the armature.
+
+    Blender evaluates every modifier again on each sampled animation frame, which takes minutes for a dressed
+    character. The exporter writes the same meshes either way.
+    """
+    graph = bpy.context.evaluated_depsgraph_get()
+    states, meshes = [], []
+    try:
+        chosen = [
+            obj
+            for obj in roles
+            if obj.type == "MESH"
+            and not obj.data.shape_keys
+            and any(m.show_viewport and m.type != "ARMATURE" for m in obj.modifiers)
+        ]
+        for obj in chosen:
+            for modifier in obj.modifiers:
+                if modifier.type == "ARMATURE":
+                    states.append((modifier, modifier.show_viewport))
+                    modifier.show_viewport = False
+        graph.update()
+        made = [
+            bpy.data.meshes.new_from_object(obj.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+            for obj in chosen
+        ]
+        for obj, mesh in zip(chosen, made, strict=True):
+            old, name = obj.data, obj.data.name
+            meshes.append((obj, old, name, mesh))
+            old.name, mesh.name = f"{name[:50]}~source", name
+            obj.data = mesh
+            for modifier in obj.modifiers:
+                if modifier.type != "ARMATURE":
+                    states.append((modifier, modifier.show_viewport))
+                    modifier.show_viewport = False
+        for modifier, state in states:
+            if modifier.type == "ARMATURE":
+                modifier.show_viewport = state
+        yield
+    finally:
+        for obj, old, name, mesh in reversed(meshes):
+            obj.data = old
+            bpy.data.meshes.remove(mesh)
+            old.name = name
+        for modifier, state in states:
+            modifier.show_viewport = state
+        bpy.context.view_layer.update()
+
+
 def call_exporter(operator, options):
     """Options an exporter of this Blender version does not have are left out; the ones that matter must exist."""
     known = operator.get_rna_type().properties.keys()
@@ -852,7 +904,8 @@ def export(params):
     os.makedirs(folder, exist_ok=True)
     staging = tempfile.mkdtemp(prefix=".export-", dir=folder)
     try:
-        with prepared(roles, clips, center):
+        once = applied_once(roles) if clips and settings["apply_modifiers"] else contextlib.nullcontext()
+        with prepared(roles, clips, center), once:
             write_model(os.path.join(staging, model), settings, bool(clips))
             try:
                 verified, found = verify(os.path.join(staging, model), roles, clips)
