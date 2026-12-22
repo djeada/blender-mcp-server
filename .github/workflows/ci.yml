@@ -97,6 +97,10 @@ jobs:
           "$binary" --version | tee blender-logs/version.txt
           echo "BLENDER_BIN=$binary" >> "$GITHUB_ENV"
           pip install -e ".[dev]"
+      - name: Install what a Blender window needs off-screen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends xvfb libegl1 libgl1 libgl1-mesa-dri
       - name: Run end-to-end tests against Blender
         env:
           BLENDER_MCP_INTEGRATION: "1"
