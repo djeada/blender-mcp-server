@@ -30,9 +30,17 @@ class TestTimelineCommands:
         assert result["frame_start"] == 1
         mock_bpy.context.scene.frame_set.assert_not_called()
 
-    def test_timeline_set_rejects_inverted_range(self, handler, mock_bpy):
+    @pytest.mark.parametrize("bounds", [{"frame_start": 100, "frame_end": 50}, {"frame_start": 251}, {"frame_end": 0}])
+    def test_timeline_set_rejects_inverted_range(self, handler, mock_bpy, bounds):
+        before = handler.handle("timeline.get", {})
         with pytest.raises(ValueError, match="must not exceed"):
-            handler.handle("timeline.set", {"frame_start": 100, "frame_end": 50})
+            handler.handle("timeline.set", {**bounds, "frame_current": 20})
+        assert handler.handle("timeline.get", {}) == before
+        mock_bpy.context.scene.frame_set.assert_not_called()
+
+    def test_timeline_set_allows_a_single_frame_outside_the_old_range(self, handler):
+        result = handler.handle("timeline.set", {"frame_start": 300, "frame_end": 300})
+        assert result["frame_start"] == result["frame_end"] == 300
 
 
 class TestKeyframeCommands:
@@ -105,14 +113,16 @@ class TestKeyframeCommands:
             handler.handle("keyframe.insert", {"name": "Cube", "property": "visibility", "frame": 1})
 
     def test_keyframe_insert_rejects_unknown_interpolation(self, handler, mock_bpy):
-        fcurves = self._location_fcurves()
-        obj, anim = _make_animatable_object(mock_bpy, fcurves)
-        obj.keyframe_insert.return_value = True
+        obj, _ = _make_animatable_object(mock_bpy, self._location_fcurves())
+        obj.location = [0, 0, 0]
         with pytest.raises(ValueError, match="Unsupported interpolation"):
             handler.handle(
                 "keyframe.insert",
-                {"name": "Cube", "property": "location", "frame": 1, "interpolation": "WARP"},
+                {"name": "Cube", "property": "location", "frame": 1, "value": [1, 2, 3], "interpolation": "WARP"},
             )
+        assert obj.location == [0, 0, 0]
+        obj.animation_data_create.assert_not_called()
+        obj.keyframe_insert.assert_not_called()
 
     def test_keyframe_insert_failed_insert(self, handler, mock_bpy):
         fcurves = self._location_fcurves()
