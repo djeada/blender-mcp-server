@@ -25,6 +25,34 @@ demo_record = _load("demo_record")
 
 
 class TestClientConfig:
+    @pytest.mark.parametrize(
+        "args",
+        [
+            ["server-json"],
+            ["claude-json"],
+            ["claude-desktop"],
+            ["claude-json", "new.json"],
+            ["claude-desktop", "new.json"],
+            ["claude-json", "existing.json"],
+            ["claude-desktop", "existing.json"],
+        ],
+    )
+    def test_missing_operands(self, args, tmp_path, monkeypatch, capsys):
+        monkeypatch.chdir(tmp_path)
+        config = tmp_path / "existing.json"
+        config.write_text('{"theme": "dark"}')
+        assert client_config.main(args) == 2
+        output = capsys.readouterr()
+        assert not output.out
+        assert f"client_config.py {args[0]} " in output.err
+        assert "Traceback" not in output.err
+        assert list(tmp_path.iterdir()) == [config]
+        assert config.read_text() == '{"theme": "dark"}'
+
+    def test_codex_env_without_pairs(self, capsys):
+        assert client_config.main(["codex-env"]) == 0
+        assert capsys.readouterr().out.strip() == "{}"
+
     def test_claude_mcp_config(self, tmp_path):
         out = tmp_path / "mcp.json"
         client_config.main(["claude-json", str(out), "/venv/bin/server", "BLENDER_MCP_PORT=9877", "A=b=c"])

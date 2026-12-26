@@ -23,7 +23,8 @@ def _stdio_server(command: str, env: dict[str, str]) -> dict:
 
 
 def main(argv: list[str]) -> int:
-    if not argv:
+    required = {"claude-json": 2, "server-json": 1, "codex-env": 0, "claude-desktop": 2}
+    if not argv or argv[0] not in required or len(argv) - 1 < required[argv[0]]:
         print(__doc__, file=sys.stderr)
         return 2
     action, rest = argv[0], argv[1:]
@@ -44,9 +45,6 @@ def main(argv: list[str]) -> int:
         data.setdefault("mcpServers", {})["blender"] = {"command": server, "env": env}
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(data, indent=2) + "\n")
-    else:
-        print(__doc__, file=sys.stderr)
-        return 2
     return 0
 
 
