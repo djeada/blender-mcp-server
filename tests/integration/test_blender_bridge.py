@@ -146,6 +146,26 @@ def test_typed_camera_light_animation_and_collection_tools(call):
     assert call("collection_remove_object", collection="ITProps", object="ITAnimated")["relinked_to_scene"] is True
 
 
+def test_inverted_timeline_range_leaves_the_scene_unchanged(call):
+    before = call("timeline_get")
+    with pytest.raises(protocol.BridgeError, match="must not exceed"):
+        call("timeline_set", frame_start=100, frame_end=50, frame_current=20)
+    assert call("timeline_get") == before
+
+
+def test_invalid_interpolation_leaves_the_object_unanimated(call):
+    original = call("object_create", name="ITInvalidInterpolation")
+    name = original["name"]
+    try:
+        with pytest.raises(protocol.BridgeError, match="Unsupported interpolation"):
+            call("keyframe_add", name=name, property="location", frame=1, value=[1, 2, 3], interpolation="WARP")
+        assert call("object_get_transform", name=name)["location"] == original["location"]
+        with pytest.raises(protocol.BridgeError, match="no animation data"):
+            call("keyframe_list", name=name, property="location")
+    finally:
+        call("object_delete", name=name)
+
+
 def test_parenting_and_unparenting_keep_world_transform(call):
     call("object_create", name="ITParent", location=[5, 0, 0])
     call("object_create", name="ITChild", location=[1, 2, 3])

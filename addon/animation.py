@@ -30,12 +30,15 @@ def timeline_set(params: dict) -> dict:
     scene = bpy.context.scene
     frame_start = params.get("frame_start")
     frame_end = params.get("frame_end")
+    # Blender can move the opposite bound on assignment, hiding an inverted range.
+    start = scene.frame_start if frame_start is None else frame_start
+    end = scene.frame_end if frame_end is None else frame_end
+    if start > end:
+        raise ValueError(f"'frame_start' ({start}) must not exceed 'frame_end' ({end})")
     if frame_start is not None:
         scene.frame_start = frame_start
     if frame_end is not None:
         scene.frame_end = frame_end
-    if scene.frame_start > scene.frame_end:
-        raise ValueError(f"'frame_start' ({scene.frame_start}) must not exceed 'frame_end' ({scene.frame_end})")
     frame_current = params.get("frame_current")
     if frame_current is not None:
         scene.frame_set(frame_current)
@@ -109,6 +112,8 @@ def keyframe_insert(params: dict) -> dict:
     property_name = params["property"]
     data_path = keyframe_data_path(property_name)
     frame = params["frame"]
+    interpolation = params.get("interpolation")
+    interp = keyframe_interpolation(interpolation) if interpolation is not None else None
 
     value = params.get("value")
     if value is not None:
@@ -125,9 +130,7 @@ def keyframe_insert(params: dict) -> dict:
     fcurves = fcurves_for_path(obj, data_path)
     after = count_keys(fcurves)
 
-    interpolation = params.get("interpolation")
-    if interpolation is not None:
-        interp = keyframe_interpolation(interpolation)
+    if interp is not None:
         for fc in fcurves:
             for key in fc.keyframe_points:
                 if abs(key.co[0] - frame) < 0.5:
