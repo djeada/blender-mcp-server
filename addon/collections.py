@@ -12,18 +12,16 @@ def create(params: dict) -> dict:
         raise ValueError("Collection name must not be empty")
     if bpy.data.collections.get(name):
         raise ValueError(f"Collection '{name}' already exists")
-    coll = bpy.data.collections.new(name)
     parent_name = params.get("parent")
     if parent_name:
         parent_coll = bpy.data.collections.get(parent_name)
         if not parent_coll:
             raise MissingResourceError(f"Parent collection '{parent_name}' not found")
-        parent_coll.children.link(coll)
-        parent_label = parent_coll.name
     else:
-        bpy.context.scene.collection.children.link(coll)
-        parent_label = bpy.context.scene.collection.name
-    return {"name": coll.name, "parent": parent_label}
+        parent_coll = bpy.context.scene.collection
+    coll = bpy.data.collections.new(name)
+    parent_coll.children.link(coll)
+    return {"name": coll.name, "parent": parent_coll.name}
 
 
 def list_collections(params: dict) -> dict:
