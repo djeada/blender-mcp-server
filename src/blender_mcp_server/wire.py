@@ -163,8 +163,13 @@ def _tail_logs(value: Any, limit: int, path: str, omitted: list[dict]) -> Any:
 
 
 def _is_failure(item: Any) -> bool:
-    return isinstance(item, dict) and (
-        item.get("status") in {"failed", "error"} or item.get("severity") == "error" or bool(item.get("error"))
+    if not isinstance(item, dict):
+        return False
+    status = item.get("status")
+    return (
+        (isinstance(status, str) and status in {"failed", "error"})
+        or item.get("severity") == "error"
+        or bool(item.get("error"))
     )
 
 

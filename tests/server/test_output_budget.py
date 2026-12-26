@@ -122,6 +122,28 @@ def test_failures_are_never_hidden_by_list_limits():
     assert listed["result.steps"]["total"] == 32 and listed["result.steps"]["shown"] == len(shown) < 32
 
 
+@pytest.mark.parametrize("status", [{"phase": 1}, ["phase", 1]], ids=["object", "array"])
+def test_structured_statuses_are_not_failures_but_other_failure_markers_still_count(status):
+    failures = [
+        {"name": "failed", "status": "failed"},
+        {"name": "error", "status": "error"},
+        {"name": "severity", "status": status, "severity": "error"},
+        {"name": "payload", "status": status, "error": {"message": "Something went wrong"}},
+    ]
+    value = [{} for _ in range(20)] + [{"status": status, "data": "z" * 9000}] + failures
+    store, session = OutputStore(), Session()
+
+    preview = shape(value, BUDGET, store, session)
+
+    assert size_of(preview) <= BUDGET.max_response_bytes
+    assert preview["truncation"]["truncated"] is True
+    assert preview["truncation"]["total_bytes"] == size_of(value)
+    assert [item for item in preview["preview"] if item] == failures
+    stored = store.get(session, preview["truncation"]["output_id"])
+    assert stored == value
+    assert _rebuild(stored, "") == value
+
+
 @pytest.mark.parametrize(
     "value",
     [
