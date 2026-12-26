@@ -27,9 +27,12 @@ class TestCollectionCommands:
         assert colls["Props"] in parent.children.items
 
     def test_collection_create_missing_parent(self, handler, mock_bpy):
-        _install_fake_collections(mock_bpy)
+        colls = _install_fake_collections(mock_bpy)
         with pytest.raises(ValueError, match="Parent collection 'Nope' not found"):
             handler.handle("collection.create", {"name": "Props", "parent": "Nope"})
+        assert "Props" not in colls
+        result = handler.handle("collection.create", {"name": "Props"})
+        assert result == {"name": "Props", "parent": "Scene Collection"}
 
     def test_collection_create_rejects_duplicate(self, handler, mock_bpy):
         _install_fake_collections(mock_bpy)
