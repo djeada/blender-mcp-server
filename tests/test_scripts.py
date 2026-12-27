@@ -206,3 +206,33 @@ def test_mcp_client_env_preserves_tool_selection(tmp_path, configured):
     out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
     tool_settings = dict(line.split("=", 1) for line in out.splitlines() if line.partition("=")[0] in settings)
     assert tool_settings == (settings if configured else {})
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("args", [["-h"], ["--help"], ["--unknown"], ["--help", "extra"], []])
+def test_stop_only_terminates_the_recorded_process_without_arguments(tmp_path, args):
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "BLENDER_MCP_STATE_DIR": str(tmp_path)}
+    pid_file = tmp_path / "blender.pid"
+    with subprocess.Popen(["sleep", "30"]) as process:
+        try:
+            pid_file.write_text(str(process.pid))
+            result = subprocess.run(
+                ["bash", str(LIB.parent / "stop.sh"), *args], env=env, capture_output=True, text=True, timeout=12
+            )
+            if not args:
+                assert result.returncode == 0
+                assert process.wait(timeout=2) != 0
+                assert not pid_file.exists()
+                return
+            assert process.poll() is None
+            assert pid_file.read_text() == str(process.pid)
+            if args in (["-h"], ["--help"]):
+                assert result.returncode == 0
+                assert "Usage:" in result.stdout
+                assert not result.stderr
+            else:
+                assert result.returncode != 0
+                assert "Usage:" in result.stderr
+        finally:
+            if process.poll() is None:
+                process.terminate()
