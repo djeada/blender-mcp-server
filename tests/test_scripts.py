@@ -24,6 +24,27 @@ client_config = _load("client_config")
 demo_record = _load("demo_record")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("mode", ["--gui", "--background", "--bridge"])
+def test_run_demo_requires_demo_after_mode(mode):
+    script = LIB.parent / "run_demo.sh"
+    result = subprocess.run(["bash", str(script), mode], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "Usage:" in result.stderr
+    assert "DEMO" in result.stderr
+    assert "unbound variable" not in result.stderr
+    assert not result.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("args", [[], ["--help"]])
+def test_run_demo_help(args):
+    script = LIB.parent / "run_demo.sh"
+    result = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, check=True)
+    assert "Usage:" in result.stdout
+    assert not result.stderr
+
+
 class TestClientConfig:
     @pytest.mark.parametrize(
         "args",
