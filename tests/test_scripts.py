@@ -22,6 +22,27 @@ def _load(name):
 
 client_config = _load("client_config")
 demo_record = _load("demo_record")
+integration_part = _load("../integration_part")
+
+
+@pytest.mark.parametrize("count", [1, 4, 100])
+def test_integration_parts_hold_every_file_once(count, capsys):
+    printed = []
+    for index in range(1, count + 1):
+        assert integration_part.main([f"{index}/{count}"]) == 0
+        printed += capsys.readouterr().out.split()
+    files = sorted(p.relative_to(integration_part.ROOT).as_posix() for p in integration_part.TESTS.glob("test_*.py"))
+    assert sorted(printed) == files
+
+
+def test_integration_part_times_name_real_files():
+    assert set(integration_part.SECONDS) <= {path.stem for path in integration_part.TESTS.glob("test_*.py")}
+
+
+@pytest.mark.parametrize("args", [[], ["0/4"], ["5/4"], ["2"], ["a/b"], ["1/4", "2/4"]])
+def test_integration_part_rejects_bad_shares(args, capsys):
+    assert integration_part.main(args) == 2
+    assert "Usage:" in capsys.readouterr().err
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
