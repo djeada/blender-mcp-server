@@ -156,12 +156,18 @@ def keyframe_list(params: dict) -> dict:
     anim = getattr(obj, "animation_data", None)
     if anim is None or getattr(anim, "action", None) is None:
         raise ValueError(f"Object '{name}' has no animation data")
-    fcurves = fcurves_for_path(obj, keyframe_data_path(property_name or ""))
+    paths = KEYFRAME_DATA_PATHS if property_name is None else {property_name: keyframe_data_path(property_name)}
     keys = []
-    for fc in fcurves:
-        for key in fc.keyframe_points:
-            keys.append({"channel": getattr(fc, "array_index", 0), "frame": key.co[0], "value": key.co[1]})
-    keys.sort(key=lambda k: (k["channel"], k["frame"]))
+    for prop, path in paths.items():
+        property_keys = []
+        for fc in fcurves_for_path(obj, path):
+            for key in fc.keyframe_points:
+                entry = {"channel": getattr(fc, "array_index", 0), "frame": key.co[0], "value": key.co[1]}
+                if property_name is None:
+                    entry["property"] = prop
+                property_keys.append(entry)
+        property_keys.sort(key=lambda k: (k["channel"], k["frame"]))
+        keys.extend(property_keys)
     page, metadata = paginate(keys, params)
     return {"name": obj.name, "property": property_name, "keys": page, "keyframe_count": len(keys), **metadata}
 

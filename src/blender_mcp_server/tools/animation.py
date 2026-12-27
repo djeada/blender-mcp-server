@@ -62,9 +62,8 @@ async def keyframe_add(
 @mcp.tool(
     name="blender_keyframe_list",
     description=(
-        "List keyframes on an object for 'location', 'rotation' or 'scale'. Returns channel index, frame and "
-        "value for each key (rotation values are radians as stored by Blender). Fails clearly when the "
-        "object has no animation data."
+        "List object keyframes by channel and frame. Omit 'property' to list location, rotation and scale "
+        "in that order, labeling each key by property. Rotation values are radians. Requires animation data."
     ),
 )
 async def keyframe_list(
