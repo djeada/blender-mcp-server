@@ -110,7 +110,7 @@ def _bounded_hierarchy(obj, params: dict) -> dict:
         "total": len(top),
         "count": len(built),
         "offset": offset,
-        "next_offset": end if end < len(top) and (obj is None or max_depth != 0) else None,
+        "next_offset": end if built and end < len(top) else None,
     }
     if obj is None:
         return {"roots": built, **metadata}
