@@ -112,7 +112,12 @@ bridge commands, validators, or MCP registrations. A broadly useful, reviewed sc
 5. Add tests under `tests/addon/` and `tests/server/`. Extend
    `TestServerAddonContract.CALLS` in `tests/addon/test_contract.py` so the tool's
    parameters are checked against the add-on validator.
-6. Document the tool in `README.md` under the appropriate namespace.
+6. Add the tool to the relevant section of the [tool reference](docs/tools.md).
+   Follow the [Scene Organization](docs/tools.md#scene-organization) example.
+   Give the public MCP tool name, describe what it does, and note any argument
+   conventions or units, such as `[x, y, z]` order or angles in degrees.
+   Update the [README overview](README.md#what-it-can-do) only if the tool
+   meaningfully changes the capabilities described there.
 
 Keep runtime state in `BridgeRuntime` and its settings, executor, and job manager.
 Feature handlers should not import the entrypoint, transport, or UI. Tests load a
