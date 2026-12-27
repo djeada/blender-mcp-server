@@ -24,6 +24,27 @@ client_config = _load("client_config")
 demo_record = _load("demo_record")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("mode", ["--gui", "--background", "--bridge"])
+def test_run_demo_requires_demo_after_mode(mode):
+    script = LIB.parent / "run_demo.sh"
+    result = subprocess.run(["bash", str(script), mode], capture_output=True, text=True)
+    assert result.returncode != 0
+    assert "Usage:" in result.stderr
+    assert "DEMO" in result.stderr
+    assert "unbound variable" not in result.stderr
+    assert not result.stdout
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("args", [[], ["--help"]])
+def test_run_demo_help(args):
+    script = LIB.parent / "run_demo.sh"
+    result = subprocess.run(["bash", str(script), *args], capture_output=True, text=True, check=True)
+    assert "Usage:" in result.stdout
+    assert not result.stderr
+
+
 class TestClientConfig:
     @pytest.mark.parametrize(
         "args",
@@ -168,3 +189,20 @@ def test_each_bridge_port_keeps_its_own_pid_and_log(tmp_path, port, suffix):
     script = f'source "{LIB / "common.sh"}"; echo "$BLENDER_PID_FILE"; echo "$BLENDER_LOG"'
     out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
     assert out.split() == [str(tmp_path / f"blender{suffix}.pid"), str(tmp_path / f"blender{suffix}.log")]
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="bash helpers")
+@pytest.mark.parametrize("configured", [False, True])
+def test_mcp_client_env_preserves_tool_selection(tmp_path, configured):
+    settings = {
+        "BLENDER_MCP_PROFILE": "compact",
+        "BLENDER_MCP_ENABLE_GROUPS": "modeling,render",
+        "BLENDER_MCP_ALLOWED_GROUPS": "scene,modeling",
+    }
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "BLENDER_MCP_STATE_DIR": str(tmp_path)}
+    if configured:
+        env.update(settings)
+    script = f'source "{LIB / "common.sh"}"; mcp_server_env'
+    out = subprocess.run(["bash", "-c", script], env=env, capture_output=True, text=True, check=True).stdout
+    tool_settings = dict(line.split("=", 1) for line in out.splitlines() if line.partition("=")[0] in settings)
+    assert tool_settings == (settings if configured else {})

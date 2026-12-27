@@ -72,6 +72,15 @@ def test_hierarchy_depth_and_subtree_paging(handler, tree):
     assert only["children"] == [] and only["children_omitted"] == 2 and only["next_offset"] is None
 
 
+@pytest.mark.parametrize("offset", [0, 1])
+def test_parent_only_page_has_no_continuation(handler, tree, offset):
+    page = handler.handle("object.get_hierarchy", {"name": "A", "max_nodes": 1, "offset": offset})
+    assert page["name"] == "A"
+    assert page["children"] == []
+    assert (page["total"], page["count"], page["children_omitted"]) == (2, 0, 2)
+    assert page["next_offset"] is None
+
+
 def test_unbounded_hierarchy_keeps_its_original_shape_and_order(handler, tree):
     result = handler.handle("object.get_hierarchy", {})
     assert set(result) == {"roots"}
