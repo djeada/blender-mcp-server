@@ -30,6 +30,14 @@ def update(params: dict) -> dict:
 
 
 def apply_camera_settings(cam_data, obj, params: dict) -> None:
+    clip_start = params.get("clip_start")
+    clip_end = params.get("clip_end")
+    if clip_start is not None or clip_end is not None:
+        start = cam_data.clip_start if clip_start is None else clip_start
+        end = cam_data.clip_end if clip_end is None else clip_end
+        if start >= end:
+            raise ValueError("'clip_start' must be smaller than 'clip_end'")
+
     projection = params.get("projection")
     if projection is not None:
         proj = projection.strip().upper()
@@ -46,14 +54,10 @@ def apply_camera_settings(cam_data, obj, params: dict) -> None:
         if cam_data.type != "ORTHO":
             raise ValueError("'ortho_scale' applies to ORTHO cameras; use 'lens' for PERSP")
         cam_data.ortho_scale = ortho_scale
-    clip_start = params.get("clip_start")
-    clip_end = params.get("clip_end")
     if clip_start is not None:
         cam_data.clip_start = clip_start
     if clip_end is not None:
         cam_data.clip_end = clip_end
-    if clip_start is not None and clip_end is not None and clip_start >= clip_end:
-        raise ValueError("'clip_start' must be smaller than 'clip_end'")
     apply_depth_of_field(cam_data, obj, params)
     apply_placement(obj, params)
     if params.get("set_active"):

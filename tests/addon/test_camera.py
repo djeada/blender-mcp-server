@@ -111,6 +111,31 @@ class TestCameraCommands:
         with pytest.raises(ValueError, match="not found"):
             handler.handle("camera.update", {"name": "Missing"})
 
+    @pytest.mark.parametrize(
+        "bounds",
+        [
+            {"clip_start": 100.0},
+            {"clip_start": 101.0},
+            {"clip_end": 0.1},
+            {"clip_end": 0.05},
+            {"clip_start": 5.0, "clip_end": 4.0},
+        ],
+    )
+    def test_invalid_clip_range_preserves_camera_settings(self, handler, mock_bpy, bounds):
+        camera = _make_camera_object(mock_bpy)
+        camera.data = _make_camera_data(mock_bpy)
+        mock_bpy.data.objects.get = lambda name: camera
+        with pytest.raises(ValueError, match="clip_start"):
+            handler.handle("camera.update", {"name": "Camera", "lens": 85.0, **bounds})
+        assert (camera.data.clip_start, camera.data.clip_end, camera.data.lens) == (0.1, 100.0, 50.0)
+
+    def test_camera_update_can_move_both_bounds_beyond_old_range(self, handler, mock_bpy):
+        camera = _make_camera_object(mock_bpy)
+        camera.data = _make_camera_data(mock_bpy)
+        mock_bpy.data.objects.get = lambda name: camera
+        handler.handle("camera.update", {"name": "Camera", "clip_start": 200.0, "clip_end": 300.0})
+        assert (camera.data.clip_start, camera.data.clip_end) == (200.0, 300.0)
+
     def test_camera_update_applies_settings(self, handler, mock_bpy):
         cam_data = _make_camera_data(mock_bpy)
         existing = MagicMock()
