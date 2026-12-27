@@ -63,9 +63,19 @@ class TestSceneListObjectsPagination:
         assert [o["name"] for o in result["objects"]] == ["Cube"]
 
     def test_collection_filter_missing_collection(self, handler, mock_bpy):
+        from addon.protocol import command_error
+
         _install_fake_collections(mock_bpy)
-        with pytest.raises(ValueError, match="not found"):
+        with pytest.raises(ValueError, match="Collection 'Props' not found") as error:
             handler.handle("scene.list_objects", {"collection": "Props"})
+        assert command_error(error.value, "scene.list_objects", None).code == "not_found"
+
+    def test_empty_collection_filter(self, handler, mock_bpy):
+        colls = _install_fake_collections(mock_bpy)
+        colls["Props"] = _FakeCollection("Props", {"Props"})
+        result = handler.handle("scene.list_objects", {"collection": "Props"})
+        assert result["objects"] == []
+        assert result["total"] == 0
 
     def test_collection_filter(self, handler, mock_bpy):
         colls = _install_fake_collections(mock_bpy)

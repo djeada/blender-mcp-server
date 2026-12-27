@@ -2,6 +2,8 @@
 
 import bpy
 
+from .protocol import MissingResourceError
+
 
 def get_info(params: dict) -> dict:
     scene = bpy.context.scene
@@ -29,7 +31,7 @@ def list_objects(params: dict) -> dict:
     if collection_name:
         coll = bpy.data.collections.get(collection_name)
         if coll is None:
-            raise ValueError(f"Collection '{collection_name}' not found")
+            raise MissingResourceError(f"Collection '{collection_name}' not found")
         collection_objects = {obj.name for obj in coll.objects}
 
     matching = []
