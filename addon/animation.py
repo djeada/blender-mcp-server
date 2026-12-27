@@ -159,13 +159,15 @@ def keyframe_list(params: dict) -> dict:
     paths = KEYFRAME_DATA_PATHS if property_name is None else {property_name: keyframe_data_path(property_name)}
     keys = []
     for prop, path in paths.items():
+        property_keys = []
         for fc in fcurves_for_path(obj, path):
             for key in fc.keyframe_points:
                 entry = {"channel": getattr(fc, "array_index", 0), "frame": key.co[0], "value": key.co[1]}
                 if property_name is None:
                     entry["property"] = prop
-                keys.append(entry)
-    keys.sort(key=lambda k: (k["channel"], k["frame"]))
+                property_keys.append(entry)
+        property_keys.sort(key=lambda k: (k["channel"], k["frame"]))
+        keys.extend(property_keys)
     page, metadata = paginate(keys, params)
     return {"name": obj.name, "property": property_name, "keys": page, "keyframe_count": len(keys), **metadata}
 

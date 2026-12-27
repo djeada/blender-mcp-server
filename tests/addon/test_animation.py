@@ -151,18 +151,25 @@ class TestKeyframeCommands:
         _make_animatable_object(
             mock_bpy,
             [
-                _FakeFCurve("scale", 0, [_FakeKey(3, 1.0)]),
+                _FakeFCurve("scale", 0, [_FakeKey(1, 1.0)]),
                 _FakeFCurve("hide_render", 0, [_FakeKey(2, 0.0)]),
                 _FakeFCurve("rotation_euler", 0, [_FakeKey(2, 0.5)]),
-                _FakeFCurve("location", 0, [_FakeKey(1, 2.0)]),
+                _FakeFCurve("location", 1, [_FakeKey(3, 2.0)]),
+                _FakeFCurve("location", 0, [_FakeKey(10, 4.0), _FakeKey(5, 3.0)]),
             ],
         )
         result = handler.handle("keyframe.list", {"name": "Cube"})
-        assert result["keyframe_count"] == 3
-        assert [k["property"] for k in result["keys"]] == ["location", "rotation", "scale"]
-        page = handler.handle("keyframe.list", {"name": "Cube", "limit": 1, "offset": 1})
-        assert page["keyframe_count"] == 3
-        assert page["keys"] == [result["keys"][1]]
+        assert result["keyframe_count"] == 5
+        assert [(k["property"], k["channel"], k["frame"]) for k in result["keys"]] == [
+            ("location", 0, 5),
+            ("location", 0, 10),
+            ("location", 1, 3),
+            ("rotation", 0, 2),
+            ("scale", 0, 1),
+        ]
+        page = handler.handle("keyframe.list", {"name": "Cube", "limit": 2, "offset": 2})
+        assert page["keyframe_count"] == 5
+        assert page["keys"] == result["keys"][2:4]
         with pytest.raises(ValueError, match="Unsupported animatable property"):
             handler.handle("keyframe.list", {"name": "Cube", "property": "hide_render"})
 
