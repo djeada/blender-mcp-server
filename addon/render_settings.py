@@ -204,6 +204,7 @@ def update(params: dict) -> dict:
     if not isinstance(requested, dict) or not requested:
         raise ValueError("'settings' must be an object of setting names and values")
     problems, prepared = [], {}
+    uses_cycles = False
     for key, value in requested.items():
         if key not in SETTINGS:
             problems.append(f"Unknown setting '{key}'")
@@ -218,6 +219,9 @@ def update(params: dict) -> dict:
         if place is None:
             problems.append(f"'{key}' is not available in Blender {bpy.app.version_string}")
             continue
+        # Blender can return different Python wrappers for the same RNA data.
+        if place[0] == _owner(scene, "cycles"):
+            uses_cycles = True
         try:
             prepared[key] = _check(key, *place, value)
         except ValueError as error:
@@ -241,7 +245,7 @@ def update(params: dict) -> dict:
         "now": now,
         "engine": scene.render.engine,
     }
-    if "CYCLES" not in scene.render.engine and any(SETTINGS[key][0] != "motion_blur" for key in prepared):
+    if uses_cycles and "CYCLES" not in scene.render.engine:
         result["note"] = "Some of these are Cycles settings and take effect when the engine is Cycles."
     return result
 
