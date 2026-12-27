@@ -21,8 +21,9 @@ Then paste a prompt from any demo page. Renders are written to `/tmp/blender-mcp
 
 Before pasting [Demo 3](03-animation-headless.md), configure the MCP server and the live
 Blender process to load the same [shared policy](../policy.md). Enable both `bridge`
-and `headless`, allow the trusted inline Python used in the recorded session, and
-include `/tmp/blender-mcp-demos/` in the policy's output roots. The saved `.blend` and
+and `headless`, allow the trusted inline Python used in the recorded session,
+include `python.execute` when setting `allowed_commands`, and add
+`/tmp/blender-mcp-demos/` to the policy's output roots. The saved `.blend` and
 the rendered frames go there. Run `blender_status` to check bridge and headless
 readiness. The standalone `scripts/run_demo.sh --background 3` command runs Blender
 directly and requires no MCP policy.
