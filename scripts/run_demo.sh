@@ -18,6 +18,10 @@ set -euo pipefail
 # shellcheck source=lib/common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib/common.sh"
 
+usage() {
+    sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+}
+
 MODE="gui"
 case "${1:-}" in
     --gui | --background | --bridge)
@@ -25,11 +29,15 @@ case "${1:-}" in
         shift
         ;;
     -h | --help | "")
-        sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+        usage
         exit 0
         ;;
 esac
 
+if [ "$#" -eq 0 ]; then
+    usage >&2
+    exit 2
+fi
 DEMO="$1"
 shift
 case "${DEMO}" in
