@@ -34,6 +34,8 @@ class PathPolicy:
 
     def prepare_output_path(self, filepath: str, extensions: tuple[str, ...] = (), *, create_dirs: bool = True) -> str:
         """Resolve a render/export target, validate it, and create its parent directory."""
+        if extensions and not os.path.basename(filepath).strip():
+            raise ValueError("Export path must include a file name")
         if extensions and not filepath.lower().endswith(extensions):
             filepath += extensions[0]
         absolute = resolve_path(filepath, str(bpy.data.filepath), unsaved_output=not self.restricts_outputs)
