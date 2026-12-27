@@ -3,6 +3,18 @@
 Keyframe an animation in the open Blender session, save it, then render frames in a separate
 background Blender process with `transport="headless"` so the UI stays responsive.
 
+## Before you start
+
+Set `BLENDER_MCP_POLICY_FILE` to the same [shared policy](../policy.md) for both
+the MCP server and Blender, then restart both. Enable `bridge` and `headless` in
+`transports`. The recording uses trusted inline Python, so enable `allow_python`
+and `allow_inline_code` for this session. Include `/tmp/blender-mcp-demos/` in
+`output_roots` so the live session can save the `.blend` and the headless
+process can load it and write the frames. Check bridge and headless readiness with
+`blender_status` before pasting the prompt.
+
+For a direct Blender run without those MCP settings, use `scripts/run_demo.sh --background 3`.
+
 ## Prompt
 
 <!-- prompt:start -->
