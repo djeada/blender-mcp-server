@@ -185,7 +185,10 @@ if ($Action -eq 'Setup') {
     [IO.File]::WriteAllText($Config, $state, $Utf8)
     $clientConfig = Join-Path $Venv 'blender-mcp.json'
     $pairs = @("BLENDER_MCP_PORT=$Port", "BLENDER_MCP_TOKEN_FILE=$TokenFile")
-    foreach ($key in @('BLENDER_MCP_POLICY_FILE', 'BLENDER_MCP_HEADLESS', 'BLENDER_MCP_TIMEOUT', 'BLENDER_MCP_HEADLESS_TIMEOUT')) {
+    foreach ($key in @(
+        'BLENDER_MCP_POLICY_FILE', 'BLENDER_MCP_HEADLESS', 'BLENDER_MCP_TIMEOUT', 'BLENDER_MCP_HEADLESS_TIMEOUT',
+        'BLENDER_MCP_PROFILE', 'BLENDER_MCP_ENABLE_GROUPS', 'BLENDER_MCP_ALLOWED_GROUPS'
+    )) {
         $value = [Environment]::GetEnvironmentVariable($key)
         if ($value) { $pairs += "$key=$value" }
     }
