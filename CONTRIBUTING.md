@@ -53,6 +53,7 @@ BLENDER_MCP_INTEGRATION=1 pytest tests/integration -v --no-cov   # End-to-end ag
 
 Coverage (server and add-on) is collected automatically; the minimum threshold is 70 %.
 CI runs the unit tests on Python 3.10–3.13 and uses pinned Blender builds for the [integration matrix](docs/compatibility.md).
+Each build's integration tests are split over four machines by `scripts/integration_part.py`.
 
 ### 5. Commit and Push
 
