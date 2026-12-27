@@ -36,6 +36,17 @@ class _FakeRender:
 
 
 class TestOutputPaths:
+    @pytest.mark.parametrize("command", ["export.gltf", "export.obj", "export.fbx"])
+    @pytest.mark.parametrize("filepath", ["", "   ", "missing/"])
+    def test_export_requires_filename(self, handler, mock_bpy, tmp_path, monkeypatch, command, filepath):
+        monkeypatch.chdir(tmp_path)
+        with pytest.raises(ValueError, match="file name"):
+            handler.handle(command, {"filepath": filepath})
+        assert not list(tmp_path.iterdir())
+        mock_bpy.ops.export_scene.gltf.assert_not_called()
+        mock_bpy.ops.wm.obj_export.assert_not_called()
+        mock_bpy.ops.export_scene.fbx.assert_not_called()
+
     def test_export_creates_folder_adds_extension_and_returns_absolute_path(self, handler, mock_bpy, tmp_path):
         target = tmp_path / "new" / "dir" / "model"
         result = handler.handle("export.gltf", {"filepath": str(target)})
